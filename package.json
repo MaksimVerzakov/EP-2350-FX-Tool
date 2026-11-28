@@ -6,7 +6,9 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
+    "dev:library": "vite --config library/vite.config.ts",
     "build": "tsc && vite build && node --no-warnings scripts/build-worker.mjs",
+    "build:library": "tsc -p library/tsconfig.json --noEmit && vite build --config library/vite.config.ts && node --no-warnings scripts/build-library-worker.mjs",
     "preview": "vite preview",
     "test": "node test/run-test.mjs",
     "test:library": "node --no-warnings library/test/api.test.mjs",
