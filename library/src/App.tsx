@@ -1,10 +1,13 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { AlertTriangle, Loader2, RefreshCw } from 'lucide-react';
 import {
+  fetchLibraryConfig,
   fetchPresets,
   recordPresetUse,
   type EntryType,
+  type LibraryConfig,
   type ModFilter,
+  type PresetDetail,
   type PresetSummary,
   type SortMode
 } from './api/client';
@@ -12,6 +15,7 @@ import { FilterBar } from './components/FilterBar';
 import { Header } from './components/Header';
 import { PresetCard } from './components/PresetCard';
 import { PresetDetailModal } from './components/PresetDetailModal';
+import { SubmitPresetModal } from './components/SubmitPresetModal';
 
 const PAGE_SIZE = 24;
 const DEFAULT_FX_TOOL_URL = 'https://ep-2350-fx-tool.xam-vz.workers.dev';
@@ -21,13 +25,18 @@ function readInitialQuery() {
   const typeParam = params.get('type');
   const modParam = params.get('mod');
   const sortParam = params.get('sort');
+  const rawHash = window.location.hash || '';
+  const initialSubmitHash =
+    rawHash.startsWith('#preset=') || rawHash.startsWith('#pack=') ? rawHash : '';
+
   return {
     q: params.get('q') || '',
     type: (typeParam === 'preset' || typeParam === 'pack' ? typeParam : '') as '' | EntryType,
     effect: (params.get('effect') || '').toUpperCase(),
     mod: (modParam === 'handle' || modParam === 'shake' || modParam === 'lfo' ? modParam : '') as ModFilter,
     sort: (sortParam === 'newest' ? 'newest' : 'popular') as SortMode,
-    presetId: params.get('preset') || null
+    presetId: params.get('preset') || null,
+    initialSubmitHash
   };
 }
 
@@ -55,8 +64,32 @@ export const App: React.FC = () => {
   const [loadingMore, setLoadingMore] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [selectedPresetId, setSelectedPresetId] = useState<string | null>(initial.presetId);
-  const [submitBanner, setSubmitBanner] = useState(false);
+  const [submitModalOpen, setSubmitModalOpen] = useState(Boolean(initial.initialSubmitHash));
+  const [submitPrefillUrl, setSubmitPrefillUrl] = useState(initial.initialSubmitHash);
+  const [libraryConfig, setLibraryConfig] = useState<LibraryConfig>({
+    fxToolUrl: DEFAULT_FX_TOOL_URL,
+    turnstileSiteKey: null,
+    requiresTurnstile: false
+  });
   const [reloadTick, setReloadTick] = useState(0);
+
+  // Fetch public server config (Turnstile site key + FX Tool URL)
+  useEffect(() => {
+    const controller = new AbortController();
+    fetchLibraryConfig(controller.signal)
+      .then((cfg) => setLibraryConfig(cfg))
+      .catch(() => {
+        // Keep defaults
+      });
+    return () => controller.abort();
+  }, []);
+
+  // Clear hash after consuming pre-filled #preset= / #pack= handoff from FX Tool
+  useEffect(() => {
+    if (initial.initialSubmitHash && window.location.hash === initial.initialSubmitHash) {
+      window.history.replaceState(null, '', `${window.location.pathname}${window.location.search}`);
+    }
+  }, [initial.initialSubmitHash]);
 
   // Sync theme to <html data-theme="...">
   useEffect(() => {
@@ -152,6 +185,14 @@ export const App: React.FC = () => {
     setMod('');
   };
 
+  const handleSubmitted = (created: PresetDetail) => {
+    setSubmitModalOpen(false);
+    setSubmitPrefillUrl('');
+    setItems((prev) => [created, ...prev.filter((i) => i.id !== created.id)]);
+    setTotal((t) => t + 1);
+    setSelectedPresetId(created.id);
+  };
+
   const selectedSummary = selectedPresetId
     ? items.find((i) => i.id === selectedPresetId)
     : undefined;
@@ -162,27 +203,14 @@ export const App: React.FC = () => {
         theme={theme}
         onToggleTheme={() => setTheme((t) => (t === 'fx' ? 'ting' : 'fx'))}
         totalCount={total}
-        fxToolUrl={DEFAULT_FX_TOOL_URL}
-        onSubmitHintClick={() => setSubmitBanner((v) => !v)}
+        fxToolUrl={libraryConfig.fxToolUrl}
+        onSubmitHintClick={() => {
+          setSubmitPrefillUrl('');
+          setSubmitModalOpen(true);
+        }}
       />
 
       <main className="mx-auto w-full max-w-6xl flex-1 px-4 py-5 sm:px-6 space-y-5">
-        {submitBanner && (
-          <div className="te-plate flex flex-wrap items-center justify-between gap-2 border-te-accent bg-te-surface px-4 py-3 font-mono text-[11px] text-te-ink">
-            <span>
-              <strong>UPLOAD FLOW COMING NEXT (MILESTONE 3):</strong> The{' '}
-              <code className="bg-te-canvas px-1 py-0.5">POST /api/presets</code> endpoint is live;
-              the interactive Submit Preset form with Turnstile verification lands in the next PR.
-            </span>
-            <button
-              type="button"
-              onClick={() => setSubmitBanner(false)}
-              className="font-bold uppercase text-te-accent hover:underline"
-            >
-              DISMISS
-            </button>
-          </div>
-        )}
 
         <FilterBar
           search={search}
@@ -291,6 +319,23 @@ export const App: React.FC = () => {
           initialSummary={selectedSummary}
           onClose={() => setSelectedPresetId(null)}
           onUseRecorded={handleRecordUse}
+        />
+      )}
+
+      {submitModalOpen && (
+        <SubmitPresetModal
+          libraryConfig={libraryConfig}
+          initialShareUrl={submitPrefillUrl}
+          onClose={() => {
+            setSubmitModalOpen(false);
+            setSubmitPrefillUrl('');
+          }}
+          onSubmitted={handleSubmitted}
+          onOpenExisting={(existingId) => {
+            setSubmitModalOpen(false);
+            setSubmitPrefillUrl('');
+            setSelectedPresetId(existingId);
+          }}
         />
       )}
     </div>

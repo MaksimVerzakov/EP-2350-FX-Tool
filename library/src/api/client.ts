@@ -83,6 +83,74 @@ export async function fetchPresetDetail(id: string, signal?: AbortSignal): Promi
   return (await res.json()) as PresetDetail;
 }
 
+export interface LibraryConfig {
+  fxToolUrl: string;
+  turnstileSiteKey: string | null;
+  requiresTurnstile: boolean;
+}
+
+export interface SubmitPresetRequest {
+  title: string;
+  description?: string;
+  authorName?: string;
+  shareUrl?: string;
+  configJson?: string;
+  preset?: Record<string, unknown>;
+  turnstileToken?: string;
+}
+
+export type SubmitPresetResult =
+  | { ok: true; preset: PresetDetail }
+  | { ok: false; status: 409; error: string; existingId: string; existingTitle?: string }
+  | {
+      ok: false;
+      status: number;
+      error: string;
+      errors?: Array<{ code?: string; path?: string; message: string; fix?: string }>;
+    };
+
+export async function fetchLibraryConfig(signal?: AbortSignal): Promise<LibraryConfig> {
+  const res = await fetch('/api/config', { signal });
+  if (!res.ok) {
+    return {
+      fxToolUrl: 'https://ep-2350-fx-tool.xam-vz.workers.dev',
+      turnstileSiteKey: null,
+      requiresTurnstile: false
+    };
+  }
+  return (await res.json()) as LibraryConfig;
+}
+
+export async function submitPreset(payload: SubmitPresetRequest): Promise<SubmitPresetResult> {
+  const res = await fetch('/api/presets', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(payload)
+  });
+  const body = (await res.json().catch(() => ({}))) as Record<string, unknown>;
+
+  if (res.status === 201) {
+    return { ok: true, preset: body as unknown as PresetDetail };
+  }
+  if (res.status === 409 && typeof body.existingId === 'string') {
+    return {
+      ok: false,
+      status: 409,
+      error: typeof body.error === 'string' ? body.error : 'This preset is already in the library.',
+      existingId: body.existingId,
+      existingTitle: typeof body.existingTitle === 'string' ? body.existingTitle : undefined
+    };
+  }
+  return {
+    ok: false,
+    status: res.status,
+    error: typeof body.error === 'string' ? body.error : `Upload failed (HTTP ${res.status}).`,
+    errors: Array.isArray(body.errors)
+      ? (body.errors as Array<{ code?: string; path?: string; message: string; fix?: string }>)
+      : undefined
+  };
+}
+
 export async function recordPresetUse(id: string): Promise<{ id: string; useCount: number; counted: boolean } | null> {
   try {
     const res = await fetch(`/api/presets/${encodeURIComponent(id)}/use`, {
