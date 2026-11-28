@@ -115,7 +115,7 @@ export const PresetDetailModal: React.FC<PresetDetailModalProps> = ({
         if (e.target === e.currentTarget) onClose();
       }}
     >
-      <div className="te-plate flex max-h-[90vh] w-full max-w-2xl flex-col overflow-hidden">
+      <div className="lib-plate flex max-h-[90vh] w-full max-w-2xl flex-col overflow-hidden">
         {/* Modal Header */}
         <div className="flex items-start justify-between gap-3 border-b-2 border-te-edge bg-te-canvas px-4 py-3">
           <div>
@@ -150,7 +150,7 @@ export const PresetDetailModal: React.FC<PresetDetailModalProps> = ({
             type="button"
             onClick={onClose}
             aria-label="Close modal"
-            className="te-btn te-btn-neutral h-8 w-8 p-0"
+            className="te-btn-3d te-btn-3d--pressable lib-btn lib-btn-neutral h-8 w-8 p-0"
           >
             <X className="h-4 w-4" />
           </button>
@@ -275,7 +275,7 @@ export const PresetDetailModal: React.FC<PresetDetailModalProps> = ({
               target="_blank"
               rel="noopener noreferrer"
               onClick={handleOpenFxTool}
-              className="te-btn te-btn-accent h-9 flex-1 px-4 text-[10.5px] no-underline"
+              className="te-btn-3d te-btn-3d--pressable lib-btn lib-btn-accent h-9 flex-1 px-4 text-[10.5px] no-underline"
             >
               OPEN IN FX TOOL
               <ExternalLink className="h-3.5 w-3.5" />
@@ -285,7 +285,7 @@ export const PresetDetailModal: React.FC<PresetDetailModalProps> = ({
               type="button"
               onClick={handleDownload}
               disabled={!detail}
-              className="te-btn te-btn-neutral h-9 px-3.5 text-[10.5px] disabled:opacity-50"
+              className="te-btn-3d te-btn-3d--pressable lib-btn lib-btn-neutral h-9 px-3.5 text-[10.5px] disabled:opacity-50"
             >
               <Download className="h-3.5 w-3.5" />
               DOWNLOAD JSON
@@ -294,7 +294,7 @@ export const PresetDetailModal: React.FC<PresetDetailModalProps> = ({
             <button
               type="button"
               onClick={handleCopyLink}
-              className="te-btn te-btn-neutral h-9 px-3.5 text-[10.5px]"
+              className="te-btn-3d te-btn-3d--pressable lib-btn lib-btn-neutral h-9 px-3.5 text-[10.5px]"
             >
               {copied ? <Check className="h-3.5 w-3.5 text-te-accent" /> : <Copy className="h-3.5 w-3.5" />}
               {copied ? 'COPIED' : 'COPY LINK'}

@@ -1,5 +1,5 @@
 import React from 'react';
-import { ExternalLink, Eye, Flame, Sliders } from 'lucide-react';
+import { ExternalLink } from 'lucide-react';
 import { formatRelativeDate, type PresetSummary } from '../api/client';
 
 interface PresetCardProps {
@@ -9,104 +9,78 @@ interface PresetCardProps {
   onEffectClick: (effect: string) => void;
 }
 
-export const PresetCard: React.FC<PresetCardProps> = ({
-  preset,
-  onInspect,
-  onOpenInFxTool,
-  onEffectClick
-}) => {
+/** Library entry, drawn like an effect card on the FX tool's FX chain board. */
+export const PresetCard: React.FC<PresetCardProps> = ({ preset, onInspect, onOpenInFxTool, onEffectClick }) => {
   const mods: string[] = [];
-  if (preset.hasHandle) mods.push('HDL');
-  if (preset.hasShake) mods.push('SHK');
+  if (preset.hasHandle) mods.push('HNDL');
+  if (preset.hasShake) mods.push('SHAKE');
   if (preset.hasLfo) mods.push('LFO');
+  const isPack = preset.type === 'pack';
 
   return (
-    <article className="te-plate flex flex-col justify-between transition-transform duration-100 hover:-translate-y-0.5">
-      {/* Top strip: Type + Use Count */}
-      <div className="flex items-center justify-between border-b border-te-rule bg-te-canvas px-3.5 py-2">
+    <article className="te-card-3d w-full border border-te-ink bg-te-surface p-3 flex flex-col gap-2 rounded-none">
+      {/* Header bar: type + title, use count on the right */}
+      <div className="flex items-start justify-between gap-2 border-b border-te-rule pb-1.5">
+        <button type="button" onClick={() => onInspect(preset)} className="group min-w-0 text-left flex items-baseline gap-2">
+          <span className="font-mono text-te-sm font-bold text-te-accent shrink-0">{isPack ? 'PACK' : 'PRST'}</span>
+          <h3 className="lib-selectable font-te-bold text-te-md uppercase tracking-tight text-te-ink group-hover:text-te-accent transition-colors line-clamp-2">
+            {preset.title}
+          </h3>
+        </button>
         <span
-          className={`inline-flex items-center gap-1 border border-te-edge px-1.5 py-0.5 font-mono text-[9.5px] font-bold uppercase tracking-wider ${
-            preset.type === 'pack' ? 'bg-te-ink text-white' : 'bg-te-surface text-te-ink'
-          }`}
-        >
-          <Sliders className="h-2.5 w-2.5" />
-          {preset.type === 'pack' ? '4-SLOT PACK' : 'PRESET'}
-        </span>
-
-        <span
-          className="inline-flex items-center gap-1 font-mono text-[10.5px] font-bold text-te-ink"
+          className="shrink-0 h-[18px] px-1.5 flex items-center border border-te-ink/25 bg-te-field font-mono text-te-xs font-bold te-tabular text-te-ink"
           title="Times opened or downloaded"
         >
-          <Flame className="h-3 w-3 text-te-accent" />
           {preset.useCount.toLocaleString()} {preset.useCount === 1 ? 'USE' : 'USES'}
         </span>
       </div>
 
-      {/* Main body */}
-      <div className="flex flex-1 flex-col p-3.5">
-        <button
-          type="button"
-          onClick={() => onInspect(preset)}
-          className="text-left focus:outline-none group"
-        >
-          <h2 className="font-te-bold text-[15px] leading-snug text-te-ink group-hover:text-te-accent transition-colors">
-            {preset.title}
-          </h2>
-        </button>
+      <p className="font-mono text-te-xs uppercase tracking-wider text-te-muted truncate">
+        BY {preset.authorName} / {formatRelativeDate(preset.createdAt)}
+      </p>
 
-        <div className="mt-1 flex items-center gap-2 font-mono text-[10px] text-te-muted">
-          <span>BY {preset.authorName.toUpperCase()}</span>
-          <span>•</span>
-          <span>{formatRelativeDate(preset.createdAt)}</span>
-        </div>
+      <p className="lib-selectable line-clamp-2 min-h-[28px] font-mono text-te-sm leading-snug text-te-ink">
+        {preset.description || 'No description.'}
+      </p>
 
-        <p className="mt-2.5 line-clamp-2 min-h-[32px] font-mono text-[11px] leading-relaxed text-te-ink/80">
-          {preset.description || 'No description provided.'}
-        </p>
-
-        {/* Effects & Modulations */}
-        <div className="mt-3 flex flex-wrap items-center gap-1">
-          {preset.effects.map((fx) => (
-            <button
-              key={fx}
-              type="button"
-              onClick={() => onEffectClick(fx)}
-              className="border border-te-line-strong bg-te-field px-1.5 py-0.5 font-mono text-[9.5px] font-bold uppercase text-te-ink hover:border-te-edge hover:bg-te-accent hover:text-white transition-colors"
-              title={`Filter by ${fx}`}
-            >
-              {fx}
-            </button>
-          ))}
-          {mods.map((m) => (
-            <span
-              key={m}
-              className="border border-te-edge/40 bg-te-ink/10 px-1.5 py-0.5 font-mono text-[9px] font-bold uppercase text-te-ink"
-            >
-              {m}
-            </span>
-          ))}
-        </div>
+      {/* Effects (click to filter) and modulation sources */}
+      <div className="flex flex-wrap items-center gap-1">
+        {preset.effects.map((fx) => (
+          <button
+            key={fx}
+            type="button"
+            onClick={() => onEffectClick(fx)}
+            title={`Show only presets with ${fx}`}
+            className="text-te-xs font-mono font-bold border border-te-ink text-te-ink px-1.5 py-0.5 rounded-[1px] uppercase tracking-tight hover:bg-te-ink hover:text-white transition-colors"
+          >
+            {fx}
+          </button>
+        ))}
+        {mods.map((m) => (
+          <span key={m} className="text-te-xs font-mono font-bold bg-te-accent text-white px-1.5 py-0.5 rounded-[1px] uppercase tracking-tight">
+            {m}
+          </span>
+        ))}
       </div>
 
-      {/* Footer Actions */}
-      <div className="flex items-center gap-2 border-t border-te-rule bg-te-field px-3.5 py-2.5">
+      {/* Actions */}
+      <div className="mt-auto pt-1 flex items-start gap-[10px] pr-[3px] pb-[3px]">
         <a
           href={preset.fxToolUrl}
           target="_blank"
           rel="noopener noreferrer"
           onClick={() => onOpenInFxTool(preset)}
-          className="te-btn te-btn-accent h-8 flex-1 px-2.5 text-[10px] no-underline"
+          className="te-btn-3d te-btn-3d--pressable te-btn-3d--dark flex-1 h-[26px] flex items-center justify-center gap-1.5 font-mono text-te-xs font-bold tracking-widest uppercase cursor-pointer bg-te-ink hover:bg-te-ink-hover text-white no-underline"
         >
           OPEN IN FX TOOL
-          <ExternalLink className="h-3 w-3" />
+          <ExternalLink className="w-2.5 h-2.5" />
         </a>
         <button
           type="button"
           onClick={() => onInspect(preset)}
-          className="te-btn te-btn-neutral h-8 px-3 text-[10px]"
-          aria-label={`Inspect ${preset.title}`}
+          aria-label={`Details for ${preset.title}`}
+          className="te-btn-3d te-btn-3d--pressable h-[26px] w-[76px] flex items-center justify-center font-mono text-te-xs font-bold tracking-widest uppercase cursor-pointer bg-te-control text-te-ink hover:brightness-105"
         >
-          <Eye className="h-3 w-3" />
           DETAILS
         </button>
       </div>
