@@ -1,0 +1,37 @@
+{
+  "$schema": "../node_modules/wrangler/config-schema.json",
+  "name": "ep-2350-presets-library",
+  // Built by `npm run build:library:worker` (scripts/build-library-worker.mjs from library/worker/index.ts).
+  "main": "dist/_worker.js",
+  "compatibility_date": "2026-11-28",
+  // Static SPA assets (added in Milestone 2) + /api/* handled by the Worker.
+  "assets": {
+    "directory": "./dist",
+    "binding": "ASSETS",
+    "run_worker_first": ["/api", "/api/*"]
+  },
+  // Create the D1 database once with:
+  //   npx wrangler d1 create ep-2350-presets-library
+  // then replace database_id below and apply migrations with:
+  //   npx wrangler d1 migrations apply ep-2350-presets-library --remote
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "ep-2350-presets-library",
+      "database_id": "00000000-0000-0000-0000-000000000000",
+      "migrations_dir": "migrations"
+    }
+  ],
+  "vars": {
+    "FX_TOOL_URL": "https://ep-2350-fx-tool.xam-vz.workers.dev"
+  },
+  "observability": {
+    "enabled": true,
+    "head_sampling_rate": 1,
+    "traces": {
+      "enabled": true,
+      "head_sampling_rate": 1
+    }
+  },
+  "previews": {}
+}

@@ -27,6 +27,9 @@ jobs:
       - name: Run Production Test Suite
         run: npm test
 
+      - name: Run Presets Library API Tests
+        run: npm run test:library
+
       - name: Typecheck & Build
         run: npm run build
 

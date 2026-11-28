@@ -9,11 +9,13 @@
     "build": "tsc && vite build && node --no-warnings scripts/build-worker.mjs",
     "preview": "vite preview",
     "test": "node test/run-test.mjs",
+    "test:library": "node --no-warnings library/test/api.test.mjs",
     "test:e2e": "playwright test",
     "version:patch": "npm version patch --no-git-tag-version",
     "version:minor": "npm version minor --no-git-tag-version",
     "version:major": "npm version major --no-git-tag-version",
-    "worker": "node --no-warnings scripts/build-worker.mjs"
+    "worker": "node --no-warnings scripts/build-worker.mjs",
+    "build:library:worker": "node --no-warnings scripts/build-library-worker.mjs"
   },
   "dependencies": {
     "lucide-react": "^1.41.0",
