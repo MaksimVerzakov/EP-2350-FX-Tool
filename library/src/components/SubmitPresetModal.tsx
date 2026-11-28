@@ -302,7 +302,7 @@ export const SubmitPresetModal: React.FC<SubmitPresetModalProps> = ({
     >
       <form
         onSubmit={handleSubmit}
-        className="te-plate flex max-h-[92vh] w-full max-w-xl flex-col overflow-hidden"
+        className="lib-plate flex max-h-[92vh] w-full max-w-xl flex-col overflow-hidden"
       >
         {/* Header */}
         <div className="flex items-center justify-between border-b-2 border-te-edge bg-te-canvas px-4 py-3">
@@ -318,7 +318,7 @@ export const SubmitPresetModal: React.FC<SubmitPresetModalProps> = ({
             type="button"
             onClick={onClose}
             aria-label="Close submit modal"
-            className="te-btn te-btn-neutral h-8 w-8 p-0"
+            className="te-btn-3d te-btn-3d--pressable lib-btn lib-btn-neutral h-8 w-8 p-0"
           >
             <X className="h-4 w-4" />
           </button>
@@ -337,8 +337,8 @@ export const SubmitPresetModal: React.FC<SubmitPresetModalProps> = ({
                 setServerError(null);
                 setDuplicateMatch(null);
               }}
-              className={`te-btn h-8 flex-1 px-3 text-[10px] ${
-                mode === 'link' ? 'te-btn-ink' : 'te-btn-neutral'
+              className={`te-btn-3d te-btn-3d--pressable lib-btn h-8 flex-1 px-3 text-[10px] ${
+                mode === 'link' ? 'lib-btn-ink' : 'lib-btn-neutral'
               }`}
             >
               <Link2 className="h-3.5 w-3.5" />
@@ -353,8 +353,8 @@ export const SubmitPresetModal: React.FC<SubmitPresetModalProps> = ({
                 setServerError(null);
                 setDuplicateMatch(null);
               }}
-              className={`te-btn h-8 flex-1 px-3 text-[10px] ${
-                mode === 'json' ? 'te-btn-ink' : 'te-btn-neutral'
+              className={`te-btn-3d te-btn-3d--pressable lib-btn h-8 flex-1 px-3 text-[10px] ${
+                mode === 'json' ? 'lib-btn-ink' : 'lib-btn-neutral'
               }`}
             >
               <FileJson className="h-3.5 w-3.5" />
@@ -584,7 +584,7 @@ export const SubmitPresetModal: React.FC<SubmitPresetModalProps> = ({
                 <button
                   type="button"
                   onClick={() => onOpenExisting(duplicateMatch.id)}
-                  className="te-btn te-btn-ink h-7 px-3 text-[10px]"
+                  className="te-btn-3d te-btn-3d--pressable lib-btn lib-btn-ink h-7 px-3 text-[10px]"
                 >
                   VIEW EXISTING{duplicateMatch.title ? `: ${duplicateMatch.title}` : ''}
                 </button>
@@ -598,14 +598,14 @@ export const SubmitPresetModal: React.FC<SubmitPresetModalProps> = ({
           <button
             type="button"
             onClick={onClose}
-            className="te-btn te-btn-neutral h-9 px-4 text-[10.5px]"
+            className="te-btn-3d te-btn-3d--pressable lib-btn lib-btn-neutral h-9 px-4 text-[10.5px]"
           >
             CANCEL
           </button>
           <button
             type="submit"
             disabled={!canSubmit}
-            className="te-btn te-btn-accent h-9 px-5 text-[10.5px] disabled:cursor-not-allowed disabled:opacity-50"
+            className="te-btn-3d te-btn-3d--pressable lib-btn lib-btn-accent h-9 px-5 text-[10.5px] disabled:cursor-not-allowed disabled:opacity-50"
           >
             {submitting ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Upload className="h-3.5 w-3.5" />}
             {submitting ? 'PUBLISHING...' : 'PUBLISH TO LIBRARY'}

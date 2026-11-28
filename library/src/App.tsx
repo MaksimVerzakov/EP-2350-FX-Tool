@@ -198,120 +198,127 @@ export const App: React.FC = () => {
     : undefined;
 
   return (
-    <div className="min-h-screen flex flex-col">
-      <Header
-        theme={theme}
-        onToggleTheme={() => setTheme((t) => (t === 'fx' ? 'ting' : 'fx'))}
-        totalCount={total}
-        fxToolUrl={libraryConfig.fxToolUrl}
-        onSubmitHintClick={() => {
-          setSubmitPrefillUrl('');
-          setSubmitModalOpen(true);
-        }}
-      />
-
-      <main className="mx-auto w-full max-w-6xl flex-1 px-4 py-5 sm:px-6 space-y-5">
-
-        <FilterBar
-          search={search}
-          onSearchChange={setSearch}
-          type={type}
-          onTypeChange={setType}
-          effect={effect}
-          onEffectChange={setEffect}
-          mod={mod}
-          onModChange={setMod}
-          sort={sort}
-          onSortChange={setSort}
-          hasActiveFilters={hasActiveFilters}
-          onClearFilters={handleClearFilters}
+    <div className="lib-root min-h-screen te-page-clip isolate flex flex-col items-center px-4 py-4 md:px-8 md:py-[25px] font-sans">
+      {/* Layout origin for the background grid, same 1056px desk as the FX tool */}
+      <div className="te-grid-origin max-w-[1056px] w-full mx-auto flex flex-col gap-[25px]">
+        <Header
+          theme={theme}
+          onChangeTheme={setTheme}
+          totalCount={total}
+          fxToolUrl={libraryConfig.fxToolUrl}
+          onSubmitHintClick={() => {
+            setSubmitPrefillUrl('');
+            setSubmitModalOpen(true);
+          }}
         />
 
-        {/* Status / Error */}
-        {error && (
-          <div className="te-plate flex items-center justify-between gap-3 border-red-700 bg-red-50 px-4 py-3 font-mono text-xs text-red-900">
-            <span className="inline-flex items-center gap-2">
-              <AlertTriangle className="h-4 w-4 shrink-0" />
-              {error}
-            </span>
-            <button
-              type="button"
-              onClick={() => setReloadTick((t) => t + 1)}
-              className="te-btn te-btn-neutral h-7 px-2.5 text-[10px]"
-            >
-              <RefreshCw className="h-3 w-3" />
-              RETRY
-            </button>
-          </div>
-        )}
+        <main className="te-bevel-frame w-full">
+          <div className="te-ledger-card w-full flex flex-col relative z-10">
+            <FilterBar
+              theme={theme}
+              search={search}
+              onSearchChange={setSearch}
+              type={type}
+              onTypeChange={setType}
+              effect={effect}
+              onEffectChange={setEffect}
+              mod={mod}
+              onModChange={setMod}
+              sort={sort}
+              onSortChange={setSort}
+              hasActiveFilters={hasActiveFilters}
+              onClearFilters={handleClearFilters}
+            />
 
-        {/* Grid */}
-        {loading ? (
-          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
-            {Array.from({ length: 6 }).map((_, idx) => (
-              <div key={idx} className="te-plate h-56 animate-pulse bg-te-surface/70" />
-            ))}
-          </div>
-        ) : items.length === 0 ? (
-          <div className="te-plate flex flex-col items-center justify-center gap-3 py-14 text-center">
-            <p className="font-te-bold text-sm uppercase text-te-ink">
-              NO PRESETS MATCH YOUR FILTERS
-            </p>
-            <p className="max-w-md font-mono text-[11px] text-te-muted">
-              Try clearing your search or effect filter to browse all community EP–2350 presets and packs.
-            </p>
-            {hasActiveFilters && (
-              <button
-                type="button"
-                onClick={handleClearFilters}
-                className="te-btn te-btn-accent h-8 px-4 text-[10px]"
-              >
-                CLEAR FILTERS
-              </button>
-            )}
-          </div>
-        ) : (
-          <>
-            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
-              {items.map((preset) => (
-                <PresetCard
-                  key={preset.id}
-                  preset={preset}
-                  onInspect={(p) => setSelectedPresetId(p.id)}
-                  onOpenInFxTool={(p) => handleRecordUse(p.id)}
-                  onEffectClick={(fx) => setEffect((cur) => (cur === fx ? '' : fx))}
-                />
-              ))}
+            <div className="bg-te-canvas p-3 flex flex-col gap-3 min-h-[400px]">
+              {error && (
+                <div role="alert" className="te-card-3d border border-te-ink bg-te-surface p-3 flex items-center justify-between gap-3">
+                  <span className="inline-flex items-center gap-2 font-mono text-te-sm text-te-ink">
+                    <AlertTriangle className="h-3.5 w-3.5 shrink-0 text-te-accent" />
+                    {error}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => setReloadTick((t) => t + 1)}
+                    className="te-btn-3d te-btn-3d--pressable h-[22px] px-2 flex items-center gap-1 font-mono text-te-xs font-bold tracking-wider uppercase bg-te-control text-te-ink hover:brightness-105"
+                  >
+                    <RefreshCw className="h-2.5 w-2.5" />
+                    RETRY
+                  </button>
+                </div>
+              )}
+
+              {loading ? (
+                <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3" aria-busy="true" aria-label="Loading presets">
+                  {Array.from({ length: 6 }).map((_, idx) => (
+                    <div key={idx} className="te-card-3d h-[190px] border border-te-ink bg-te-surface p-3 flex flex-col gap-2">
+                      <div className="h-[14px] w-2/3 bg-te-rule motion-safe:animate-pulse" />
+                      <div className="h-[9px] w-1/3 bg-te-rule motion-safe:animate-pulse" />
+                      <div className="h-[24px] w-full bg-te-rule/60 motion-safe:animate-pulse" />
+                    </div>
+                  ))}
+                </div>
+              ) : items.length === 0 ? (
+                <div className="te-card-3d border border-te-ink bg-te-surface flex flex-col items-center justify-center gap-2 py-12 px-4 text-center">
+                  <p className="font-te-bold text-te-md uppercase text-te-ink">No presets match these filters</p>
+                  <p className="max-w-md font-mono text-te-sm text-te-muted">
+                    Clear the search or the effect filter to see every shared preset and pack.
+                  </p>
+                  {hasActiveFilters && (
+                    <button
+                      type="button"
+                      onClick={handleClearFilters}
+                      className="mt-2 te-btn-3d te-btn-3d--pressable te-btn-3d--dark h-[26px] px-3.5 flex items-center font-mono text-te-xs font-bold tracking-widest uppercase bg-te-ink hover:bg-te-ink-hover text-white"
+                    >
+                      CLEAR FILTERS
+                    </button>
+                  )}
+                </div>
+              ) : (
+                <>
+                  <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
+                    {items.map((preset) => (
+                      <PresetCard
+                        key={preset.id}
+                        preset={preset}
+                        onInspect={(p) => setSelectedPresetId(p.id)}
+                        onOpenInFxTool={(p) => handleRecordUse(p.id)}
+                        onEffectClick={(fx) => setEffect((cur) => (cur === fx ? '' : fx))}
+                      />
+                    ))}
+                  </div>
+
+                  {items.length < total && (
+                    <div className="flex justify-center pt-2 pb-1">
+                      <button
+                        type="button"
+                        onClick={handleLoadMore}
+                        disabled={loadingMore}
+                        className="te-btn-3d te-btn-3d--pressable h-[26px] px-3.5 flex items-center gap-1.5 font-mono text-te-xs font-bold tracking-widest uppercase bg-te-control text-te-ink hover:brightness-105 disabled:opacity-50"
+                      >
+                        {loadingMore && <Loader2 className="h-3 w-3 motion-safe:animate-spin" />}
+                        LOAD MORE <span className="te-tabular">({items.length} / {total})</span>
+                      </button>
+                    </div>
+                  )}
+                </>
+              )}
             </div>
+          </div>
+        </main>
 
-            {items.length < total && (
-              <div className="flex justify-center pt-2">
-                <button
-                  type="button"
-                  onClick={handleLoadMore}
-                  disabled={loadingMore}
-                  className="te-btn te-btn-neutral h-9 px-6 text-[10.5px]"
-                >
-                  {loadingMore && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
-                  LOAD MORE ({items.length} / {total})
-                </button>
-              </div>
-            )}
-          </>
-        )}
-      </main>
-
-      <footer className="border-t border-te-edge/30 bg-te-surface/60 py-4 text-center font-mono text-[10px] text-te-muted">
-        EP–2350 PRESETS LIBRARY • JSON-ONLY COMMUNITY PATCHES • BUILT FOR{' '}
-        <a
-          href={DEFAULT_FX_TOOL_URL}
-          target="_blank"
-          rel="noopener noreferrer"
-          className="font-bold text-te-ink underline hover:text-te-accent"
-        >
-          EP–2350 FX TOOL
-        </a>
-      </footer>
+        <footer className="pb-2 text-center font-mono text-te-xs tracking-wider uppercase text-te-ink/70">
+          Community presets for the{' '}
+          <a
+            href={DEFAULT_FX_TOOL_URL}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="font-bold text-te-ink underline hover:text-te-accent"
+          >
+            EP–2350 FX tool
+          </a>
+        </footer>
+      </div>
 
       {selectedPresetId && (
         <PresetDetailModal
