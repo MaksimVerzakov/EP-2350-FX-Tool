@@ -4,7 +4,7 @@ import { PackConfig, PlayMode, PresetConfig, ThemeMode } from './types/config';
 import { audioEngine } from './dsp/AudioEngine';
 import { serializeToConfigJson } from './utils/serializer';
 import { parseConfigJson } from './utils/parser';
-import { buildPackShareUrl, decodeHashPayload } from './utils/presetUrl';
+import { buildPackShareUrl, buildPresetShareUrl, decodeHashPayload } from './utils/presetUrl';
 import { Ep2350SerialClient, ep2350Serial } from './utils/webSerial';
 import { createMultiTabGuard } from './utils/tabGuard';
 import {
@@ -881,6 +881,21 @@ export const App: React.FC = () => {
     showToast('error', 'Could not copy the link', 'Your browser blocked the clipboard. Try again from the address bar of an https page.');
   };
 
+  const libraryUrl = (
+    (import.meta.env.VITE_LIBRARY_URL as string | undefined) ||
+    'https://ep-2350-presets-library.xam-vz.workers.dev'
+  ).replace(/\/+$/, '');
+
+  const handlePublishPreset = () => {
+    const url = buildPresetShareUrl(libraryUrl, activePreset, 0);
+    window.open(url, '_blank', 'noopener,noreferrer');
+  };
+
+  const handlePublishPack = () => {
+    const url = buildPackShareUrl(libraryUrl, pack);
+    window.open(url, '_blank', 'noopener,noreferrer');
+  };
+
   const handleExportJson = () => {
     if (keepEditedPackAsCopy()) {
       showToast('success', 'Exported', 'A copy of this pack is now in YOUR PACKS.');
@@ -951,6 +966,9 @@ export const App: React.FC = () => {
           onSelectUserPack={selectUserPack}
           onDeleteUserPack={handleDeleteUserPack}
           onSharePack={selection?.kind === 'user' ? handleSharePack : undefined}
+          libraryUrl={libraryUrl}
+          onPublishPreset={handlePublishPreset}
+          onPublishPack={handlePublishPack}
           deviceConnector={
             <DeviceConnector
               theme={theme}
