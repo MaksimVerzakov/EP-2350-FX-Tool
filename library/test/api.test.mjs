@@ -449,6 +449,16 @@ let preset2Id = '';
   ).json();
   assert.strictEqual(searchRes.total, 1);
   assert.strictEqual(searchRes.items[0].id, preset2Id);
+  // Filtered responses still report the size of the whole library
+  assert.strictEqual(searchRes.libraryTotal, 3);
+  assert.strictEqual(popular.libraryTotal, 3);
+
+  // Search also matches effect names
+  const fxSearch = await (
+    await worker.fetch(new Request('https://library.example/api/presets?q=highpass'), baseEnv)
+  ).json();
+  assert.ok(fxSearch.items.some((i) => i.id === preset2Id));
+  assert.ok(!fxSearch.items.some((i) => i.id === preset1Id));
 
   // Detail endpoint
   const detailRes = await worker.fetch(

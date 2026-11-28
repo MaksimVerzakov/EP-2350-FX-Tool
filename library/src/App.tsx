@@ -6,7 +6,6 @@ import {
   recordPresetUse,
   type EntryType,
   type LibraryConfig,
-  type ModFilter,
   type PresetDetail,
   type PresetSummary,
   type SortMode
@@ -23,17 +22,16 @@ const DEFAULT_FX_TOOL_URL = 'https://ep-2350-fx-tool.xam-vz.workers.dev';
 function readInitialQuery() {
   const params = new URLSearchParams(window.location.search);
   const typeParam = params.get('type');
-  const modParam = params.get('mod');
+  // Old links used ?effect=REVERB; effect names are now part of the search.
+  const legacyEffect = (params.get('effect') || '').toLowerCase();
   const sortParam = params.get('sort');
   const rawHash = window.location.hash || '';
   const initialSubmitHash =
     rawHash.startsWith('#preset=') || rawHash.startsWith('#pack=') ? rawHash : '';
 
   return {
-    q: params.get('q') || '',
+    q: params.get('q') || legacyEffect,
     type: (typeParam === 'preset' || typeParam === 'pack' ? typeParam : '') as '' | EntryType,
-    effect: (params.get('effect') || '').toUpperCase(),
-    mod: (modParam === 'handle' || modParam === 'shake' || modParam === 'lfo' ? modParam : '') as ModFilter,
     sort: (sortParam === 'newest' ? 'newest' : 'popular') as SortMode,
     presetId: params.get('preset') || null,
     initialSubmitHash
@@ -54,12 +52,11 @@ export const App: React.FC = () => {
   const [search, setSearch] = useState(initial.q);
   const [debouncedSearch, setDebouncedSearch] = useState(initial.q);
   const [type, setType] = useState<'' | EntryType>(initial.type);
-  const [effect, setEffect] = useState(initial.effect);
-  const [mod, setMod] = useState<ModFilter>(initial.mod);
   const [sort, setSort] = useState<SortMode>(initial.sort);
 
   const [items, setItems] = useState<PresetSummary[]>([]);
   const [total, setTotal] = useState(0);
+  const [libraryTotal, setLibraryTotal] = useState(0);
   const [loading, setLoading] = useState(true);
   const [loadingMore, setLoadingMore] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -112,14 +109,12 @@ export const App: React.FC = () => {
     const params = new URLSearchParams();
     if (debouncedSearch.trim()) params.set('q', debouncedSearch.trim());
     if (type) params.set('type', type);
-    if (effect) params.set('effect', effect);
-    if (mod) params.set('mod', mod);
     if (sort !== 'popular') params.set('sort', sort);
     if (selectedPresetId) params.set('preset', selectedPresetId);
     const qs = params.toString();
     const nextUrl = `${window.location.pathname}${qs ? `?${qs}` : ''}`;
     window.history.replaceState(null, '', nextUrl);
-  }, [debouncedSearch, type, effect, mod, sort, selectedPresetId]);
+  }, [debouncedSearch, type, sort, selectedPresetId]);
 
   // Fetch initial page whenever filters/sort change
   useEffect(() => {
@@ -128,12 +123,13 @@ export const App: React.FC = () => {
     setError(null);
 
     fetchPresets(
-      { q: debouncedSearch, type, effect, mod, sort, limit: PAGE_SIZE, offset: 0 },
+      { q: debouncedSearch, type, sort, limit: PAGE_SIZE, offset: 0 },
       controller.signal
     )
       .then((data) => {
         setItems(data.items);
         setTotal(data.total);
+        setLibraryTotal(data.libraryTotal ?? data.total);
         setLoading(false);
       })
       .catch((err: unknown) => {
@@ -143,7 +139,7 @@ export const App: React.FC = () => {
       });
 
     return () => controller.abort();
-  }, [debouncedSearch, type, effect, mod, sort, reloadTick]);
+  }, [debouncedSearch, type, sort, reloadTick]);
 
   const handleLoadMore = async () => {
     if (loadingMore || items.length >= total) return;
@@ -152,8 +148,6 @@ export const App: React.FC = () => {
       const data = await fetchPresets({
         q: debouncedSearch,
         type,
-        effect,
-        mod,
         sort,
         limit: PAGE_SIZE,
         offset: items.length
@@ -176,13 +170,11 @@ export const App: React.FC = () => {
     }
   }, []);
 
-  const hasActiveFilters = Boolean(search.trim() || type || effect || mod);
+  const hasActiveFilters = Boolean(search.trim() || type);
   const handleClearFilters = () => {
     setSearch('');
     setDebouncedSearch('');
     setType('');
-    setEffect('');
-    setMod('');
   };
 
   const handleSubmitted = (created: PresetDetail) => {
@@ -190,6 +182,7 @@ export const App: React.FC = () => {
     setSubmitPrefillUrl('');
     setItems((prev) => [created, ...prev.filter((i) => i.id !== created.id)]);
     setTotal((t) => t + 1);
+    setLibraryTotal((t) => t + 1);
     setSelectedPresetId(created.id);
   };
 
@@ -204,7 +197,7 @@ export const App: React.FC = () => {
         <Header
           theme={theme}
           onChangeTheme={setTheme}
-          totalCount={total}
+          totalCount={libraryTotal}
           fxToolUrl={libraryConfig.fxToolUrl}
           onSubmitHintClick={() => {
             setSubmitPrefillUrl('');
@@ -220,12 +213,9 @@ export const App: React.FC = () => {
               onSearchChange={setSearch}
               type={type}
               onTypeChange={setType}
-              effect={effect}
-              onEffectChange={setEffect}
-              mod={mod}
-              onModChange={setMod}
               sort={sort}
               onSortChange={setSort}
+              resultCount={loading ? null : total}
               hasActiveFilters={hasActiveFilters}
               onClearFilters={handleClearFilters}
             />
@@ -260,9 +250,9 @@ export const App: React.FC = () => {
                 </div>
               ) : items.length === 0 ? (
                 <div className="te-card-3d border border-te-ink bg-te-surface flex flex-col items-center justify-center gap-2 py-12 px-4 text-center">
-                  <p className="font-te-bold text-te-md uppercase text-te-ink">No presets match these filters</p>
+                  <p className="font-te-bold text-te-md uppercase text-te-ink">Nothing matches this search</p>
                   <p className="max-w-md font-mono text-te-sm text-te-muted">
-                    Clear the search or the effect filter to see every shared preset and pack.
+                    Try an effect name like reverb or delay, or clear the search to see everything shared.
                   </p>
                   {hasActiveFilters && (
                     <button
@@ -270,7 +260,7 @@ export const App: React.FC = () => {
                       onClick={handleClearFilters}
                       className="mt-2 te-btn-3d te-btn-3d--pressable te-btn-3d--dark h-[26px] px-3.5 flex items-center font-mono text-te-xs font-bold tracking-widest uppercase bg-te-ink hover:bg-te-ink-hover text-white"
                     >
-                      CLEAR FILTERS
+                      CLEAR SEARCH
                     </button>
                   )}
                 </div>
@@ -283,7 +273,6 @@ export const App: React.FC = () => {
                         preset={preset}
                         onInspect={(p) => setSelectedPresetId(p.id)}
                         onOpenInFxTool={(p) => handleRecordUse(p.id)}
-                        onEffectClick={(fx) => setEffect((cur) => (cur === fx ? '' : fx))}
                       />
                     ))}
                   </div>

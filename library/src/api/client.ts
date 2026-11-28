@@ -1,6 +1,5 @@
 export type EntryType = 'preset' | 'pack';
 export type SortMode = 'popular' | 'newest';
-export type ModFilter = '' | 'handle' | 'shake' | 'lfo';
 
 export interface PresetSummary {
   id: string;
@@ -26,6 +25,8 @@ export interface PresetDetail extends PresetSummary {
 export interface ListPresetsResponse {
   items: PresetSummary[];
   total: number;
+  /** Size of the whole library, ignoring search and type. */
+  libraryTotal: number;
   limit: number;
   offset: number;
   sort: SortMode;
@@ -34,33 +35,15 @@ export interface ListPresetsResponse {
 export interface ListPresetsQuery {
   q?: string;
   type?: '' | EntryType;
-  effect?: string;
-  mod?: ModFilter;
   sort?: SortMode;
   limit?: number;
   offset?: number;
 }
 
-export const ALL_EFFECT_FILTERS = [
-  'DELAY',
-  'REVERB',
-  'DIST',
-  'HARMONY',
-  'LOWPASS',
-  'HIGHPASS',
-  'EQUALISER',
-  'RING',
-  'SSB',
-  'BALANCE',
-  'SAMPLE'
-] as const;
-
 export async function fetchPresets(query: ListPresetsQuery, signal?: AbortSignal): Promise<ListPresetsResponse> {
   const params = new URLSearchParams();
   if (query.q?.trim()) params.set('q', query.q.trim());
   if (query.type) params.set('type', query.type);
-  if (query.effect) params.set('effect', query.effect);
-  if (query.mod) params.set('mod', query.mod);
   if (query.sort) params.set('sort', query.sort);
   if (typeof query.limit === 'number') params.set('limit', String(query.limit));
   if (typeof query.offset === 'number' && query.offset > 0) params.set('offset', String(query.offset));

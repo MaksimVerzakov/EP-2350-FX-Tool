@@ -2,7 +2,7 @@ import React from 'react';
 import { Search, X } from 'lucide-react';
 import { themeColor } from '../../../src/theme/tokens';
 import { Led } from './ui';
-import { ALL_EFFECT_FILTERS, type EntryType, type ModFilter, type SortMode } from '../api/client';
+import type { EntryType, SortMode } from '../api/client';
 
 interface FilterBarProps {
   theme: 'fx' | 'ting';
@@ -10,21 +10,13 @@ interface FilterBarProps {
   onSearchChange: (val: string) => void;
   type: '' | EntryType;
   onTypeChange: (val: '' | EntryType) => void;
-  effect: string;
-  onEffectChange: (val: string) => void;
-  mod: ModFilter;
-  onModChange: (val: ModFilter) => void;
   sort: SortMode;
   onSortChange: (val: SortMode) => void;
+  /** Number of results for the current search, or null while loading. */
+  resultCount: number | null;
   hasActiveFilters: boolean;
   onClearFilters: () => void;
 }
-
-const MOD_OPTIONS: Array<{ value: ModFilter; label: string }> = [
-  { value: 'handle', label: 'HANDLE' },
-  { value: 'shake', label: 'SHAKE' },
-  { value: 'lfo', label: 'LFO' }
-];
 
 const TYPE_OPTIONS: Array<{ value: '' | EntryType; label: string }> = [
   { value: '', label: 'ALL' },
@@ -56,7 +48,8 @@ const Toggle: React.FC<{
 
 /**
  * Top of the library board: the orange header bar (search + sort) and the strip under it
- * (type switch, effect and modulation filters), laid out like the FX chain board's header and bus strip.
+ * (type switch + result count), laid out like the FX chain board's header and bus strip.
+ * Search covers titles, descriptions, authors and effect names, so there are no separate effect filters.
  */
 export const FilterBar: React.FC<FilterBarProps> = ({
   theme,
@@ -64,12 +57,9 @@ export const FilterBar: React.FC<FilterBarProps> = ({
   onSearchChange,
   type,
   onTypeChange,
-  effect,
-  onEffectChange,
-  mod,
-  onModChange,
   sort,
   onSortChange,
+  resultCount,
   hasActiveFilters,
   onClearFilters
 }) => {
@@ -95,8 +85,8 @@ export const FilterBar: React.FC<FilterBarProps> = ({
             type="search"
             value={search}
             onChange={(e) => onSearchChange(e.target.value)}
-            placeholder="SEARCH TITLE, DESCRIPTION OR AUTHOR..."
-            aria-label="Search presets"
+            placeholder="SEARCH NAME, AUTHOR OR EFFECT..."
+            aria-label="Search the library by name, author or effect"
             className="lib-selectable h-[22px] w-full bg-black/25 text-white/95 placeholder:text-white/45 pl-7 pr-7 font-mono text-te-sm tracking-wide border border-white/25 focus:outline-none focus:bg-black/50 focus:border-white [&::-webkit-search-cancel-button]:hidden"
           />
           {search && (
@@ -122,48 +112,26 @@ export const FilterBar: React.FC<FilterBarProps> = ({
         </div>
       </div>
 
-      {/* 2. Filter strip */}
-      <div className="bg-te-strip border-b border-te-ink px-4 pt-2.5 pb-3 flex flex-col gap-2.5">
-        <div className="flex flex-wrap items-start justify-between gap-x-5 gap-y-2.5">
-          <div className="flex items-start relative -left-[1.5px] -top-[1.5px]" role="group" aria-label="Filter by type">
-            {TYPE_OPTIONS.map((opt) => (
-              <Toggle key={opt.label} on={type === opt.value} onClick={() => onTypeChange(opt.value)} className="w-[78px]">
-                {opt.label}
-              </Toggle>
-            ))}
-          </div>
-
-          <div className="flex items-start gap-2">
-            <span className="h-[22px] shrink-0 flex items-center font-mono text-te-xs font-bold tracking-wider uppercase text-te-muted">MOD:</span>
-            <div className="flex flex-wrap gap-[7px]" role="group" aria-label="Filter by modulation">
-              {MOD_OPTIONS.map((m) => (
-                <Toggle key={m.value} on={mod === m.value} onClick={() => onModChange(mod === m.value ? '' : m.value)}>
-                  {m.label}
-                </Toggle>
-              ))}
-            </div>
-            {hasActiveFilters && (
-              <button
-                type="button"
-                onClick={onClearFilters}
-                className="ml-2 h-[22px] inline-flex items-center gap-1 font-mono text-te-xs font-bold tracking-wider uppercase text-te-ink hover:text-te-accent"
-              >
-                <X className="h-2.5 w-2.5" />
-                CLEAR
-              </button>
-            )}
-          </div>
+      {/* 2. Strip: type switch, result count, clear */}
+      <div className="bg-te-strip border-b border-te-ink px-4 pt-2.5 pb-3 flex flex-wrap items-start justify-between gap-x-5 gap-y-2">
+        <div className="flex items-start relative -left-[1.5px] -top-[1.5px]" role="group" aria-label="Filter by type">
+          {TYPE_OPTIONS.map((opt) => (
+            <Toggle key={opt.label} on={type === opt.value} onClick={() => onTypeChange(opt.value)} className="w-[78px]">
+              {opt.label}
+            </Toggle>
+          ))}
         </div>
 
-        <div className="flex items-start gap-2 min-w-0">
-          <span className="h-[22px] shrink-0 flex items-center font-mono text-te-xs font-bold tracking-wider uppercase text-te-muted">FX:</span>
-          <div className="flex flex-wrap gap-[7px]" role="group" aria-label="Filter by effect">
-            {ALL_EFFECT_FILTERS.map((fx) => (
-              <Toggle key={fx} on={effect === fx} onClick={() => onEffectChange(effect === fx ? '' : fx)}>
-                {fx}
-              </Toggle>
-            ))}
-          </div>
+        <div className="h-[22px] flex items-center gap-3 font-mono text-te-xs font-bold tracking-wider uppercase">
+          <span className="te-tabular text-te-muted" aria-live="polite">
+            {resultCount === null ? 'LOADING...' : `${resultCount} ${resultCount === 1 ? 'RESULT' : 'RESULTS'}`}
+          </span>
+          {hasActiveFilters && (
+            <button type="button" onClick={onClearFilters} className="inline-flex items-center gap-1 text-te-ink hover:text-te-accent">
+              <X className="h-2.5 w-2.5" />
+              CLEAR
+            </button>
+          )}
         </div>
       </div>
     </section>
