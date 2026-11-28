@@ -108,7 +108,17 @@ const baseEnv = {
   );
   assert.strictEqual(preflight.status, 204);
   assert.strictEqual(preflight.headers.get('Access-Control-Allow-Origin'), '*');
-  console.log('✓ 1. Health check & CORS preflight verified');
+
+  const cfgRes = await worker.fetch(
+    new Request('https://library.example/api/config'),
+    { ...baseEnv, TURNSTILE_SITE_KEY: '0x4AAAAAA_PUBLIC_KEY', TURNSTILE_SECRET_KEY: 'secret' }
+  );
+  assert.strictEqual(cfgRes.status, 200);
+  const cfgJson = await cfgRes.json();
+  assert.strictEqual(cfgJson.turnstileSiteKey, '0x4AAAAAA_PUBLIC_KEY');
+  assert.strictEqual(cfgJson.requiresTurnstile, true);
+  assert.strictEqual(cfgJson.fxToolUrl, baseEnv.FX_TOOL_URL);
+  console.log('✓ 1. Health check, /api/config & CORS preflight verified');
 }
 
 // 3. Turnstile fail-closed & verification behavior

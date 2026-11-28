@@ -471,6 +471,18 @@ export async function handleLibraryRequest(
     });
   }
 
+  if (pathname === '/api/config' && request.method === 'GET') {
+    return jsonResponse(
+      {
+        fxToolUrl: fxToolBaseUrl,
+        turnstileSiteKey: env.TURNSTILE_SITE_KEY || null,
+        requiresTurnstile: Boolean(env.TURNSTILE_SECRET_KEY)
+      },
+      200,
+      { 'Cache-Control': 'public, max-age=300' }
+    );
+  }
+
   if (!env.DB) {
     return jsonResponse({ error: 'Database binding (DB) is not configured.' }, 503);
   }
