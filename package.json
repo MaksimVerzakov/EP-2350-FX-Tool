@@ -17,7 +17,8 @@
     "version:minor": "npm version minor --no-git-tag-version",
     "version:major": "npm version major --no-git-tag-version",
     "worker": "node --no-warnings scripts/build-worker.mjs",
-    "build:library:worker": "node --no-warnings scripts/build-library-worker.mjs"
+    "build:library:worker": "node --no-warnings scripts/build-library-worker.mjs",
+    "seed:library:sql": "node --no-warnings scripts/seed-library-sql.mjs"
   },
   "dependencies": {
     "lucide-react": "^1.41.0",

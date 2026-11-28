@@ -4,6 +4,7 @@ import path from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { buildLibraryWorker } from '../../scripts/build-library-worker.mjs';
+import { generateOfficialSeedSql } from '../../scripts/seed-library-sql.mjs';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -470,4 +471,22 @@ let preset2Id = '';
 }
 
 sqlite.close();
+
+// 11. Official packs D1 seed SQL executes cleanly & idempotently
+{
+  const { sqlite: seedSqlite, db: seedDb } = createSqliteD1Adapter();
+  const sql = generateOfficialSeedSql(1700000000000);
+  seedSqlite.exec(sql);
+  // Running twice must be idempotent (INSERT OR IGNORE)
+  seedSqlite.exec(sql);
+  const res = await worker.fetch(new Request('https://library.example/api/presets?type=pack'), {
+    DB: seedDb,
+    FX_TOOL_URL: baseEnv.FX_TOOL_URL
+  });
+  const body = await res.json();
+  assert.strictEqual(body.total, 3, 'Seed SQL must insert exactly 3 official packs');
+  seedSqlite.close();
+  console.log('✓ 10. Official packs D1 seed SQL idempotency verified');
+}
+
 console.log('\n✅ ALL PRESETS LIBRARY API TESTS PASSED!');

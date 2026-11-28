@@ -1,5 +1,5 @@
 import React, { useRef, useState, useEffect } from 'react';
-import { Download, Upload, ChevronDown, Check, Plus, Usb, Trash2, Share2 } from 'lucide-react';
+import { Download, Upload, ChevronDown, Check, Plus, Usb, Trash2, Share2, ExternalLink, Layers } from 'lucide-react';
 import { OFFICIAL_TE_PACKS, OfficialPackPreset } from '../constants/defaultPresets';
 import { ThemeMode } from '../types/config';
 import type { PackSelection } from '../utils/userPacks';
@@ -28,6 +28,12 @@ interface TopBannerProps {
   onDeleteUserPack?: (id: string) => void;
   /** Shown only for YOUR PACKS entries: copies a share link for the open pack. */
   onSharePack?: () => void;
+  /** External Presets Library URL for browsing community packs & presets. */
+  libraryUrl?: string;
+  /** Opens the Presets Library submit modal pre-filled with the active preset. */
+  onPublishPreset?: () => void;
+  /** Opens the Presets Library submit modal pre-filled with the full 4-slot pack. */
+  onPublishPack?: () => void;
   /** Device connector block rendered to the left of the Export/Import block. */
   deviceConnector?: React.ReactNode;
 }
@@ -50,6 +56,9 @@ export const TopBanner: React.FC<TopBannerProps> = ({
   onSelectUserPack,
   onDeleteUserPack,
   onSharePack,
+  libraryUrl,
+  onPublishPreset,
+  onPublishPack,
   deviceConnector
 }) => {
   const fileInputRef = useRef<HTMLInputElement>(null);
@@ -625,6 +634,63 @@ export const TopBanner: React.FC<TopBannerProps> = ({
                 </span>
               </button>
             </div>
+
+            {libraryUrl && (
+              <div
+                className="border-t mt-0.5 pt-1.5 flex flex-col gap-1 border-te-rule"
+                data-testid="presets-library-menu"
+              >
+                <div className="flex items-center justify-between px-1">
+                  <span className="font-mono text-te-xs font-bold uppercase tracking-wider text-te-accent flex items-center gap-1">
+                    <Layers className="w-3 h-3 shrink-0" />
+                    PRESETS LIBRARY
+                  </span>
+                  <span className="font-mono text-te-xs text-te-muted">COMMUNITY</span>
+                </div>
+
+                <a
+                  href={libraryUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  onClick={() => setDropdownOpen(false)}
+                  className="w-full text-left px-2 py-1.5 rounded-[1px] transition-colors cursor-pointer flex items-center justify-between gap-1 hover:bg-te-accent hover:text-white text-te-ink no-underline group"
+                >
+                  <span className="font-mono text-te-sm font-bold uppercase tracking-wide">
+                    BROWSE LIBRARY
+                  </span>
+                  <ExternalLink className="w-3 h-3 shrink-0 text-te-muted group-hover:text-white" />
+                </a>
+
+                {(onPublishPreset || onPublishPack) && (
+                  <div className="grid grid-cols-2 gap-1 px-1 pt-0.5">
+                    {onPublishPreset && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          onPublishPreset();
+                          setDropdownOpen(false);
+                        }}
+                        className="px-2 py-1 border border-te-line-strong bg-te-field hover:bg-te-accent hover:text-white hover:border-te-edge text-te-ink font-mono text-te-xs font-bold uppercase tracking-wide cursor-pointer transition-colors"
+                      >
+                        PUBLISH PRESET
+                      </button>
+                    )}
+                    {onPublishPack && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          onPublishPack();
+                          setDropdownOpen(false);
+                        }}
+                        className="px-2 py-1 border border-te-line-strong bg-te-field hover:bg-te-accent hover:text-white hover:border-te-edge text-te-ink font-mono text-te-xs font-bold uppercase tracking-wide cursor-pointer transition-colors"
+                      >
+                        PUBLISH PACK
+                      </button>
+                    )}
+                  </div>
+                )}
+              </div>
+            )}
           </div>
         )}
       </div>
