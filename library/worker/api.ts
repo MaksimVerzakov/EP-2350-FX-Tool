@@ -1,0 +1,515 @@
+import type { D1Database, LibraryWorkerEnv } from './d1Types';
+import {
+  type LibraryEntryType,
+  buildFxToolLink,
+  generatePresetId,
+  parseAndValidateSubmission,
+  sha256Hex
+} from './presetMetadata';
+import { verifyTurnstileToken } from './turnstile';
+
+const DEFAULT_FX_TOOL_URL = 'https://ep-2350-fx-tool.xam-vz.workers.dev';
+const MAX_UPLOAD_BODY_BYTES = 64 * 1024; // 64 KB cap (a full 4-preset pack is ~3 KB)
+const MAX_TITLE_LEN = 80;
+const MAX_DESCRIPTION_LEN = 500;
+const MAX_AUTHOR_LEN = 40;
+const VALID_EFFECTS = new Set([
+  'DELAY',
+  'DIST',
+  'EQUALISER',
+  'HARMONY',
+  'LOWPASS',
+  'HIGHPASS',
+  'SAMPLE',
+  'REVERB',
+  'RING',
+  'SSB',
+  'BALANCE'
+]);
+
+interface PresetRow {
+  id: string;
+  type: LibraryEntryType;
+  title: string;
+  description: string;
+  author_name: string;
+  config_json: string;
+  content_hash: string;
+  effects_json: string;
+  has_handle: number;
+  has_shake: number;
+  has_lfo: number;
+  use_count: number;
+  created_at: number;
+}
+
+export interface LibraryApiOptions {
+  fetchImpl?: typeof fetch;
+  now?: () => Date;
+  log?: (entry: Record<string, unknown>) => void;
+}
+
+function corsHeaders(extra: Record<string, string> = {}): Headers {
+  const headers = new Headers({
+    'Access-Control-Allow-Origin': '*',
+    'Access-Control-Allow-Methods': 'GET, POST, OPTIONS',
+    'Access-Control-Allow-Headers': 'Content-Type',
+    'Content-Type': 'application/json; charset=utf-8',
+    ...extra
+  });
+  return headers;
+}
+
+function jsonResponse(body: unknown, status = 200, extraHeaders: Record<string, string> = {}): Response {
+  return new Response(JSON.stringify(body), {
+    status,
+    headers: corsHeaders(extraHeaders)
+  });
+}
+
+function sanitizeText(value: unknown, maxLen: number): string {
+  if (typeof value !== 'string') return '';
+  return value.replace(/\s+/g, ' ').trim().slice(0, maxLen);
+}
+
+function safeParseJsonArray(raw: string): string[] {
+  try {
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed) ? parsed.filter((x): x is string => typeof x === 'string') : [];
+  } catch {
+    return [];
+  }
+}
+
+function formatPresetSummary(row: PresetRow, fxToolBaseUrl: string) {
+  let configObject: Record<string, unknown> = {};
+  try {
+    configObject = JSON.parse(row.config_json) as Record<string, unknown>;
+  } catch {
+    configObject = {};
+  }
+  const links = buildFxToolLink(row.type, configObject, fxToolBaseUrl);
+  return {
+    id: row.id,
+    type: row.type,
+    title: row.title,
+    description: row.description,
+    authorName: row.author_name,
+    effects: safeParseJsonArray(row.effects_json),
+    hasHandle: row.has_handle === 1,
+    hasShake: row.has_shake === 1,
+    hasLfo: row.has_lfo === 1,
+    useCount: row.use_count,
+    createdAt: row.created_at,
+    shareHash: links.shareHash,
+    fxToolUrl: links.fxToolUrl
+  };
+}
+
+function formatPresetDetail(row: PresetRow, fxToolBaseUrl: string) {
+  const summary = formatPresetSummary(row, fxToolBaseUrl);
+  let config: Record<string, unknown> = {};
+  try {
+    config = JSON.parse(row.config_json) as Record<string, unknown>;
+  } catch {
+    config = {};
+  }
+  return {
+    ...summary,
+    config,
+    configJson: row.config_json
+  };
+}
+
+async function readBoundedJsonBody(
+  request: Request,
+  maxBytes: number
+): Promise<{ ok: true; data: Record<string, unknown> } | { ok: false; status: number; error: string }> {
+  const contentLengthHeader = request.headers.get('content-length');
+  if (contentLengthHeader) {
+    const declared = Number(contentLengthHeader);
+    if (Number.isFinite(declared) && declared > maxBytes) {
+      return { ok: false, status: 413, error: `Payload exceeds maximum size of ${maxBytes} bytes.` };
+    }
+  }
+
+  const reader = request.body?.getReader();
+  if (!reader) {
+    return { ok: false, status: 400, error: 'Request body is required.' };
+  }
+
+  const chunks: Uint8Array[] = [];
+  let totalBytes = 0;
+  while (true) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    totalBytes += value.byteLength;
+    if (totalBytes > maxBytes) {
+      await reader.cancel();
+      return { ok: false, status: 413, error: `Payload exceeds maximum size of ${maxBytes} bytes.` };
+    }
+    chunks.push(value);
+  }
+
+  const combined = new Uint8Array(totalBytes);
+  let offset = 0;
+  for (const chunk of chunks) {
+    combined.set(chunk, offset);
+    offset += chunk.byteLength;
+  }
+
+  const rawText = new TextDecoder().decode(combined);
+  try {
+    const parsed = JSON.parse(rawText);
+    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+      return { ok: false, status: 400, error: 'Request body must be a JSON object.' };
+    }
+    return { ok: true, data: parsed as Record<string, unknown> };
+  } catch {
+    return { ok: false, status: 400, error: 'Request body is not valid JSON.' };
+  }
+}
+
+async function handleListPresets(url: URL, db: D1Database, fxToolBaseUrl: string): Promise<Response> {
+  const q = sanitizeText(url.searchParams.get('q'), 80);
+  const typeParam = url.searchParams.get('type');
+  const effectParam = (url.searchParams.get('effect') || '').trim().toUpperCase();
+  const modParam = (url.searchParams.get('mod') || '').trim().toLowerCase();
+  const sortParam = url.searchParams.get('sort') === 'newest' ? 'newest' : 'popular';
+
+  const rawLimit = Number(url.searchParams.get('limit') ?? 24);
+  const limit = Number.isFinite(rawLimit) ? Math.max(1, Math.min(50, Math.trunc(rawLimit))) : 24;
+  const rawOffset = Number(url.searchParams.get('offset') ?? 0);
+  const offset = Number.isFinite(rawOffset) ? Math.max(0, Math.trunc(rawOffset)) : 0;
+
+  const whereClauses: string[] = [];
+  const params: unknown[] = [];
+
+  if (typeParam === 'preset' || typeParam === 'pack') {
+    whereClauses.push('type = ?');
+    params.push(typeParam);
+  }
+
+  if (effectParam && VALID_EFFECTS.has(effectParam)) {
+    // effects_json is a normalized JSON string array, e.g. ["DELAY","REVERB"]
+    whereClauses.push('effects_json LIKE ?');
+    params.push(`%"${effectParam}"%`);
+  }
+
+  if (modParam === 'handle') {
+    whereClauses.push('has_handle = 1');
+  } else if (modParam === 'shake') {
+    whereClauses.push('has_shake = 1');
+  } else if (modParam === 'lfo') {
+    whereClauses.push('has_lfo = 1');
+  }
+
+  if (q) {
+    const likePattern = `%${q.toLowerCase()}%`;
+    whereClauses.push('(LOWER(title) LIKE ? OR LOWER(description) LIKE ? OR LOWER(author_name) LIKE ?)');
+    params.push(likePattern, likePattern, likePattern);
+  }
+
+  const whereSql = whereClauses.length > 0 ? `WHERE ${whereClauses.join(' AND ')}` : '';
+  const orderSql =
+    sortParam === 'newest'
+      ? 'ORDER BY created_at DESC, use_count DESC'
+      : 'ORDER BY use_count DESC, created_at DESC';
+
+  const countRow = await db
+    .prepare(`SELECT COUNT(*) AS total FROM presets ${whereSql}`)
+    .bind(...params)
+    .first<{ total: number }>();
+
+  const rowsResult = await db
+    .prepare(
+      `SELECT id, type, title, description, author_name, config_json, content_hash, effects_json,
+              has_handle, has_shake, has_lfo, use_count, created_at
+       FROM presets
+       ${whereSql}
+       ${orderSql}
+       LIMIT ? OFFSET ?`
+    )
+    .bind(...params, limit, offset)
+    .all<PresetRow>();
+
+  const items = (rowsResult.results || []).map((row) => formatPresetSummary(row, fxToolBaseUrl));
+
+  return jsonResponse(
+    {
+      items,
+      total: Number(countRow?.total ?? items.length),
+      limit,
+      offset,
+      sort: sortParam
+    },
+    200,
+    { 'Cache-Control': 'public, max-age=30' }
+  );
+}
+
+async function handleGetPreset(id: string, db: D1Database, fxToolBaseUrl: string): Promise<Response> {
+  const row = await db
+    .prepare(
+      `SELECT id, type, title, description, author_name, config_json, content_hash, effects_json,
+              has_handle, has_shake, has_lfo, use_count, created_at
+       FROM presets
+       WHERE id = ?`
+    )
+    .bind(id)
+    .first<PresetRow>();
+
+  if (!row) {
+    return jsonResponse({ error: 'Preset not found.' }, 404);
+  }
+
+  return jsonResponse(formatPresetDetail(row, fxToolBaseUrl), 200, {
+    'Cache-Control': 'public, max-age=30'
+  });
+}
+
+async function handleCreatePreset(
+  request: Request,
+  env: LibraryWorkerEnv,
+  db: D1Database,
+  fxToolBaseUrl: string,
+  options: LibraryApiOptions
+): Promise<Response> {
+  const parsedBody = await readBoundedJsonBody(request, MAX_UPLOAD_BODY_BYTES);
+  if (!parsedBody.ok) {
+    return jsonResponse({ error: parsedBody.error }, parsedBody.status);
+  }
+  const body = parsedBody.data;
+
+  const remoteIp =
+    request.headers.get('CF-Connecting-IP') ||
+    request.headers.get('X-Forwarded-For')?.split(',')[0]?.trim() ||
+    null;
+
+  const turnstile = await verifyTurnstileToken({
+    secret: env.TURNSTILE_SECRET_KEY,
+    allowUnverified: env.ALLOW_UNVERIFIED_UPLOADS === 'true',
+    token: typeof body.turnstileToken === 'string' ? body.turnstileToken : undefined,
+    remoteIp,
+    fetchImpl: options.fetchImpl
+  });
+
+  if (!turnstile.ok) {
+    return jsonResponse(
+      { error: turnstile.error || 'Verification failed.', errorCodes: turnstile.errorCodes },
+      env.TURNSTILE_SECRET_KEY ? 403 : 503
+    );
+  }
+
+  const submission = await parseAndValidateSubmission(
+    {
+      shareUrl: body.shareUrl,
+      configJson: body.configJson,
+      preset: body.preset
+    },
+    fxToolBaseUrl
+  );
+
+  if (!submission.ok) {
+    return jsonResponse(
+      {
+        error: submission.error,
+        errors: submission.errors || [],
+        warnings: submission.warnings || []
+      },
+      400
+    );
+  }
+
+  const title = sanitizeText(body.title, MAX_TITLE_LEN) || submission.suggestedTitle;
+  if (!title) {
+    return jsonResponse({ error: 'A preset title is required.' }, 400);
+  }
+  const description = sanitizeText(body.description, MAX_DESCRIPTION_LEN);
+  const authorName = sanitizeText(body.authorName, MAX_AUTHOR_LEN) || 'Anonymous';
+
+  const existing = await db
+    .prepare('SELECT id, title FROM presets WHERE content_hash = ?')
+    .bind(submission.contentHash)
+    .first<{ id: string; title: string }>();
+
+  if (existing) {
+    return jsonResponse(
+      {
+        error: 'This exact preset or pack is already in the library.',
+        existingId: existing.id,
+        existingTitle: existing.title
+      },
+      409
+    );
+  }
+
+  const id = generatePresetId();
+  const createdAt = (options.now ? options.now() : new Date()).getTime();
+  const effectsJson = JSON.stringify(submission.effects);
+
+  await db
+    .prepare(
+      `INSERT INTO presets (
+        id, type, title, description, author_name, config_json, content_hash,
+        effects_json, has_handle, has_shake, has_lfo, use_count, created_at
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?)`
+    )
+    .bind(
+      id,
+      submission.type,
+      title,
+      description,
+      authorName,
+      submission.configJson,
+      submission.contentHash,
+      effectsJson,
+      submission.hasHandle ? 1 : 0,
+      submission.hasShake ? 1 : 0,
+      submission.hasLfo ? 1 : 0,
+      createdAt
+    )
+    .run();
+
+  options.log?.({
+    event: 'preset_created',
+    id,
+    type: submission.type,
+    effects: submission.effects
+  });
+
+  return jsonResponse(
+    {
+      id,
+      type: submission.type,
+      title,
+      description,
+      authorName,
+      effects: submission.effects,
+      hasHandle: submission.hasHandle,
+      hasShake: submission.hasShake,
+      hasLfo: submission.hasLfo,
+      useCount: 0,
+      createdAt,
+      config: submission.configObject,
+      configJson: submission.configJson,
+      shareHash: submission.shareHash,
+      fxToolUrl: submission.fxToolUrl,
+      warnings: submission.warnings
+    },
+    201
+  );
+}
+
+async function handleRecordUse(
+  id: string,
+  request: Request,
+  env: LibraryWorkerEnv,
+  db: D1Database,
+  options: LibraryApiOptions
+): Promise<Response> {
+  const existing = await db
+    .prepare('SELECT id, use_count FROM presets WHERE id = ?')
+    .bind(id)
+    .first<{ id: string; use_count: number }>();
+
+  if (!existing) {
+    return jsonResponse({ error: 'Preset not found.' }, 404);
+  }
+
+  const nowDate = options.now ? options.now() : new Date();
+  const day = nowDate.toISOString().slice(0, 10); // YYYY-MM-DD (UTC)
+  const ip =
+    request.headers.get('CF-Connecting-IP') ||
+    request.headers.get('X-Forwarded-For')?.split(',')[0]?.trim() ||
+    'unknown';
+  const ua = request.headers.get('User-Agent') || 'unknown';
+  const salt = env.USE_HASH_SALT || 'ep2350-library-default-salt';
+  const visitorHash = await sha256Hex(`${ip}|${ua}|${day}|${salt}`);
+
+  const insertResult = await db
+    .prepare('INSERT OR IGNORE INTO preset_uses (preset_id, visitor_hash, day) VALUES (?, ?, ?)')
+    .bind(id, visitorHash, day)
+    .run();
+
+  const counted = (insertResult.meta?.changes ?? 0) > 0;
+  let useCount = existing.use_count;
+
+  if (counted) {
+    await db
+      .prepare('UPDATE presets SET use_count = use_count + 1 WHERE id = ?')
+      .bind(id)
+      .run();
+    const updated = await db
+      .prepare('SELECT use_count FROM presets WHERE id = ?')
+      .bind(id)
+      .first<{ use_count: number }>();
+    useCount = updated?.use_count ?? existing.use_count + 1;
+  }
+
+  return jsonResponse({ id, useCount, counted }, 200, {
+    'Cache-Control': 'no-store'
+  });
+}
+
+export async function handleLibraryRequest(
+  request: Request,
+  env: LibraryWorkerEnv = {},
+  options: LibraryApiOptions = {}
+): Promise<Response> {
+  if (request.method === 'OPTIONS') {
+    return new Response(null, { status: 204, headers: corsHeaders() });
+  }
+
+  const url = new URL(request.url);
+  const pathname = url.pathname.replace(/\/+$/, '') || '/';
+  const fxToolBaseUrl = (env.FX_TOOL_URL || DEFAULT_FX_TOOL_URL).replace(/\/+$/, '');
+
+  if (pathname === '/api/health' && request.method === 'GET') {
+    return jsonResponse({ ok: true, service: 'ep-2350-presets-library' }, 200, {
+      'Cache-Control': 'no-store'
+    });
+  }
+
+  if (!env.DB) {
+    return jsonResponse({ error: 'Database binding (DB) is not configured.' }, 503);
+  }
+
+  try {
+    if (pathname === '/api/presets') {
+      if (request.method === 'GET') {
+        return await handleListPresets(url, env.DB, fxToolBaseUrl);
+      }
+      if (request.method === 'POST') {
+        return await handleCreatePreset(request, env, env.DB, fxToolBaseUrl, options);
+      }
+      return jsonResponse({ error: 'Method not allowed.' }, 405);
+    }
+
+    const useMatch = pathname.match(/^\/api\/presets\/([a-zA-Z0-9_-]+)\/use$/);
+    if (useMatch) {
+      if (request.method === 'POST') {
+        return await handleRecordUse(useMatch[1], request, env, env.DB, options);
+      }
+      return jsonResponse({ error: 'Method not allowed.' }, 405);
+    }
+
+    const itemMatch = pathname.match(/^\/api\/presets\/([a-zA-Z0-9_-]+)$/);
+    if (itemMatch) {
+      if (request.method === 'GET') {
+        return await handleGetPreset(itemMatch[1], env.DB, fxToolBaseUrl);
+      }
+      return jsonResponse({ error: 'Method not allowed.' }, 405);
+    }
+
+    return jsonResponse({ error: 'API route not found.' }, 404);
+  } catch (err) {
+    options.log?.({
+      event: 'api_error',
+      path: pathname,
+      method: request.method,
+      error: err instanceof Error ? err.message : String(err)
+    });
+    return jsonResponse({ error: 'Internal server error.' }, 500);
+  }
+}
