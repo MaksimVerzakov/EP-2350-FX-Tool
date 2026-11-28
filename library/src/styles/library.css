@@ -12,69 +12,6 @@
   user-select: text;
 }
 
-/*
- * Modal buttons. Used together with .te-btn-3d (3px 45° bevel) so they press like the FX tool's
- * buttons; these classes only set the face colour, the bevel colour and the label type.
- */
-.lib-btn {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: 6px;
-  font-family: 'IBM Plex Mono', monospace;
-  font-weight: 700;
-  letter-spacing: 0.1em;
-  text-transform: uppercase;
-  cursor: pointer;
-}
-
-.lib-btn:disabled {
-  cursor: not-allowed;
-}
-
-.lib-btn-accent {
-  background-color: rgb(var(--te-accent));
-  color: #ffffff;
-  --te-btn-bevel: #b83d10;
-}
-
-.lib-btn-accent:hover:not(:disabled) {
-  background-color: rgb(var(--te-accent-hover));
-}
-
-.lib-btn-neutral {
-  background-color: rgb(var(--te-control));
-  color: rgb(var(--te-ink));
-}
-
-.lib-btn-neutral:hover:not(:disabled) {
-  filter: brightness(1.05);
-}
-
-.lib-btn-ink {
-  background-color: rgb(var(--te-ink));
-  color: #ffffff;
-  --te-btn-bevel: #2c3032;
-}
-
-.lib-btn-ink:hover:not(:disabled) {
-  background-color: rgb(var(--te-ink-hover));
-}
-
-html[data-theme='ting'] .lib-btn-ink {
-  --te-btn-bevel: #003828;
-}
-
-/* Flat card used by the modals until they get their own FX-style pass. */
-.lib-plate {
-  background: rgb(var(--te-surface));
-  border: 1px solid rgb(var(--te-edge));
-}
-
-html[data-theme='ting'] .lib-plate {
-  border-color: rgb(var(--te-ink));
-}
-
 /* Keyboard focus ring for every interactive element (the FX tool's stylesheet resets outlines). */
 .lib-root :focus-visible {
   outline: 2px solid rgb(var(--te-accent));
