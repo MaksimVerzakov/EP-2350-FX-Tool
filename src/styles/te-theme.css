@@ -696,3 +696,27 @@ html[data-theme='ting'] .te-dock-btn::after {
     transform: translateY(var(--ep-plug-travel, 6px));
   }
 }
+
+/*
+ * Page root: clip the oversized grid layer (.te-grid-origin::before reaches 130 cells past every edge).
+ * `overflow: clip` cannot be scrolled from code, unlike `hidden`, so focus or scrollIntoView can
+ * never slide the layout sideways. Browsers without `clip` keep `hidden`.
+ */
+.te-page-clip {
+  overflow: hidden;
+  overflow: clip;
+}
+
+/*
+ * A modulation source that is OFF: one level of dimming for the whole panel. Controls inside skip
+ * their own disabled dimming, which would otherwise stack (0.35 x 0.4 left text at 14%).
+ */
+.te-mod-off {
+  opacity: 0.55;
+  pointer-events: none;
+}
+
+.te-mod-off select:disabled,
+.te-mod-off [aria-disabled='true'] {
+  opacity: 1;
+}
