@@ -1,3 +1,4 @@
+/** 'preset' only on entries shared before the library became packs-only. */
 export type EntryType = 'preset' | 'pack';
 export type SortMode = 'popular' | 'newest';
 
@@ -34,7 +35,6 @@ export interface ListPresetsResponse {
 
 export interface ListPresetsQuery {
   q?: string;
-  type?: '' | EntryType;
   sort?: SortMode;
   limit?: number;
   offset?: number;
@@ -43,7 +43,6 @@ export interface ListPresetsQuery {
 export async function fetchPresets(query: ListPresetsQuery, signal?: AbortSignal): Promise<ListPresetsResponse> {
   const params = new URLSearchParams();
   if (query.q?.trim()) params.set('q', query.q.trim());
-  if (query.type) params.set('type', query.type);
   if (query.sort) params.set('sort', query.sort);
   if (typeof query.limit === 'number') params.set('limit', String(query.limit));
   if (typeof query.offset === 'number' && query.offset > 0) params.set('offset', String(query.offset));
@@ -78,7 +77,6 @@ export interface SubmitPresetRequest {
   authorName?: string;
   shareUrl?: string;
   configJson?: string;
-  preset?: Record<string, unknown>;
   turnstileToken?: string;
 }
 
@@ -119,7 +117,7 @@ export async function submitPreset(payload: SubmitPresetRequest): Promise<Submit
     return {
       ok: false,
       status: 409,
-      error: typeof body.error === 'string' ? body.error : 'This preset is already in the library.',
+      error: typeof body.error === 'string' ? body.error : 'This pack is already in the library.',
       existingId: body.existingId,
       existingTitle: typeof body.existingTitle === 'string' ? body.existingTitle : undefined
     };

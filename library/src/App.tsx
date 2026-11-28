@@ -4,7 +4,6 @@ import {
   fetchLibraryConfig,
   fetchPresets,
   recordPresetUse,
-  type EntryType,
   type LibraryConfig,
   type PresetDetail,
   type PresetSummary,
@@ -21,7 +20,6 @@ const DEFAULT_FX_TOOL_URL = 'https://ep-2350-fx-tool.xam-vz.workers.dev';
 
 function readInitialQuery() {
   const params = new URLSearchParams(window.location.search);
-  const typeParam = params.get('type');
   // Old links used ?effect=REVERB; effect names are now part of the search.
   const legacyEffect = (params.get('effect') || '').toLowerCase();
   const sortParam = params.get('sort');
@@ -31,7 +29,6 @@ function readInitialQuery() {
 
   return {
     q: params.get('q') || legacyEffect,
-    type: (typeParam === 'preset' || typeParam === 'pack' ? typeParam : '') as '' | EntryType,
     sort: (sortParam === 'newest' ? 'newest' : 'popular') as SortMode,
     presetId: params.get('preset') || null,
     initialSubmitHash
@@ -51,7 +48,6 @@ export const App: React.FC = () => {
 
   const [search, setSearch] = useState(initial.q);
   const [debouncedSearch, setDebouncedSearch] = useState(initial.q);
-  const [type, setType] = useState<'' | EntryType>(initial.type);
   const [sort, setSort] = useState<SortMode>(initial.sort);
 
   const [items, setItems] = useState<PresetSummary[]>([]);
@@ -108,13 +104,12 @@ export const App: React.FC = () => {
   useEffect(() => {
     const params = new URLSearchParams();
     if (debouncedSearch.trim()) params.set('q', debouncedSearch.trim());
-    if (type) params.set('type', type);
     if (sort !== 'popular') params.set('sort', sort);
     if (selectedPresetId) params.set('preset', selectedPresetId);
     const qs = params.toString();
     const nextUrl = `${window.location.pathname}${qs ? `?${qs}` : ''}`;
     window.history.replaceState(null, '', nextUrl);
-  }, [debouncedSearch, type, sort, selectedPresetId]);
+  }, [debouncedSearch, sort, selectedPresetId]);
 
   // Fetch initial page whenever filters/sort change
   useEffect(() => {
@@ -123,7 +118,7 @@ export const App: React.FC = () => {
     setError(null);
 
     fetchPresets(
-      { q: debouncedSearch, type, sort, limit: PAGE_SIZE, offset: 0 },
+      { q: debouncedSearch, sort, limit: PAGE_SIZE, offset: 0 },
       controller.signal
     )
       .then((data) => {
@@ -134,12 +129,12 @@ export const App: React.FC = () => {
       })
       .catch((err: unknown) => {
         if (controller.signal.aborted) return;
-        setError(err instanceof Error ? err.message : 'Could not load presets.');
+        setError(err instanceof Error ? err.message : 'Could not load packs.');
         setLoading(false);
       });
 
     return () => controller.abort();
-  }, [debouncedSearch, type, sort, reloadTick]);
+  }, [debouncedSearch, sort, reloadTick]);
 
   const handleLoadMore = async () => {
     if (loadingMore || items.length >= total) return;
@@ -147,7 +142,6 @@ export const App: React.FC = () => {
     try {
       const data = await fetchPresets({
         q: debouncedSearch,
-        type,
         sort,
         limit: PAGE_SIZE,
         offset: items.length
@@ -155,7 +149,7 @@ export const App: React.FC = () => {
       setItems((prev) => [...prev, ...data.items]);
       setTotal(data.total);
     } catch (err: unknown) {
-      setError(err instanceof Error ? err.message : 'Could not load more presets.');
+      setError(err instanceof Error ? err.message : 'Could not load more packs.');
     } finally {
       setLoadingMore(false);
     }
@@ -170,11 +164,10 @@ export const App: React.FC = () => {
     }
   }, []);
 
-  const hasActiveFilters = Boolean(search.trim() || type);
+  const hasActiveFilters = Boolean(search.trim());
   const handleClearFilters = () => {
     setSearch('');
     setDebouncedSearch('');
-    setType('');
   };
 
   const handleSubmitted = (created: PresetDetail) => {
@@ -211,8 +204,6 @@ export const App: React.FC = () => {
               theme={theme}
               search={search}
               onSearchChange={setSearch}
-              type={type}
-              onTypeChange={setType}
               sort={sort}
               onSortChange={setSort}
               resultCount={loading ? null : total}
@@ -239,7 +230,7 @@ export const App: React.FC = () => {
               )}
 
               {loading ? (
-                <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3" aria-busy="true" aria-label="Loading presets">
+                <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3" aria-busy="true" aria-label="Loading packs">
                   {Array.from({ length: 6 }).map((_, idx) => (
                     <div key={idx} className="te-card-3d h-[190px] border border-te-ink bg-te-surface p-3 flex flex-col gap-2">
                       <div className="h-[14px] w-2/3 bg-te-rule motion-safe:animate-pulse" />

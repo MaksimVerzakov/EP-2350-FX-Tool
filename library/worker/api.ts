@@ -334,7 +334,7 @@ async function handleCreatePreset(
 
   const title = sanitizeText(body.title, MAX_TITLE_LEN) || submission.suggestedTitle;
   if (!title) {
-    return jsonResponse({ error: 'A preset title is required.' }, 400);
+    return jsonResponse({ error: 'A pack title is required.' }, 400);
   }
   const description = sanitizeText(body.description, MAX_DESCRIPTION_LEN);
   const authorName = sanitizeText(body.authorName, MAX_AUTHOR_LEN) || 'Anonymous';
@@ -347,7 +347,7 @@ async function handleCreatePreset(
   if (existing) {
     return jsonResponse(
       {
-        error: 'This exact preset or pack is already in the library.',
+        error: 'This pack is already in the library.',
         existingId: existing.id,
         existingTitle: existing.title
       },

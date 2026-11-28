@@ -128,8 +128,12 @@ export function buildFxToolLink(
   };
 }
 
+/** The device always loads one config.json, so the library only takes whole packs. */
+export const SINGLE_PRESET_ERROR =
+  'The library only takes whole packs. Upload the config.json, or use PUBLISH PACK in the FX tool.';
+
 /**
- * Validates and normalizes a submitted preset or pack (from shareUrl, configJson, or preset object).
+ * Validates and normalizes a submitted pack (from shareUrl, configJson, or preset object).
  * Reuses the repository's hardware validator and serializer so invalid chains are rejected at the API edge.
  */
 export async function parseAndValidateSubmission(
@@ -148,8 +152,7 @@ export async function parseAndValidateSubmission(
       };
     }
     if (decoded.type === 'preset') {
-      type = 'preset';
-      validationResult = validatePresetInput({ preset: decoded.hardwarePresetJson }, fxToolUrl);
+      return { ok: false, error: SINGLE_PRESET_ERROR };
     } else {
       type = 'pack';
       const cleaned = stripCustomSamplesFromPack(decoded.pack as unknown as Record<string, unknown>);
@@ -192,15 +195,11 @@ export async function parseAndValidateSubmission(
     }
     validationResult = validatePresetInput({ configJson: packString }, fxToolUrl);
   } else if (payload.preset !== undefined) {
-    if (!payload.preset || typeof payload.preset !== 'object' || Array.isArray(payload.preset)) {
-      return { ok: false, error: 'preset must be a preset object.' };
-    }
-    type = 'preset';
-    validationResult = validatePresetInput({ preset: payload.preset }, fxToolUrl);
+    return { ok: false, error: SINGLE_PRESET_ERROR };
   } else {
     return {
       ok: false,
-      error: 'Provide one of: shareUrl (#preset= or #pack= link), configJson (4-preset pack), or preset (single preset object).'
+      error: 'Provide one of: shareUrl (#pack= link from the FX tool) or configJson (the pack\'s config.json).'
     };
   }
 

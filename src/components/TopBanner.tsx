@@ -28,10 +28,8 @@ interface TopBannerProps {
   onDeleteUserPack?: (id: string) => void;
   /** Shown only for YOUR PACKS entries: copies a share link for the open pack. */
   onSharePack?: () => void;
-  /** External Presets Library URL for browsing community packs & presets. */
+  /** External Presets Library URL for browsing community packs. */
   libraryUrl?: string;
-  /** Opens the Presets Library submit modal pre-filled with the active preset. */
-  onPublishPreset?: () => void;
   /** Opens the Presets Library submit modal pre-filled with the full 4-slot pack. */
   onPublishPack?: () => void;
   /** Device connector block rendered to the left of the Export/Import block. */
@@ -57,7 +55,6 @@ export const TopBanner: React.FC<TopBannerProps> = ({
   onDeleteUserPack,
   onSharePack,
   libraryUrl,
-  onPublishPreset,
   onPublishPack,
   deviceConnector
 }) => {
@@ -661,32 +658,19 @@ export const TopBanner: React.FC<TopBannerProps> = ({
                   <ExternalLink className="w-3 h-3 shrink-0 text-te-muted group-hover:text-white" />
                 </a>
 
-                {(onPublishPreset || onPublishPack) && (
-                  <div className="grid grid-cols-2 gap-1 px-1 pt-0.5">
-                    {onPublishPreset && (
-                      <button
-                        type="button"
-                        onClick={() => {
-                          onPublishPreset();
-                          setDropdownOpen(false);
-                        }}
-                        className="px-2 py-1 border border-te-line-strong bg-te-field hover:bg-te-accent hover:text-white hover:border-te-edge text-te-ink font-mono text-te-xs font-bold uppercase tracking-wide cursor-pointer transition-colors"
-                      >
-                        PUBLISH PRESET
-                      </button>
-                    )}
-                    {onPublishPack && (
-                      <button
-                        type="button"
-                        onClick={() => {
-                          onPublishPack();
-                          setDropdownOpen(false);
-                        }}
-                        className="px-2 py-1 border border-te-line-strong bg-te-field hover:bg-te-accent hover:text-white hover:border-te-edge text-te-ink font-mono text-te-xs font-bold uppercase tracking-wide cursor-pointer transition-colors"
-                      >
-                        PUBLISH PACK
-                      </button>
-                    )}
+                {onPublishPack && (
+                  <div className="px-1 pt-0.5">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        onPublishPack();
+                        setDropdownOpen(false);
+                      }}
+                      title="Share this whole pack (one config.json) in the community library"
+                      className="w-full px-2 py-1 border border-te-line-strong bg-te-field hover:bg-te-accent hover:text-white hover:border-te-edge text-te-ink font-mono text-te-xs font-bold uppercase tracking-wide cursor-pointer transition-colors"
+                    >
+                      PUBLISH PACK
+                    </button>
                   </div>
                 )}
               </div>

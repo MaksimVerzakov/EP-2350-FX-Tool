@@ -4,7 +4,7 @@ import { PackConfig, PlayMode, PresetConfig, ThemeMode } from './types/config';
 import { audioEngine } from './dsp/AudioEngine';
 import { serializeToConfigJson } from './utils/serializer';
 import { parseConfigJson } from './utils/parser';
-import { buildPackShareUrl, buildPresetShareUrl, decodeHashPayload } from './utils/presetUrl';
+import { buildPackShareUrl, decodeHashPayload } from './utils/presetUrl';
 import { Ep2350SerialClient, ep2350Serial } from './utils/webSerial';
 import { createMultiTabGuard } from './utils/tabGuard';
 import {
@@ -886,11 +886,6 @@ export const App: React.FC = () => {
     'https://ep-2350-presets-library.xam-vz.workers.dev'
   ).replace(/\/+$/, '');
 
-  const handlePublishPreset = () => {
-    const url = buildPresetShareUrl(libraryUrl, activePreset, 0);
-    window.open(url, '_blank', 'noopener,noreferrer');
-  };
-
   const handlePublishPack = () => {
     const url = buildPackShareUrl(libraryUrl, pack);
     window.open(url, '_blank', 'noopener,noreferrer');
@@ -967,7 +962,6 @@ export const App: React.FC = () => {
           onDeleteUserPack={handleDeleteUserPack}
           onSharePack={selection?.kind === 'user' ? handleSharePack : undefined}
           libraryUrl={libraryUrl}
-          onPublishPreset={handlePublishPreset}
           onPublishPack={handlePublishPack}
           deviceConnector={
             <DeviceConnector

@@ -82,7 +82,11 @@ function localLibraryApiPlugin(): Plugin {
         USE_HASH_SALT: 'local-dev-salt'
       };
 
-      // Seed official packs + example single presets for local browsing
+      // The library only takes whole packs; wrap the example community presets in one-preset packs.
+      const asPack = (name: string, preset: Record<string, unknown>) =>
+        JSON.stringify({ name, presets: [preset] });
+
+      // Seed official packs + example community packs for local browsing
       const seeds: Array<{ payload: Record<string, unknown>; uses: number }> = [
         {
           uses: 42,
@@ -123,7 +127,7 @@ function localLibraryApiPlugin(): Plugin {
             title: 'Squeeze Tape Dub',
             description: 'Punchy vocal dub delay where squeezing the handle ramps echo feedback into self-oscillation.',
             authorName: 'xam_vz',
-            preset: {
+            configJson: asPack('SQUEEZE TAPE DUB', {
               pos: 0,
               name: 'SQUEEZE TAPE DUB',
               list: [
@@ -134,7 +138,7 @@ function localLibraryApiPlugin(): Plugin {
               ],
               handle: { row: 1, param: 'echo', depth: 0.42 },
               lfo: { row: 1, param: 'time', depth: 0.02, shape: 'sine', speed: 0.8 }
-            }
+            })
           }
         },
         {
@@ -143,7 +147,7 @@ function localLibraryApiPlugin(): Plugin {
             title: 'Shake Megaphone Crunch',
             description: 'Band-limited megaphone distortion; shake the mic to push drive into heavy clipping.',
             authorName: 'radio_ops',
-            preset: {
+            configJson: asPack('SHAKE MEGAPHONE', {
               pos: 0,
               name: 'SHAKE MEGAPHONE',
               list: [
@@ -153,7 +157,7 @@ function localLibraryApiPlugin(): Plugin {
                 { effect: 'SAMPLE' }
               ],
               shake: { row: 2, param: 'amount', depth: 15 }
-            }
+            })
           }
         },
         {
@@ -162,7 +166,7 @@ function localLibraryApiPlugin(): Plugin {
             title: 'Alien Ring Vocoder',
             description: 'Sci-fi metallic ring modulation with LFO sweep and pitched harmony undertone.',
             authorName: 'synth_pilot',
-            preset: {
+            configJson: asPack('ALIEN RING', {
               pos: 0,
               name: 'ALIEN RING',
               list: [
@@ -173,7 +177,7 @@ function localLibraryApiPlugin(): Plugin {
               ],
               handle: { row: 1, param: 'frequency', depth: 600 },
               lfo: { row: 1, param: 'frequency', depth: 80, shape: 'sawtooth', speed: 2.4 }
-            }
+            })
           }
         }
       ];

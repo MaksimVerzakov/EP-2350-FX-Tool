@@ -18,11 +18,10 @@ export const PresetCard: React.FC<PresetCardProps> = ({ preset, onInspect, onOpe
   if (preset.hasHandle) mods.push('HNDL');
   if (preset.hasShake) mods.push('SHAKE');
   if (preset.hasLfo) mods.push('LFO');
-  const isPack = preset.type === 'pack';
 
   return (
     <article className="group relative te-card-3d w-full border border-te-ink bg-te-surface p-3 flex flex-col gap-2 rounded-none">
-      {/* Header bar: type + title, use count on the right */}
+      {/* Header bar: title, use count on the right */}
       <div className="flex items-start justify-between gap-2 border-b border-te-rule pb-1.5">
         <button
           type="button"
@@ -30,7 +29,6 @@ export const PresetCard: React.FC<PresetCardProps> = ({ preset, onInspect, onOpe
           aria-label={`Details for ${preset.title}`}
           className="min-w-0 text-left flex items-baseline gap-2 cursor-pointer after:absolute after:inset-0 after:content-['']"
         >
-          <span className="font-mono text-te-sm font-bold text-te-accent shrink-0">{isPack ? 'PACK' : 'PRST'}</span>
           <h3 className="font-te-bold text-te-md uppercase tracking-tight text-te-ink group-hover:text-te-accent transition-colors line-clamp-2">
             {preset.title}
           </h3>

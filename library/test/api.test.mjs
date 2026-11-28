@@ -88,6 +88,10 @@ assert.strictEqual(typeof worker.fetch, 'function', 'Worker must export default.
 assert.strictEqual(typeof handleLibraryRequest, 'function', 'Worker must export handleLibraryRequest');
 
 const { db, sqlite } = createSqliteD1Adapter();
+
+// The library only takes whole packs (one config.json); wrap test presets in one-preset packs.
+const onePresetPack = (preset, name = 'TEST PACK') => JSON.stringify({ name, presets: [preset] });
+const tinyPack = onePresetPack({ pos: 0, list: [{ effect: 'DIST', amount: 10, mix: 0.5 }] });
 const baseEnv = {
   DB: db,
   FX_TOOL_URL: 'https://ep-2350-fx-tool.xam-vz.workers.dev',
@@ -129,7 +133,7 @@ const baseEnv = {
     new Request('https://library.example/api/presets', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ title: 'Blocked', preset: { pos: 0, list: [{ effect: 'DIST', amount: 10, mix: 0.5 }] } })
+      body: JSON.stringify({ title: 'Blocked', configJson: tinyPack })
     }),
     unconfiguredEnv
   );
@@ -140,7 +144,7 @@ const baseEnv = {
     new Request('https://library.example/api/presets', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ title: 'No Token', preset: { pos: 0, list: [{ effect: 'DIST', amount: 10, mix: 0.5 }] } })
+      body: JSON.stringify({ title: 'No Token', configJson: tinyPack })
     }),
     turnstileEnv
   );
@@ -153,7 +157,7 @@ const baseEnv = {
       body: JSON.stringify({
         title: 'Bad Token',
         turnstileToken: 'bad-token',
-        preset: { pos: 0, list: [{ effect: 'DIST', amount: 10, mix: 0.5 }] }
+        configJson: tinyPack
       })
     }),
     turnstileEnv,
@@ -166,7 +170,7 @@ const baseEnv = {
   console.log('✓ 2. Turnstile fail-closed & challenge rejection verified');
 }
 
-// 4. Upload a single preset (with Turnstile success), auto-extracted effects & modulations
+// 4. Upload a one-preset pack (with Turnstile success), auto-extracted effects & modulations
 let preset1Id = '';
 let preset1ShareUrl = '';
 {
@@ -181,7 +185,7 @@ let preset1ShareUrl = '';
         description: 'Classic tape echo with handle feedback swell',
         authorName: 'DubMaster',
         turnstileToken: 'valid-token',
-        preset: {
+        configJson: onePresetPack({
           pos: 0,
           name: 'DUB ECHO',
           list: [
@@ -191,7 +195,7 @@ let preset1ShareUrl = '';
           ],
           handle: { row: 0, param: 'echo', depth: 0.3 },
           lfo: { row: 0, param: 'time', depth: 0.05, shape: 'sine', speed: 1.5 }
-        }
+        }, 'DUB ECHO PACK')
       })
     }),
     turnstileEnv,
@@ -213,7 +217,7 @@ let preset1ShareUrl = '';
   preset1Id = created.id;
   preset1ShareUrl = created.fxToolUrl;
 
-  assert.strictEqual(created.type, 'preset');
+  assert.strictEqual(created.type, 'pack');
   assert.strictEqual(created.title, 'Dub Echo Scream');
   assert.strictEqual(created.authorName, 'DubMaster');
   assert.deepStrictEqual(created.effects, ['DELAY', 'REVERB'], 'Default trailing SAMPLE must not pollute effect tags');
@@ -221,9 +225,9 @@ let preset1ShareUrl = '';
   assert.strictEqual(created.hasShake, false);
   assert.strictEqual(created.hasLfo, true);
   assert.strictEqual(created.useCount, 0);
-  assert.ok(created.shareHash.startsWith('#preset='));
-  assert.ok(created.fxToolUrl.startsWith('https://ep-2350-fx-tool.xam-vz.workers.dev/#preset='));
-  console.log(`✓ 3. Single preset upload & metadata extraction verified (id=${preset1Id})`);
+  assert.ok(created.shareHash.startsWith('#pack='));
+  assert.ok(created.fxToolUrl.startsWith('https://ep-2350-fx-tool.xam-vz.workers.dev/#pack='));
+  console.log(`✓ 3. Pack upload & metadata extraction verified (id=${preset1Id})`);
 }
 
 // 5. Duplicate upload detection (409 Conflict)
@@ -253,14 +257,14 @@ let preset1ShareUrl = '';
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
         title: 'Broken Dual Delay',
-        preset: {
+        configJson: onePresetPack({
           pos: 0,
           list: [
             { effect: 'DELAY', time: 0.3 },
             { effect: 'DELAY', time: 0.6 },
             { effect: 'SAMPLE' }
           ]
-        }
+        })
       })
     }),
     baseEnv
@@ -307,7 +311,7 @@ let packId = '';
   console.log(`✓ 6. Full 4-preset pack upload & samples stripping verified (id=${packId})`);
 }
 
-// 8. Upload via #preset= shareUrl
+// 8. Upload via #pack= shareUrl
 let preset2Id = '';
 {
   const rawPreset = {
@@ -320,12 +324,26 @@ let preset2Id = '';
     ],
     shake: { row: 0, param: 'mix', depth: 0.2 }
   };
-  const b64 = Buffer.from(JSON.stringify(rawPreset))
-    .toString('base64')
-    .replace(/\+/g, '-')
-    .replace(/\//g, '_')
-    .replace(/=+$/, '');
-  const shareUrl = `https://ep-2350-fx-tool.xam-vz.workers.dev/#preset=${b64}`;
+  const toB64Url = (text) =>
+    Buffer.from(text).toString('base64').replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+  const shareUrl = `https://ep-2350-fx-tool.xam-vz.workers.dev/#pack=${toB64Url(onePresetPack(rawPreset, 'RADIO PACK'))}`;
+
+  // Single presets are refused, both as a #preset= link and as a preset object
+  for (const body of [
+    { title: 'Lone Link', shareUrl: `https://ep-2350-fx-tool.xam-vz.workers.dev/#preset=${toB64Url(JSON.stringify(rawPreset))}` },
+    { title: 'Lone Object', preset: rawPreset }
+  ]) {
+    const lone = await handleLibraryRequest(
+      new Request('https://library.example/api/presets', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(body)
+      }),
+      baseEnv
+    );
+    assert.strictEqual(lone.status, 400, `${body.title}: single presets must be refused`);
+    assert.match((await lone.json()).error, /only takes whole packs/);
+  }
 
   const res = await handleLibraryRequest(
     new Request('https://library.example/api/presets', {
@@ -344,10 +362,10 @@ let preset2Id = '';
   assert.strictEqual(res.status, 201);
   const created = await res.json();
   preset2Id = created.id;
-  assert.strictEqual(created.type, 'preset');
+  assert.strictEqual(created.type, 'pack');
   assert.deepStrictEqual(created.effects, ['DIST', 'HIGHPASS']);
   assert.strictEqual(created.hasShake, true);
-  console.log(`✓ 7. Upload via #preset= shareUrl verified (id=${preset2Id})`);
+  console.log(`✓ 7. Upload via #pack= shareUrl and single-preset refusal verified (id=${preset2Id})`);
 }
 
 // 9. Usage counter with daily per-visitor deduplication
@@ -422,12 +440,9 @@ let preset2Id = '';
   assert.strictEqual(popular.items[0].id, preset2Id);
   assert.strictEqual(popular.items[0].useCount, 3);
 
-  // Filter by type=pack
-  const packsOnly = await (
-    await worker.fetch(new Request('https://library.example/api/presets?type=pack'), baseEnv)
-  ).json();
-  assert.strictEqual(packsOnly.total, 1);
-  assert.strictEqual(packsOnly.items[0].id, packId);
+  // Everything new is a pack
+  assert.ok(popular.items.every((i) => i.type === 'pack'));
+  assert.ok(popular.items.some((i) => i.id === packId));
 
   // Filter by effect=DIST
   const distOnly = await (
@@ -489,7 +504,7 @@ sqlite.close();
   seedSqlite.exec(sql);
   // Running twice must be idempotent (INSERT OR IGNORE)
   seedSqlite.exec(sql);
-  const res = await worker.fetch(new Request('https://library.example/api/presets?type=pack'), {
+  const res = await worker.fetch(new Request('https://library.example/api/presets'), {
     DB: seedDb,
     FX_TOOL_URL: baseEnv.FX_TOOL_URL
   });

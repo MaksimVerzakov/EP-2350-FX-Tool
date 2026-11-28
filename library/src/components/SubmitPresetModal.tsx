@@ -22,14 +22,13 @@ type InputMode = 'link' | 'json';
 
 interface ValidationPreview {
   state: 'empty' | 'valid' | 'invalid';
-  type?: 'preset' | 'pack';
   suggestedTitle?: string;
   effects?: string[];
   mods?: string[];
   errors?: Array<{ path?: string; message: string; fix?: string }>;
   warnings?: Array<{ path?: string; message: string; fix?: string }>;
   parseError?: string;
-  payloadForSubmit?: { shareUrl?: string; configJson?: string; preset?: Record<string, unknown> };
+  payloadForSubmit?: { shareUrl?: string; configJson?: string };
 }
 
 interface SubmitPresetModalProps {
@@ -40,14 +39,16 @@ interface SubmitPresetModalProps {
   onOpenExisting: (id: string) => void;
 }
 
-function extractSignalsFromNormalized(
-  type: 'preset' | 'pack',
-  normalized: Record<string, unknown>
-): { effects: string[]; mods: string[] } {
-  const presets =
-    type === 'pack' && Array.isArray(normalized.presets)
-      ? (normalized.presets as Array<Record<string, unknown>>)
-      : [normalized];
+/** The device always loads one config.json, so the library only takes whole packs. */
+const SINGLE_PRESET_ERROR =
+  'The library only takes whole packs. Upload the config.json, or use PUBLISH PACK in the FX tool.';
+
+function packPresets(normalized: Record<string, unknown>): Array<Record<string, unknown>> {
+  return Array.isArray(normalized.presets) ? (normalized.presets as Array<Record<string, unknown>>) : [];
+}
+
+function extractSignalsFromNormalized(normalized: Record<string, unknown>): { effects: string[]; mods: string[] } {
+  const presets = packPresets(normalized);
 
   const fxSet = new Set<string>();
   const modSet = new Set<string>();
@@ -84,26 +85,12 @@ function validateClientInput(mode: InputMode, shareUrl: string, rawJson: string,
     if (!decoded) {
       return {
         state: 'invalid',
-        parseError: 'Could not decode link. Paste a #preset=... or #pack=... URL from EP-2350 FX Tool.'
+        parseError: 'Could not read this link. Paste a #pack=... link from PUBLISH PACK in the FX tool.'
       };
     }
 
     if (decoded.type === 'preset') {
-      const res = validatePresetInput({ preset: decoded.hardwarePresetJson }, fxToolUrl);
-      if (!res.isValid) {
-        return { state: 'invalid', errors: res.errors || [], warnings: res.warnings || [] };
-      }
-      const norm = res.normalizedPresetJson as Record<string, unknown>;
-      const { effects, mods } = extractSignalsFromNormalized('preset', norm);
-      return {
-        state: 'valid',
-        type: 'preset',
-        suggestedTitle: typeof norm.name === 'string' && norm.name.trim() ? norm.name.trim() : 'Untitled Preset',
-        effects,
-        mods,
-        warnings: res.warnings || [],
-        payloadForSubmit: { shareUrl: trimmed }
-      };
+      return { state: 'invalid', parseError: SINGLE_PRESET_ERROR };
     }
 
     // Decoded pack: serialize back to hardware JSON via encodePackToHash -> decode
@@ -121,10 +108,9 @@ function validateClientInput(mode: InputMode, shareUrl: string, rawJson: string,
       return { state: 'invalid', errors: res.errors || [], warnings: res.warnings || [] };
     }
     const norm = res.normalizedConfigJson as Record<string, unknown>;
-    const { effects, mods } = extractSignalsFromNormalized('pack', norm);
+    const { effects, mods } = extractSignalsFromNormalized(norm);
     return {
       state: 'valid',
-      type: 'pack',
       suggestedTitle: typeof norm.name === 'string' && norm.name.trim() ? norm.name.trim() : 'Untitled Pack',
       effects,
       mods,
@@ -133,7 +119,7 @@ function validateClientInput(mode: InputMode, shareUrl: string, rawJson: string,
     };
   }
 
-  // JSON mode (config.json pack or single preset JSON)
+  // JSON mode: a whole config.json
   const trimmed = rawJson.trim();
   if (!trimmed) return { state: 'empty' };
   let parsed: unknown;
@@ -151,23 +137,8 @@ function validateClientInput(mode: InputMode, shareUrl: string, rawJson: string,
 
   const obj = parsed as Record<string, unknown>;
   const isSinglePreset = Array.isArray(obj.list) && !Array.isArray(obj.presets);
-
   if (isSinglePreset) {
-    const res = validatePresetInput({ preset: obj }, fxToolUrl);
-    if (!res.isValid) {
-      return { state: 'invalid', errors: res.errors || [], warnings: res.warnings || [] };
-    }
-    const norm = res.normalizedPresetJson as Record<string, unknown>;
-    const { effects, mods } = extractSignalsFromNormalized('preset', norm);
-    return {
-      state: 'valid',
-      type: 'preset',
-      suggestedTitle: typeof norm.name === 'string' && norm.name.trim() ? norm.name.trim() : 'Untitled Preset',
-      effects,
-      mods,
-      warnings: res.warnings || [],
-      payloadForSubmit: { preset: norm }
-    };
+    return { state: 'invalid', parseError: SINGLE_PRESET_ERROR };
   }
 
   const res = validatePresetInput({ configJson: trimmed }, fxToolUrl);
@@ -175,10 +146,9 @@ function validateClientInput(mode: InputMode, shareUrl: string, rawJson: string,
     return { state: 'invalid', errors: res.errors || [], warnings: res.warnings || [] };
   }
   const norm = res.normalizedConfigJson as Record<string, unknown>;
-  const { effects, mods } = extractSignalsFromNormalized('pack', norm);
+  const { effects, mods } = extractSignalsFromNormalized(norm);
   return {
     state: 'valid',
-    type: 'pack',
     suggestedTitle: typeof norm.name === 'string' && norm.name.trim() ? norm.name.trim() : 'Untitled Pack',
     effects,
     mods,
@@ -310,13 +280,13 @@ export const SubmitPresetModal: React.FC<SubmitPresetModalProps> = ({
 
   return (
     <ModalFrame
-      label="Share a preset or pack in the EP–2350 library"
+      label="Share a pack in the EP–2350 library"
       onClose={onClose}
       onSubmit={handleSubmit}
       maxWidthClass="max-w-xl"
       title={
         <h2 className="h-[25px] flex items-center font-mono font-bold text-te-sm tracking-wider uppercase truncate">
-          SHARE A PRESET OR PACK
+          SHARE A PACK
         </h2>
       }
       footer={
@@ -349,7 +319,7 @@ export const SubmitPresetModal: React.FC<SubmitPresetModalProps> = ({
         {mode === 'link' ? (
           <div>
             <label htmlFor="submit-share-url" className={LABEL}>
-              SHARE LINK FROM THE FX TOOL
+              PUBLISH PACK LINK FROM THE FX TOOL
             </label>
             <textarea
               id="submit-share-url"
@@ -359,7 +329,7 @@ export const SubmitPresetModal: React.FC<SubmitPresetModalProps> = ({
                 setShareUrl(e.target.value);
                 clearServerState();
               }}
-              placeholder="https://ep-2350-fx-tool.xam-vz.workers.dev/#preset=eyJ..."
+              placeholder="https://ep-2350-fx-tool.xam-vz.workers.dev/#pack=eyJ..."
               className={`${FIELD} mt-1 py-1.5 resize-y`}
             />
           </div>
@@ -426,7 +396,7 @@ export const SubmitPresetModal: React.FC<SubmitPresetModalProps> = ({
           <div className="border-t border-te-rule pt-2 flex flex-col gap-1.5" aria-live="polite">
             <span className="inline-flex items-center gap-1.5 font-mono text-te-xs font-bold tracking-wider uppercase text-te-ink">
               <CheckCircle2 className="h-3 w-3 text-te-accent" />
-              READY FOR THE MIC / {preview.type === 'pack' ? '4-SLOT PACK' : 'SINGLE PRESET'}
+              READY FOR THE MIC
             </span>
             <div className="flex flex-wrap gap-1">
               {preview.effects?.map((fx) => (

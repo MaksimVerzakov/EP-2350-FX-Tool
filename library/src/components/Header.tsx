@@ -162,7 +162,7 @@ export const Header: React.FC<HeaderProps> = ({
               type="button"
               onClick={onSubmitHintClick}
               className="bg-te-accent hover:bg-te-accent-hover border-r border-te-edge relative flex items-center justify-center gap-1 cursor-pointer transition-colors"
-              title="Share a preset or pack with the community"
+              title="Share a pack with the community"
             >
               <span className="w-[11px] h-[11px] rounded-full border border-te-edge/55 absolute left-[7px] top-[6px]" />
               <Upload className="w-2.5 h-2.5 text-white shrink-0 ml-2.5" />
@@ -186,7 +186,7 @@ export const Header: React.FC<HeaderProps> = ({
             <div className="w-full h-[24px] flex items-center justify-between border bg-te-ink border-te-ink-deep px-2 font-mono text-te-sm font-bold tracking-wider uppercase text-white">
               <span className="text-white/60">SHARED</span>
               <span className="te-tabular" aria-live="polite">
-                {totalCount} {totalCount === 1 ? 'PATCH' : 'PATCHES'}
+                {totalCount} {totalCount === 1 ? 'PACK' : 'PACKS'}
               </span>
             </div>
           </div>
