@@ -680,16 +680,19 @@ export const PresetLedger: React.FC<PresetLedgerProps> = ({
           } pb-1.5 gap-2`}
         >
           {/* Sequential Step Counter & Effect Name + Modulation Badges */}
-          <div className="flex items-center gap-2 min-w-0">
-            <span className="font-mono text-te-sm font-bold text-te-accent">
-              {(busPosition + 1).toString().padStart(2, '0')}.
-            </span>
-            <span
-              className={`font-te-bold text-te-md uppercase tracking-tight ${
-                'text-te-ink'
-              } truncate`}
-            >
-              {meta.displayName}
+          {/* Badges wrap onto a second line on narrow cards, so the name never gets cut short. */}
+          <div className="flex flex-wrap items-center gap-x-2 gap-y-1 min-w-0">
+            <span className="flex items-center gap-2 min-w-0">
+              <span className="font-mono text-te-sm font-bold text-te-accent">
+                {(busPosition + 1).toString().padStart(2, '0')}.
+              </span>
+              <span
+                className={`font-te-bold text-te-md uppercase tracking-tight ${
+                  'text-te-ink'
+                } truncate`}
+              >
+                {meta.displayName}
+              </span>
             </span>
             {lanes[globalIdx] === 'mix' && (
               <Tooltip label="No BUS, after the bus rows: processes the mix of Bus 1 and Bus 2">
@@ -700,7 +703,7 @@ export const PresetLedger: React.FC<PresetLedgerProps> = ({
             )}
             {/* Modulation Badges indicating effect is modulated */}
             {(isHandleTarget || isShakeTarget || isLfoTarget) && (
-              <div className="flex items-center gap-1 shrink-0 ml-1">
+              <div className="flex items-center gap-1 shrink-0">
                 {isHandleTarget && (
                   <span
                     className="text-te-xs font-mono font-bold bg-te-accent text-white px-1.5 py-0.5 rounded-[1px] uppercase tracking-tight"
@@ -1468,7 +1471,7 @@ export const PresetLedger: React.FC<PresetLedgerProps> = ({
                 </div>
 
                 {/* Dropdowns & Knobs Container (dimmed when OFF) */}
-                <div className={`flex flex-col justify-between flex-1 transition-opacity duration-150 ${!preset.handle ? 'opacity-35 pointer-events-none' : ''}`}>
+                <div className={`flex flex-col justify-between flex-1 transition-opacity duration-150 ${!preset.handle ? 'te-mod-off' : ''}`}>
                   <div className="flex flex-col gap-1 mb-1.5">
                     <div className="flex items-center gap-1">
                       <span className="text-te-xs font-mono font-bold text-te-muted uppercase w-8 shrink-0">TGT:</span>
@@ -1610,7 +1613,7 @@ export const PresetLedger: React.FC<PresetLedgerProps> = ({
                 </div>
 
                 {/* Dropdowns & Knobs Container (dimmed when OFF) */}
-                <div className={`flex flex-col justify-between flex-1 transition-opacity duration-150 ${!preset.shake ? 'opacity-35 pointer-events-none' : ''}`}>
+                <div className={`flex flex-col justify-between flex-1 transition-opacity duration-150 ${!preset.shake ? 'te-mod-off' : ''}`}>
                   <div className="flex flex-col gap-1 mb-1.5">
                     <div className="flex items-center gap-1">
                       <span className="text-te-xs font-mono font-bold text-te-muted uppercase w-8 shrink-0">TGT:</span>
@@ -1737,7 +1740,7 @@ export const PresetLedger: React.FC<PresetLedgerProps> = ({
                 </div>
 
                 {/* Dropdowns & Knobs Container (dimmed when OFF) */}
-                <div className={`flex flex-col justify-between flex-1 transition-opacity duration-150 ${!preset.lfo ? 'opacity-35 pointer-events-none' : ''}`}>
+                <div className={`flex flex-col justify-between flex-1 transition-opacity duration-150 ${!preset.lfo ? 'te-mod-off' : ''}`}>
                   <div className="flex flex-col gap-1 mb-1.5">
                     <div className="flex items-center gap-1">
                       <span className="text-te-xs font-mono font-bold text-te-muted uppercase w-8 shrink-0">TGT:</span>
