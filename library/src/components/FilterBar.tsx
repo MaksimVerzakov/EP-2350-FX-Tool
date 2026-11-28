@@ -1,6 +1,7 @@
 import React from 'react';
 import { Search, X } from 'lucide-react';
 import { themeColor } from '../../../src/theme/tokens';
+import { Led } from './ui';
 import { ALL_EFFECT_FILTERS, type EntryType, type ModFilter, type SortMode } from '../api/client';
 
 interface FilterBarProps {
@@ -30,14 +31,6 @@ const TYPE_OPTIONS: Array<{ value: '' | EntryType; label: string }> = [
   { value: 'preset', label: 'PRESETS' },
   { value: 'pack', label: 'PACKS' }
 ];
-
-/** Status LED used on every toggle in the FX tool: lit orange when on. */
-const Led: React.FC<{ on: boolean }> = ({ on }) => (
-  <span
-    aria-hidden="true"
-    className={`w-1.5 h-1.5 rounded-full border shrink-0 ${on ? 'bg-te-accent border-te-edge' : 'bg-transparent border-te-muted'}`}
-  />
-);
 
 /** 3D toggle button: raised when off, pressed flat when on (the FX tool's BUS 1 / BUS 2 switch). */
 const Toggle: React.FC<{

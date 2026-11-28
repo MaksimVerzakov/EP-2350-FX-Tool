@@ -6,8 +6,7 @@ import {
   Link2,
   Loader2,
   ShieldCheck,
-  Upload,
-  X
+  Upload
 } from 'lucide-react';
 import { decodeHashPayload, encodePackToHash } from '../../../src/utils/presetUrl';
 import { validatePresetInput } from '../../../src/validation/presetTools';
@@ -17,6 +16,7 @@ import {
   type PresetDetail
 } from '../api/client';
 import { TurnstileWidget } from './TurnstileWidget';
+import { BTN_ACCENT, BTN_DARK, BTN_LIGHT, CARD, CARD_HEADER, CHIP, CHIP_ACCENT, FIELD, LABEL, Led, ModalFrame } from './ui';
 
 type InputMode = 'link' | 'json';
 
@@ -222,14 +222,6 @@ export const SubmitPresetModal: React.FC<SubmitPresetModalProps> = ({
     }
   }, [preview.state, preview.suggestedTitle, titleTouched]);
 
-  useEffect(() => {
-    const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') onClose();
-    };
-    window.addEventListener('keydown', onKeyDown);
-    return () => window.removeEventListener('keydown', onKeyDown);
-  }, [onClose]);
-
   const handleFileLoad = async (file: File) => {
     if (file.size > 64 * 1024) {
       setServerError('File exceeds 64 KB limit (JSON presets/packs only; no audio files).');
@@ -290,328 +282,277 @@ export const SubmitPresetModal: React.FC<SubmitPresetModalProps> = ({
     }
   };
 
-  return (
-    <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/55 p-3 sm:p-6"
-      role="dialog"
-      aria-modal="true"
-      aria-label="Submit preset to EP-2350 Library"
-      onClick={(e) => {
-        if (e.target === e.currentTarget) onClose();
-      }}
-    >
-      <form
-        onSubmit={handleSubmit}
-        className="lib-plate flex max-h-[92vh] w-full max-w-xl flex-col overflow-hidden"
+  const clearServerState = () => {
+    setServerError(null);
+    setDuplicateMatch(null);
+  };
+
+  const modeToggle = (value: InputMode, label: string, icon: React.ReactNode) => {
+    const on = mode === value;
+    return (
+      <button
+        type="button"
+        aria-pressed={on}
+        onClick={() => {
+          setMode(value);
+          clearServerState();
+        }}
+        className={`te-btn-3d h-[24px] flex-1 sm:flex-none sm:w-[150px] px-2 flex items-center justify-center gap-1.5 font-mono text-te-xs font-bold tracking-wider uppercase cursor-pointer bg-te-control text-te-ink ${
+          on ? 'te-btn-3d--pressed z-0' : 'z-10 hover:brightness-105'
+        }`}
       >
-        {/* Header */}
-        <div className="flex items-center justify-between border-b-2 border-te-edge bg-te-canvas px-4 py-3">
-          <div>
-            <h2 className="font-te-bold text-base uppercase text-te-ink">
-              SUBMIT PRESET OR PACK
-            </h2>
-            <p className="font-mono text-[10px] text-te-muted">
-              JSON-only • Hardware-validated • Anonymous upload (no account required)
-            </p>
-          </div>
-          <button
-            type="button"
-            onClick={onClose}
-            aria-label="Close submit modal"
-            className="te-btn-3d te-btn-3d--pressable lib-btn lib-btn-neutral h-8 w-8 p-0"
-          >
-            <X className="h-4 w-4" />
-          </button>
-        </div>
+        <Led on={on} />
+        {icon}
+        <span>{label}</span>
+      </button>
+    );
+  };
 
-        {/* Body */}
-        <div className="flex-1 overflow-y-auto p-4 space-y-4">
-          {/* Input Mode Tabs */}
-          <div className="flex items-center gap-1.5" role="tablist">
-            <button
-              type="button"
-              role="tab"
-              aria-selected={mode === 'link'}
-              onClick={() => {
-                setMode('link');
-                setServerError(null);
-                setDuplicateMatch(null);
-              }}
-              className={`te-btn-3d te-btn-3d--pressable lib-btn h-8 flex-1 px-3 text-[10px] ${
-                mode === 'link' ? 'lib-btn-ink' : 'lib-btn-neutral'
-              }`}
-            >
-              <Link2 className="h-3.5 w-3.5" />
-              PASTE FX TOOL LINK
-            </button>
-            <button
-              type="button"
-              role="tab"
-              aria-selected={mode === 'json'}
-              onClick={() => {
-                setMode('json');
-                setServerError(null);
-                setDuplicateMatch(null);
-              }}
-              className={`te-btn-3d te-btn-3d--pressable lib-btn h-8 flex-1 px-3 text-[10px] ${
-                mode === 'json' ? 'lib-btn-ink' : 'lib-btn-neutral'
-              }`}
-            >
-              <FileJson className="h-3.5 w-3.5" />
-              UPLOAD / PASTE JSON
-            </button>
-          </div>
-
-          {/* Source Input */}
-          {mode === 'link' ? (
-            <div>
-              <label
-                htmlFor="submit-share-url"
-                className="block font-mono text-[10px] font-bold uppercase text-te-muted"
-              >
-                EP-2350 FX TOOL SHARE LINK (#preset= OR #pack=)
-              </label>
-              <textarea
-                id="submit-share-url"
-                rows={3}
-                value={shareUrl}
-                onChange={(e) => {
-                  setShareUrl(e.target.value);
-                  setServerError(null);
-                  setDuplicateMatch(null);
-                }}
-                placeholder="https://ep-2350-fx-tool.xam-vz.workers.dev/#preset=eyJ..."
-                className="mt-1 w-full border-[1.5px] border-te-edge bg-te-field p-2.5 font-mono text-[11px] text-te-ink placeholder:text-te-muted focus:border-te-accent focus:outline-none"
-              />
-            </div>
-          ) : (
-            <div className="space-y-2">
-              <div
-                onDragOver={(e) => {
-                  e.preventDefault();
-                  setDragActive(true);
-                }}
-                onDragLeave={() => setDragActive(false)}
-                onDrop={(e) => {
-                  e.preventDefault();
-                  setDragActive(false);
-                  const file = e.dataTransfer.files?.[0];
-                  if (file) void handleFileLoad(file);
-                }}
-                className={`flex flex-col items-center justify-center gap-1.5 border-2 border-dashed px-4 py-4 text-center transition-colors ${
-                  dragActive
-                    ? 'border-te-accent bg-te-accent/10'
-                    : 'border-te-line-strong bg-te-field'
-                }`}
-              >
-                <Upload className="h-4 w-4 text-te-muted" />
-                <p className="font-mono text-[10.5px] text-te-ink">
-                  Drop a hardware <code className="font-bold">config.json</code> here, or{' '}
-                  <button
-                    type="button"
-                    onClick={() => fileInputRef.current?.click()}
-                    className="font-bold text-te-accent underline"
-                  >
-                    browse file
-                  </button>
-                </p>
-                <input
-                  ref={fileInputRef}
-                  type="file"
-                  accept=".json,application/json"
-                  className="hidden"
-                  onChange={(e) => {
-                    const file = e.target.files?.[0];
-                    if (file) void handleFileLoad(file);
-                  }}
-                />
-              </div>
-
-              <textarea
-                id="submit-raw-json"
-                rows={4}
-                value={rawJson}
-                onChange={(e) => {
-                  setRawJson(e.target.value);
-                  setServerError(null);
-                  setDuplicateMatch(null);
-                }}
-                placeholder='{"name": "MY PACK", "presets": [...]}'
-                className="w-full border-[1.5px] border-te-edge bg-te-field p-2.5 font-mono text-[10.5px] text-te-ink placeholder:text-te-muted focus:border-te-accent focus:outline-none"
-              />
-            </div>
-          )}
-
-          {/* Live Hardware Validation Preview */}
-          {preview.state === 'valid' && (
-            <div className="border-[1.5px] border-emerald-700 bg-emerald-50/90 p-3 space-y-2">
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <span className="inline-flex items-center gap-1.5 font-mono text-[10.5px] font-bold uppercase text-emerald-900">
-                  <CheckCircle2 className="h-3.5 w-3.5 text-emerald-700" />
-                  HARDWARE VALID • {preview.type === 'pack' ? '4-SLOT PACK' : 'SINGLE PRESET'}
-                </span>
-              </div>
-              <div className="flex flex-wrap gap-1">
-                {preview.effects?.map((fx) => (
-                  <span
-                    key={fx}
-                    className="border border-emerald-800/30 bg-white px-1.5 py-0.5 font-mono text-[9.5px] font-bold uppercase text-emerald-950"
-                  >
-                    {fx}
-                  </span>
-                ))}
-                {preview.mods?.map((m) => (
-                  <span
-                    key={m}
-                    className="border border-emerald-800/30 bg-emerald-900/10 px-1.5 py-0.5 font-mono text-[9.5px] font-bold uppercase text-emerald-950"
-                  >
-                    {m}
-                  </span>
-                ))}
-              </div>
-              {preview.warnings && preview.warnings.length > 0 && (
-                <p className="font-mono text-[10px] text-amber-900">
-                  Note: {preview.warnings[0].message}
-                </p>
-              )}
-            </div>
-          )}
-
-          {preview.state === 'invalid' && (
-            <div className="border-[1.5px] border-red-700 bg-red-50 p-3 space-y-1.5">
-              <div className="flex items-center gap-1.5 font-mono text-[10.5px] font-bold uppercase text-red-900">
-                <AlertTriangle className="h-3.5 w-3.5 shrink-0 text-red-700" />
-                VALIDATION FAILED
-              </div>
-              {preview.parseError && (
-                <p className="font-mono text-[10.5px] text-red-800">{preview.parseError}</p>
-              )}
-              {preview.errors && preview.errors.length > 0 && (
-                <ul className="list-disc space-y-1 pl-4 font-mono text-[10.5px] text-red-800">
-                  {preview.errors.slice(0, 4).map((err, i) => (
-                    <li key={i}>
-                      {err.path ? <strong>{err.path}: </strong> : null}
-                      {err.message}
-                    </li>
-                  ))}
-                </ul>
-              )}
-            </div>
-          )}
-
-          {/* Metadata Fields */}
-          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-            <div>
-              <label
-                htmlFor="submit-title"
-                className="block font-mono text-[10px] font-bold uppercase text-te-muted"
-              >
-                TITLE *
-              </label>
-              <input
-                id="submit-title"
-                type="text"
-                required
-                maxLength={80}
-                value={title}
-                onChange={(e) => {
-                  setTitleTouched(true);
-                  setTitle(e.target.value);
-                }}
-                placeholder="e.g. Dub Echo Scream"
-                className="mt-1 h-9 w-full border-[1.5px] border-te-edge bg-te-field px-2.5 font-mono text-[11px] font-semibold text-te-ink placeholder:text-te-muted focus:border-te-accent focus:outline-none"
-              />
-            </div>
-
-            <div>
-              <label
-                htmlFor="submit-author"
-                className="block font-mono text-[10px] font-bold uppercase text-te-muted"
-              >
-                AUTHOR (OPTIONAL)
-              </label>
-              <input
-                id="submit-author"
-                type="text"
-                maxLength={40}
-                value={authorName}
-                onChange={(e) => setAuthorName(e.target.value)}
-                placeholder="Anonymous"
-                className="mt-1 h-9 w-full border-[1.5px] border-te-edge bg-te-field px-2.5 font-mono text-[11px] font-semibold text-te-ink placeholder:text-te-muted focus:border-te-accent focus:outline-none"
-              />
-            </div>
-          </div>
-
-          <div>
-            <label
-              htmlFor="submit-description"
-              className="block font-mono text-[10px] font-bold uppercase text-te-muted"
-            >
-              DESCRIPTION (OPTIONAL)
-            </label>
-            <textarea
-              id="submit-description"
-              rows={2}
-              maxLength={500}
-              value={description}
-              onChange={(e) => setDescription(e.target.value)}
-              placeholder="What does it sound like? How should someone use the handle or shake?"
-              className="mt-1 w-full border-[1.5px] border-te-edge bg-te-field p-2.5 font-mono text-[11px] text-te-ink placeholder:text-te-muted focus:border-te-accent focus:outline-none"
-            />
-          </div>
-
-          {/* Turnstile Verification */}
-          {needsTurnstileWidget && libraryConfig.turnstileSiteKey ? (
-            <div className="pt-1">
-              <TurnstileWidget
-                siteKey={libraryConfig.turnstileSiteKey}
-                resetSignal={turnstileReset}
-                onToken={setTurnstileToken}
-              />
-            </div>
-          ) : (
-            <div className="flex items-center gap-2 border border-te-line-strong bg-te-canvas px-3 py-2 font-mono text-[10px] text-te-muted">
-              <ShieldCheck className="h-3.5 w-3.5 text-te-ink" />
-              Local dev mode: Cloudflare Turnstile is automatically enabled in production.
-            </div>
-          )}
-
-          {/* Server / Duplicate Error */}
-          {serverError && (
-            <div className="border-[1.5px] border-red-700 bg-red-50 p-3 font-mono text-[11px] text-red-900 space-y-2">
-              <p>{serverError}</p>
-              {duplicateMatch && (
-                <button
-                  type="button"
-                  onClick={() => onOpenExisting(duplicateMatch.id)}
-                  className="te-btn-3d te-btn-3d--pressable lib-btn lib-btn-ink h-7 px-3 text-[10px]"
-                >
-                  VIEW EXISTING{duplicateMatch.title ? `: ${duplicateMatch.title}` : ''}
-                </button>
-              )}
-            </div>
-          )}
-        </div>
-
-        {/* Footer */}
-        <div className="flex items-center justify-end gap-2 border-t-2 border-te-edge bg-te-canvas px-4 py-3">
-          <button
-            type="button"
-            onClick={onClose}
-            className="te-btn-3d te-btn-3d--pressable lib-btn lib-btn-neutral h-9 px-4 text-[10.5px]"
-          >
+  return (
+    <ModalFrame
+      label="Share a preset or pack in the EP–2350 library"
+      onClose={onClose}
+      onSubmit={handleSubmit}
+      maxWidthClass="max-w-xl"
+      title={
+        <h2 className="h-[25px] flex items-center font-mono font-bold text-te-sm tracking-wider uppercase truncate">
+          SHARE A PRESET OR PACK
+        </h2>
+      }
+      footer={
+        <>
+          <button type="button" onClick={onClose} className={`${BTN_LIGHT} w-[90px]`}>
             CANCEL
           </button>
-          <button
-            type="submit"
-            disabled={!canSubmit}
-            className="te-btn-3d te-btn-3d--pressable lib-btn lib-btn-accent h-9 px-5 text-[10.5px] disabled:cursor-not-allowed disabled:opacity-50"
-          >
-            {submitting ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Upload className="h-3.5 w-3.5" />}
+          <button type="submit" disabled={!canSubmit} className={BTN_ACCENT}>
+            {submitting ? <Loader2 className="w-2.5 h-2.5 motion-safe:animate-spin" /> : <Upload className="w-2.5 h-2.5" />}
             {submitting ? 'PUBLISHING...' : 'PUBLISH TO LIBRARY'}
           </button>
+        </>
+      }
+    >
+      {/* 01. Source: an FX tool share link or a config.json */}
+      <section className={CARD}>
+        <div className={CARD_HEADER}>
+          <span className="flex items-center gap-2 min-w-0">
+            <span className="font-mono text-te-sm font-bold text-te-accent">01.</span>
+            <span className="font-te-bold text-te-md uppercase tracking-tight text-te-ink">SOURCE</span>
+          </span>
+          <span className="font-mono text-te-xs tracking-wider uppercase text-te-muted">JSON ONLY, NO ACCOUNT</span>
         </div>
-      </form>
-    </div>
+
+        <div className="flex items-start relative -left-[1.5px] -top-[1.5px] pr-[3px] pb-[3px]" role="group" aria-label="Source type">
+          {modeToggle('link', 'FX TOOL LINK', <Link2 className="w-2.5 h-2.5" />)}
+          {modeToggle('json', 'CONFIG.JSON', <FileJson className="w-2.5 h-2.5" />)}
+        </div>
+
+        {mode === 'link' ? (
+          <div>
+            <label htmlFor="submit-share-url" className={LABEL}>
+              SHARE LINK FROM THE FX TOOL
+            </label>
+            <textarea
+              id="submit-share-url"
+              rows={3}
+              value={shareUrl}
+              onChange={(e) => {
+                setShareUrl(e.target.value);
+                clearServerState();
+              }}
+              placeholder="https://ep-2350-fx-tool.xam-vz.workers.dev/#preset=eyJ..."
+              className={`${FIELD} mt-1 py-1.5 resize-y`}
+            />
+          </div>
+        ) : (
+          <div className="flex flex-col gap-2">
+            <div
+              onDragOver={(e) => {
+                e.preventDefault();
+                setDragActive(true);
+              }}
+              onDragLeave={() => setDragActive(false)}
+              onDrop={(e) => {
+                e.preventDefault();
+                setDragActive(false);
+                const file = e.dataTransfer.files?.[0];
+                if (file) void handleFileLoad(file);
+              }}
+              className={`flex flex-col items-center justify-center gap-1.5 border border-dashed px-4 py-4 text-center transition-colors ${
+                dragActive ? 'border-te-accent bg-te-accent/10' : 'border-te-line bg-te-field'
+              }`}
+            >
+              <Upload className="h-3.5 w-3.5 text-te-muted" aria-hidden="true" />
+              <p className="font-mono text-te-sm text-te-ink">
+                Drop a <span className="font-bold">config.json</span> here or{' '}
+                <button
+                  type="button"
+                  onClick={() => fileInputRef.current?.click()}
+                  className="font-bold text-te-accent underline"
+                >
+                  choose a file
+                </button>
+              </p>
+              <input
+                ref={fileInputRef}
+                type="file"
+                accept=".json,application/json"
+                className="hidden"
+                onChange={(e) => {
+                  const file = e.target.files?.[0];
+                  if (file) void handleFileLoad(file);
+                }}
+              />
+            </div>
+
+            <label htmlFor="submit-raw-json" className="sr-only">
+              config.json contents
+            </label>
+            <textarea
+              id="submit-raw-json"
+              rows={4}
+              value={rawJson}
+              onChange={(e) => {
+                setRawJson(e.target.value);
+                clearServerState();
+              }}
+              placeholder='{"name": "MY PACK", "presets": [...]}'
+              className={`${FIELD} py-1.5 resize-y text-te-xs`}
+            />
+          </div>
+        )}
+
+        {/* Live hardware check */}
+        {preview.state === 'valid' && (
+          <div className="border-t border-te-rule pt-2 flex flex-col gap-1.5" aria-live="polite">
+            <span className="inline-flex items-center gap-1.5 font-mono text-te-xs font-bold tracking-wider uppercase text-te-ink">
+              <CheckCircle2 className="h-3 w-3 text-te-accent" />
+              READY FOR THE MIC / {preview.type === 'pack' ? '4-SLOT PACK' : 'SINGLE PRESET'}
+            </span>
+            <div className="flex flex-wrap gap-1">
+              {preview.effects?.map((fx) => (
+                <span key={fx} className={CHIP}>
+                  {fx}
+                </span>
+              ))}
+              {preview.mods?.map((m) => (
+                <span key={m} className={CHIP_ACCENT}>
+                  {m}
+                </span>
+              ))}
+            </div>
+            {preview.warnings && preview.warnings.length > 0 && (
+              <p className="font-mono text-te-xs text-te-muted">Note: {preview.warnings[0].message}</p>
+            )}
+          </div>
+        )}
+
+        {preview.state === 'invalid' && (
+          <div className="border-t border-te-rule pt-2 flex flex-col gap-1.5" role="alert">
+            <span className="inline-flex items-center gap-1.5 font-mono text-te-xs font-bold tracking-wider uppercase text-te-accent">
+              <AlertTriangle className="h-3 w-3 shrink-0" />
+              THE MIC WOULD REJECT THIS
+            </span>
+            {preview.parseError && <p className="font-mono text-te-sm text-te-ink">{preview.parseError}</p>}
+            {preview.errors && preview.errors.length > 0 && (
+              <ul className="list-disc space-y-1 pl-4 font-mono text-te-sm text-te-ink">
+                {preview.errors.slice(0, 4).map((err, i) => (
+                  <li key={i}>
+                    {err.path ? <strong>{err.path}: </strong> : null}
+                    {err.message}
+                  </li>
+                ))}
+              </ul>
+            )}
+          </div>
+        )}
+      </section>
+
+      {/* 02. Details shown in the library */}
+      <section className={CARD}>
+        <div className={CARD_HEADER}>
+          <span className="flex items-center gap-2 min-w-0">
+            <span className="font-mono text-te-sm font-bold text-te-accent">02.</span>
+            <span className="font-te-bold text-te-md uppercase tracking-tight text-te-ink">DETAILS</span>
+          </span>
+        </div>
+
+        <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+          <div>
+            <label htmlFor="submit-title" className={LABEL}>
+              TITLE
+            </label>
+            <input
+              id="submit-title"
+              type="text"
+              required
+              maxLength={80}
+              value={title}
+              onChange={(e) => {
+                setTitleTouched(true);
+                setTitle(e.target.value);
+              }}
+              placeholder="Dub Echo Scream"
+              className={`${FIELD} mt-1 h-[26px]`}
+            />
+          </div>
+          <div>
+            <label htmlFor="submit-author" className={LABEL}>
+              AUTHOR (OPTIONAL)
+            </label>
+            <input
+              id="submit-author"
+              type="text"
+              maxLength={40}
+              value={authorName}
+              onChange={(e) => setAuthorName(e.target.value)}
+              placeholder="Anonymous"
+              className={`${FIELD} mt-1 h-[26px]`}
+            />
+          </div>
+        </div>
+
+        <div>
+          <label htmlFor="submit-description" className={LABEL}>
+            DESCRIPTION (OPTIONAL)
+          </label>
+          <textarea
+            id="submit-description"
+            rows={2}
+            maxLength={500}
+            value={description}
+            onChange={(e) => setDescription(e.target.value)}
+            placeholder="What does it sound like? What do the handle and shake do?"
+            className={`${FIELD} mt-1 py-1.5 resize-y`}
+          />
+        </div>
+
+        {needsTurnstileWidget && libraryConfig.turnstileSiteKey ? (
+          <div className="pt-1">
+            <TurnstileWidget siteKey={libraryConfig.turnstileSiteKey} resetSignal={turnstileReset} onToken={setTurnstileToken} />
+          </div>
+        ) : (
+          <p className="flex items-center gap-1.5 border-t border-te-rule pt-2 font-mono text-te-xs text-te-muted">
+            <ShieldCheck className="h-3 w-3 text-te-ink shrink-0" />
+            Local dev: the Cloudflare Turnstile check only runs in production.
+          </p>
+        )}
+      </section>
+
+      {serverError && (
+        <div role="alert" className={`${CARD} border-te-accent`}>
+          <span className="inline-flex items-center gap-1.5 font-mono text-te-sm text-te-ink">
+            <AlertTriangle className="h-3.5 w-3.5 shrink-0 text-te-accent" />
+            {serverError}
+          </span>
+          {duplicateMatch && (
+            <div className="pr-[3px] pb-[3px]">
+              <button type="button" onClick={() => onOpenExisting(duplicateMatch.id)} className={`${BTN_DARK} inline-flex`}>
+                VIEW EXISTING{duplicateMatch.title ? `: ${duplicateMatch.title}` : ''}
+              </button>
+            </div>
+          )}
+        </div>
+      )}
+    </ModalFrame>
   );
 };
