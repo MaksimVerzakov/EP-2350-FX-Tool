@@ -18,12 +18,13 @@
     {
       "binding": "DB",
       "database_name": "ep-2350-presets-library",
-      "database_id": "00000000-0000-0000-0000-000000000000",
+      "database_id": "13ff380e-fa6c-449e-827b-d322e90b972b",
       "migrations_dir": "migrations"
     }
   ],
   "vars": {
-    "FX_TOOL_URL": "https://ep-2350-fx-tool.xam-vz.workers.dev"
+    "FX_TOOL_URL": "https://ep-2350-fx-tool.xam-vz.workers.dev",
+    "TURNSTILE_SITE_KEY": "0x4AAAAAAGWf2InBrmFP4IEu"
   },
   "observability": {
     "enabled": true,
