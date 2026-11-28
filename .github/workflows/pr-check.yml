@@ -33,6 +33,9 @@ jobs:
       - name: Typecheck & Build
         run: npm run build
 
+      - name: Typecheck & Build Presets Library
+        run: npm run build:library
+
       - name: Install Playwright Browsers
         run: npx playwright install --with-deps chromium
 

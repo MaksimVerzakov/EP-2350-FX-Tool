@@ -1,0 +1,141 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@font-face {
+  font-family: 'TechnoType-bold';
+  src: url('../../../src/assets/Technotype-Bold.woff2') format('woff2');
+  font-weight: bold;
+  font-style: normal;
+}
+
+@font-face {
+  font-family: 'TechnoType-medium';
+  src: url('../../../src/assets/Technotype-Medium.woff2') format('woff2');
+  font-weight: 500;
+  font-style: normal;
+}
+
+@font-face {
+  font-family: 'TechnoType-regular';
+  src: url('../../../src/assets/Technotype-Regular.woff2') format('woff2');
+  font-weight: normal;
+  font-style: normal;
+}
+
+:root,
+html[data-theme='fx'] {
+  --te-accent: 241 90 34;
+  --te-accent-hover: 255 107 53;
+  --te-accent-deep: 209 70 18;
+  --te-edge: 20 22 23;
+  --te-ink: 20 22 23;
+  --te-ink-deep: 0 0 0;
+  --te-ink-hover: 35 38 40;
+  --te-ink-raised: 35 38 40;
+  --te-muted: 115 120 122;
+  --te-header: 241 90 34;
+  --te-header-deep: 209 70 18;
+  --te-surface: 255 255 255;
+  --te-canvas: 236 238 237;
+  --te-strip: 236 238 237;
+  --te-face: 229 230 230;
+  --te-face-hover: 238 239 239;
+  --te-control: 228 229 228;
+  --te-bevel: 216 218 217;
+  --te-field: 248 249 248;
+  --te-rule: 226 228 226;
+  --te-line: 210 213 210;
+  --te-line-strong: 197 200 197;
+  --te-page: 171 181 186;
+}
+
+html[data-theme='ting'] {
+  --te-accent: 241 90 34;
+  --te-accent-hover: 255 107 53;
+  --te-accent-deep: 209 70 18;
+  --te-edge: 20 22 23;
+  --te-ink: 0 80 58;
+  --te-ink-deep: 0 56 40;
+  --te-ink-hover: 0 102 74;
+  --te-ink-raised: 0 61 44;
+  --te-muted: 91 105 94;
+  --te-header: 0 80 58;
+  --te-header-deep: 0 56 40;
+  --te-surface: 247 245 239;
+  --te-canvas: 228 218 197;
+  --te-strip: 228 218 197;
+  --te-face: 235 227 210;
+  --te-face-hover: 242 236 223;
+  --te-control: 223 212 190;
+  --te-bevel: 206 194 170;
+  --te-field: 239 234 221;
+  --te-rule: 213 203 181;
+  --te-line: 198 187 163;
+  --te-line-strong: 181 169 144;
+  --te-page: 219 208 185;
+}
+
+html,
+body {
+  margin: 0;
+  padding: 0;
+  background-color: rgb(var(--te-page));
+  color: rgb(var(--te-ink));
+  font-family: 'TechnoType-bold', -apple-system, BlinkMacSystemFont, sans-serif;
+  -webkit-font-smoothing: antialiased;
+}
+
+.te-plate {
+  background: rgb(var(--te-surface));
+  border: 1.5px solid rgb(var(--te-edge));
+  box-shadow: 0 2px 0 rgb(var(--te-ink-deep) / 0.16);
+}
+
+.te-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  border: 1.5px solid rgb(var(--te-edge));
+  font-family: 'IBM Plex Mono', monospace;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  transition: transform 60ms ease, background-color 120ms ease, color 120ms ease;
+  cursor: pointer;
+}
+
+.te-btn:active:not(:disabled) {
+  transform: translateY(1px);
+}
+
+.te-btn-accent {
+  background: rgb(var(--te-accent));
+  color: #ffffff;
+  box-shadow: 0 2px 0 rgb(var(--te-accent-deep));
+}
+
+.te-btn-accent:hover:not(:disabled) {
+  background: rgb(var(--te-accent-hover));
+}
+
+.te-btn-neutral {
+  background: rgb(var(--te-face));
+  color: rgb(var(--te-ink));
+  box-shadow: 0 2px 0 rgb(var(--te-bevel));
+}
+
+.te-btn-neutral:hover:not(:disabled) {
+  background: rgb(var(--te-face-hover));
+}
+
+.te-btn-ink {
+  background: rgb(var(--te-ink));
+  color: #ffffff;
+  box-shadow: 0 2px 0 rgb(var(--te-ink-deep));
+}
+
+.te-btn-ink:hover:not(:disabled) {
+  background: rgb(var(--te-ink-hover));
+}
