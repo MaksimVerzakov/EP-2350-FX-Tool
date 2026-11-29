@@ -206,8 +206,11 @@ async function handleListPresets(url: URL, db: D1Database, fxToolBaseUrl: string
 
   if (q) {
     const likePattern = `%${q.toLowerCase()}%`;
-    whereClauses.push('(LOWER(title) LIKE ? OR LOWER(description) LIKE ? OR LOWER(author_name) LIKE ?)');
-    params.push(likePattern, likePattern, likePattern);
+    // Effect names are searchable too, so typing "reverb" finds every patch that uses a reverb.
+    whereClauses.push(
+      '(LOWER(title) LIKE ? OR LOWER(description) LIKE ? OR LOWER(author_name) LIKE ? OR LOWER(effects_json) LIKE ?)'
+    );
+    params.push(likePattern, likePattern, likePattern, likePattern);
   }
 
   const whereSql = whereClauses.length > 0 ? `WHERE ${whereClauses.join(' AND ')}` : '';
@@ -234,11 +237,19 @@ async function handleListPresets(url: URL, db: D1Database, fxToolBaseUrl: string
     .all<PresetRow>();
 
   const items = (rowsResult.results || []).map((row) => formatPresetSummary(row, fxToolBaseUrl));
+  const total = Number(countRow?.total ?? items.length);
+
+  // Size of the whole library, regardless of filters (shown in the header).
+  const libraryTotal =
+    whereClauses.length === 0
+      ? total
+      : Number((await db.prepare('SELECT COUNT(*) AS total FROM presets').first<{ total: number }>())?.total ?? total);
 
   return jsonResponse(
     {
       items,
-      total: Number(countRow?.total ?? items.length),
+      total,
+      libraryTotal,
       limit,
       offset,
       sort: sortParam
@@ -323,7 +334,7 @@ async function handleCreatePreset(
 
   const title = sanitizeText(body.title, MAX_TITLE_LEN) || submission.suggestedTitle;
   if (!title) {
-    return jsonResponse({ error: 'A preset title is required.' }, 400);
+    return jsonResponse({ error: 'A pack title is required.' }, 400);
   }
   const description = sanitizeText(body.description, MAX_DESCRIPTION_LEN);
   const authorName = sanitizeText(body.authorName, MAX_AUTHOR_LEN) || 'Anonymous';
@@ -336,7 +347,7 @@ async function handleCreatePreset(
   if (existing) {
     return jsonResponse(
       {
-        error: 'This exact preset or pack is already in the library.',
+        error: 'This pack is already in the library.',
         existingId: existing.id,
         existingTitle: existing.title
       },

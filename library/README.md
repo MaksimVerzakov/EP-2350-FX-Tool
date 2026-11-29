@@ -1,6 +1,6 @@
 # EP-2350 Presets Library
 
-Standalone community presets & 4-slot packs library for the [EP-2350 FX Tool](https://ep-2350-fx-tool.xam-vz.workers.dev/), built to run 100% on the **Cloudflare Free Tier** (Workers Static Assets + D1 + Turnstile, no credit card / R2 required).
+Standalone community library of EP-2350 packs (one `config.json` each, the file the mic loads) for the [EP-2350 FX Tool](https://ep-2350-fx-tool.xam-vz.workers.dev/), built to run 100% on the **Cloudflare Free Tier** (Workers Static Assets + D1 + Turnstile, no credit card / R2 required).
 
 ## Local Development
 

@@ -108,11 +108,10 @@ export const PresetDetailModal: React.FC<PresetDetailModalProps> = ({
 
   return (
     <ModalFrame
-      label={active ? `Preset details: ${active.title}` : 'Preset details'}
+      label={active ? `Pack details: ${active.title}` : 'Pack details'}
       onClose={onClose}
       title={
         <h2 className="h-[25px] flex items-center gap-2 font-mono font-bold text-te-sm tracking-wider uppercase truncate">
-          <span className="text-white/70 shrink-0">{active?.type === 'pack' ? 'PACK' : 'PRESET'}</span>
           <span className="lib-selectable truncate">{active ? active.title : 'LOADING...'}</span>
         </h2>
       }
