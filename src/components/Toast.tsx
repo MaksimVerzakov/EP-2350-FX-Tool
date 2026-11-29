@@ -7,24 +7,36 @@ export interface ToastMessage {
   kind: ToastKind;
   title: string;
   text: string;
+  /** Optional button under the text, e.g. PUBLISH PACK after an export. */
+  action?: ToastAction;
+}
+
+export interface ToastAction {
+  label: string;
+  onClick: () => void;
 }
 
 /** How long a success message stays up. Errors stay until closed, so they can be read and copied. */
 export const TOAST_SUCCESS_MS = 4000;
+/** A confirmation with a button stays longer, so there is time to reach the button. */
+export const TOAST_ACTION_MS = 9000;
 
 /** State for the in-app messages that replace the browser's alert() dialogs. */
 export function useToast() {
   const [toast, setToast] = useState<ToastMessage | null>(null);
   const nextId = useRef(1);
 
-  const show = useCallback((kind: ToastKind, title: string, text: string) => {
-    setToast({ id: nextId.current++, kind, title, text });
+  const show = useCallback((kind: ToastKind, title: string, text: string, action?: ToastAction) => {
+    setToast({ id: nextId.current++, kind, title, text, action });
   }, []);
   const dismiss = useCallback(() => setToast(null), []);
 
   useEffect(() => {
     if (!toast || toast.kind !== 'success') return;
-    const timer = window.setTimeout(() => setToast((t) => (t?.id === toast.id ? null : t)), TOAST_SUCCESS_MS);
+    const timer = window.setTimeout(
+      () => setToast((t) => (t?.id === toast.id ? null : t)),
+      toast.action ? TOAST_ACTION_MS : TOAST_SUCCESS_MS
+    );
     return () => window.clearTimeout(timer);
   }, [toast]);
 
@@ -96,6 +108,21 @@ export const Toast: React.FC<ToastProps> = ({ toast, onDismiss }) => {
             </button>
           </div>
           <p className="px-3 py-2.5 font-mono text-te-md leading-snug break-words select-text">{toast.text}</p>
+          {toast.action && (
+            <div className="px-3 pb-2.5 -mt-0.5">
+              <button
+                type="button"
+                onClick={() => {
+                  toast.action?.onClick();
+                  onDismiss();
+                }}
+                data-testid="toast-action"
+                className="h-[24px] px-3 border bg-te-ink border-te-ink-deep hover:bg-te-accent text-white font-mono text-te-sm font-bold tracking-wider uppercase cursor-pointer transition-colors"
+              >
+                {toast.action.label}
+              </button>
+            </div>
+          )}
         </div>
       </div>
     </div>

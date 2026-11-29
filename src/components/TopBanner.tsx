@@ -6,6 +6,7 @@ import type { PackSelection } from '../utils/userPacks';
 import { bottomBevelPoints, rightBevelPoints, useBlockWidth } from './useBlockWidth';
 import { themeColor } from '../theme/tokens';
 import { Tooltip } from './Tooltip';
+import { LibraryModule } from './LibraryModule';
 
 interface TopBannerProps {
   packName: string;
@@ -262,7 +263,7 @@ export const TopBanner: React.FC<TopBannerProps> = ({
       <div className="w-full sm:w-auto mt-[19px] sm:mt-0 flex flex-col sm:flex-row items-stretch sm:items-start gap-0 sm:gap-[19px]">
 
       {/* Right Modular Block (Same 10 x 3 cell size & 3D format as Left Block: Row 1 = [EXPORT][IMPORT], Row 2 = Pack Dropdown) */}
-      <div ref={dropdownRef} className="w-full sm:w-auto sm:order-2 flex flex-col items-start relative">
+      <div ref={dropdownRef} className="w-full sm:w-auto sm:order-3 flex flex-col items-start relative">
         <input
           ref={fileInputRef}
           type="file"
@@ -491,7 +492,22 @@ export const TopBanner: React.FC<TopBannerProps> = ({
               </div>
               {userPacks.length === 0 && (
                 <span className="px-2 py-1 font-mono text-te-xs uppercase text-te-muted">
-                  NO PACKS YET. CREATE ONE WITH NEW PACK.
+                  NO PACKS YET. CREATE ONE WITH NEW PACK
+                  {libraryUrl ? (
+                    <>
+                      {' '}OR{' '}
+                      <a
+                        href={libraryUrl}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        onClick={() => setDropdownOpen(false)}
+                        className="text-te-ink underline underline-offset-2 hover:text-te-accent"
+                      >
+                        FIND ONE IN THE LIBRARY
+                      </a>
+                    </>
+                  ) : null}
+                  .
                 </span>
               )}
               {userPacks.map((item) => {
@@ -634,7 +650,7 @@ export const TopBanner: React.FC<TopBannerProps> = ({
 
             {libraryUrl && (
               <div
-                className="border-t mt-0.5 pt-1.5 flex flex-col gap-1 border-te-rule"
+                className="border-t mt-0.5 pt-1.5 hidden sm:flex lg:hidden flex-col gap-1 border-te-rule"
                 data-testid="presets-library-menu"
               >
                 <div className="flex items-center justify-between px-1">
@@ -679,6 +695,13 @@ export const TopBanner: React.FC<TopBannerProps> = ({
         )}
       </div>
       <div className="w-full sm:w-auto mt-[19px] sm:mt-0 sm:order-1">{deviceConnector}</div>
+      {/* Pack library: between the mic connector and the pack selector from 1024px up, last on phones.
+          From 640 to 1023px there is no room in the row, so the pack menu carries the library there. */}
+      {libraryUrl && (
+        <div className="w-full sm:w-auto mt-[19px] sm:mt-0 sm:order-2 sm:hidden lg:block">
+          <LibraryModule theme={theme} libraryUrl={libraryUrl} onPublishPack={onPublishPack} />
+        </div>
+      )}
       </div>
     </div>
   );

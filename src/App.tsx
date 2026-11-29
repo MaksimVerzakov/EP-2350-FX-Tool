@@ -892,9 +892,7 @@ export const App: React.FC = () => {
   };
 
   const handleExportJson = () => {
-    if (keepEditedPackAsCopy()) {
-      showToast('success', 'Exported', 'A copy of this pack is now in YOUR PACKS.');
-    }
+    const copied = keepEditedPackAsCopy();
     const jsonStr = serializeToConfigJson(pack);
     const files = [...new Set(customSampleSlots(pack).map((s) => s.file))];
     const loadedFiles = files.filter((f) => sampleLibrary[f]);
@@ -920,6 +918,15 @@ export const App: React.FC = () => {
     } else {
       blob = new Blob([jsonStr], { type: 'application/json' });
       fileName = 'config.json';
+      // A plain config.json is exactly what the library takes, so offer to share it right away
+      // (not for an unchanged official TE pack: everyone already has those).
+      const isOwnPack = copied || selection?.kind !== 'official';
+      if (isOwnPack) {
+        showToast('success', 'Exported', `${copied ? 'A copy of this pack is now in YOUR PACKS. ' : ''}Share it with other EP-2350 owners in the pack library.`, {
+          label: 'Publish pack',
+          onClick: handlePublishPack
+        });
+      }
     }
     const url = URL.createObjectURL(blob);
     const link = document.createElement('a');
