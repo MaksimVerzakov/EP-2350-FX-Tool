@@ -495,6 +495,78 @@ let preset2Id = '';
   console.log('✓ 9. Listing, filtering, search, sorting & detail endpoints verified');
 }
 
+// 10. Dynamic SEO & GEO endpoints (/robots.txt, /sitemap.xml, /llms.txt) and HTML metadata enrichment
+{
+  const libraryOrigin = 'https://ep-2350-presets-library.xam-vz.workers.dev';
+  const rawIndexHtml = fs.readFileSync(path.join(ROOT_DIR, 'library/index.html'), 'utf8');
+  const seoEnv = {
+    ...baseEnv,
+    LIBRARY_URL: libraryOrigin,
+    ASSETS: {
+      async fetch() {
+        return new Response(rawIndexHtml, {
+          status: 200,
+          headers: { 'Content-Type': 'text/html; charset=utf-8' }
+        });
+      }
+    }
+  };
+
+  // Static OG image must exist and be a valid PNG
+  const ogBytes = fs.readFileSync(path.join(ROOT_DIR, 'library/public/og-image.png'));
+  assert.deepStrictEqual([...ogBytes.subarray(0, 4)], [0x89, 0x50, 0x4e, 0x47], 'library/public/og-image.png must be a valid PNG');
+
+  // /robots.txt
+  const robotsRes = await worker.fetch(new Request(`${libraryOrigin}/robots.txt`), seoEnv);
+  assert.strictEqual(robotsRes.status, 200);
+  const robotsText = await robotsRes.text();
+  for (const agent of ['Googlebot', 'Bingbot', 'OAI-SearchBot', 'ChatGPT-User', 'PerplexityBot', 'ClaudeBot']) {
+    assert.ok(robotsText.includes(`User-agent: ${agent}`), `library robots.txt must welcome ${agent}`);
+  }
+  assert.ok(robotsText.includes(`Sitemap: ${libraryOrigin}/sitemap.xml`));
+
+  // /sitemap.xml dynamically includes homepage and D1 packs
+  const sitemapRes = await worker.fetch(new Request(`${libraryOrigin}/sitemap.xml`), seoEnv);
+  assert.strictEqual(sitemapRes.status, 200);
+  assert.ok((sitemapRes.headers.get('content-type') || '').includes('application/xml'));
+  const sitemapXml = await sitemapRes.text();
+  assert.ok(sitemapXml.includes(`<loc>${libraryOrigin}/</loc>`));
+  assert.ok(sitemapXml.includes(`<loc>${libraryOrigin}/?preset=${preset1Id}</loc>`));
+  assert.ok(sitemapXml.includes(`<loc>${libraryOrigin}/?preset=${preset2Id}</loc>`));
+
+  // /llms.txt dynamically lists published packs & API endpoints
+  const llmsRes = await worker.fetch(new Request(`${libraryOrigin}/llms.txt`), seoEnv);
+  assert.strictEqual(llmsRes.status, 200);
+  const llmsTxt = await llmsRes.text();
+  assert.ok(llmsTxt.startsWith('# EP-2350 Presets Library'));
+  assert.ok(llmsTxt.includes(`${libraryOrigin}/api/presets`));
+  assert.ok(llmsTxt.includes(`${baseEnv.FX_TOOL_URL}/guide.html`));
+  assert.ok(llmsTxt.includes(`${libraryOrigin}/?preset=${preset1Id}`));
+
+  // Homepage / enriches <noscript> with featured packs from D1
+  const homeRes = await worker.fetch(new Request(`${libraryOrigin}/`), seoEnv);
+  assert.strictEqual(homeRes.status, 200);
+  const homeHtml = await homeRes.text();
+  assert.ok(homeHtml.includes('Featured Community Packs'), 'Homepage <noscript> must include featured packs');
+  assert.ok(homeHtml.includes(`${libraryOrigin}/?preset=${preset1Id}`), 'Homepage <noscript> must link packs');
+
+  // Shared pack URL /?preset=<id> rewrites title, canonical, OG, Twitter, JSON-LD, and <noscript>
+  const packPageRes = await worker.fetch(new Request(`${libraryOrigin}/?preset=${preset1Id}`), seoEnv);
+  assert.strictEqual(packPageRes.status, 200);
+  const packHtml = await packPageRes.text();
+  assert.ok(packHtml.includes(`<link rel="canonical" href="${libraryOrigin}/?preset=${preset1Id}" />`));
+  assert.ok(packHtml.includes(`<meta property="og:url" content="${libraryOrigin}/?preset=${preset1Id}" />`));
+  assert.ok(packHtml.includes('— EP-2350 Presets Library</title>'));
+  assert.ok(packHtml.includes('Open this pack in EP-2350 FX Tool'));
+  const ldMatch = packHtml.match(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/);
+  assert.ok(ldMatch, 'Pack HTML must include JSON-LD');
+  const packLd = JSON.parse(ldMatch[1]);
+  assert.strictEqual(packLd['@type'], 'CreativeWork');
+  assert.strictEqual(packLd.url, `${libraryOrigin}/?preset=${preset1Id}`);
+
+  console.log('✓ 10. Dynamic SEO & GEO (/robots.txt, /sitemap.xml, /llms.txt & pack HTML injection) verified');
+}
+
 sqlite.close();
 
 // 11. Official packs D1 seed SQL executes cleanly & idempotently
@@ -511,7 +583,7 @@ sqlite.close();
   const body = await res.json();
   assert.strictEqual(body.total, 3, 'Seed SQL must insert exactly 3 official packs');
   seedSqlite.close();
-  console.log('✓ 10. Official packs D1 seed SQL idempotency verified');
+  console.log('✓ 11. Official packs D1 seed SQL idempotency verified');
 }
 
 console.log('\n✅ ALL PRESETS LIBRARY API TESTS PASSED!');
