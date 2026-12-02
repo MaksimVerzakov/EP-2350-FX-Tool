@@ -1,8 +1,15 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" role="img" aria-label="EP-2350 FX Tool">
-  <rect width="512" height="512" fill="#f15a22"/>
-  <!-- An EP-2350 style knob: faceplate ring, dark cap and a pointer set to "two o'clock". -->
-  <circle cx="256" cy="256" r="176" fill="#dbdddb" stroke="#141617" stroke-width="16"/>
-  <circle cx="256" cy="256" r="118" fill="#141617"/>
-  <line x1="256" y1="256" x2="352" y2="200" stroke="#f15a22" stroke-width="28" stroke-linecap="round"/>
-  <circle cx="256" cy="256" r="22" fill="#f15a22"/>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" role="img" aria-label="EP-2350 fx mic">
+<rect width="512" height="512" fill="#e3e4e2"/>
+<g transform="translate(11 0)">
+<path d="M156 112 L104 136 Q94 141 95 152 L108 286 Q109 296 119 296 L156 296 Z" fill="#f15a22" stroke="#141617" stroke-width="12" stroke-linejoin="round"/>
+<ellipse cx="258" cy="430" rx="34" ry="11" fill="none" stroke="#141617" stroke-width="12"/><ellipse cx="258" cy="452" rx="34" ry="11" fill="none" stroke="#141617" stroke-width="12"/><ellipse cx="258" cy="474" rx="34" ry="11" fill="none" stroke="#141617" stroke-width="12"/><ellipse cx="258" cy="496" rx="34" ry="11" fill="none" stroke="#141617" stroke-width="12"/><ellipse cx="258" cy="518" rx="34" ry="11" fill="none" stroke="#141617" stroke-width="12"/>
+<rect x="240" y="388" width="36" height="30" fill="#141617"/>
+<rect x="152" y="84" width="212" height="306" rx="8" fill="#f6f6f4" stroke="#141617" stroke-width="12"/>
+<rect x="158" y="90" width="200" height="180" fill="#41464a"/>
+<line x1="152" y1="270" x2="364" y2="270" stroke="#141617" stroke-width="12"/>
+<circle cx="198" cy="122" r="12" fill="#aab1b5"/><circle cx="238" cy="122" r="12" fill="#aab1b5"/><circle cx="278" cy="122" r="12" fill="#aab1b5"/><circle cx="318" cy="122" r="12" fill="#aab1b5"/><circle cx="198" cy="160" r="12" fill="#aab1b5"/><circle cx="238" cy="160" r="12" fill="#aab1b5"/><circle cx="278" cy="160" r="12" fill="#aab1b5"/><circle cx="318" cy="160" r="12" fill="#aab1b5"/><circle cx="198" cy="198" r="12" fill="#aab1b5"/><circle cx="238" cy="198" r="12" fill="#aab1b5"/><circle cx="278" cy="198" r="12" fill="#aab1b5"/><circle cx="318" cy="198" r="12" fill="#aab1b5"/><circle cx="198" cy="236" r="12" fill="#aab1b5"/><circle cx="238" cy="236" r="12" fill="#aab1b5"/><circle cx="278" cy="236" r="12" fill="#aab1b5"/><circle cx="318" cy="236" r="12" fill="#aab1b5"/>
+<rect x="364" y="110" width="30" height="44" fill="#f15a22" stroke="#141617" stroke-width="12"/>
+<rect x="364" y="186" width="30" height="44" fill="#f6f6f4" stroke="#141617" stroke-width="12"/>
+<rect x="364" y="308" width="30" height="44" fill="#9aa1a5" stroke="#141617" stroke-width="12"/>
+</g>
 </svg>
