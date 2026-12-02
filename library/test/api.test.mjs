@@ -533,6 +533,11 @@ let preset2Id = '';
   assert.ok(sitemapXml.includes(`<loc>${libraryOrigin}/</loc>`));
   assert.ok(sitemapXml.includes(`<loc>${libraryOrigin}/?preset=${preset1Id}</loc>`));
   assert.ok(sitemapXml.includes(`<loc>${libraryOrigin}/?preset=${preset2Id}</loc>`));
+  const lastmods = [...sitemapXml.matchAll(/<lastmod>([^<]+)<\/lastmod>/g)].map((m) => m[1]);
+  assert.ok(lastmods.length >= 2, 'sitemap.xml must include <lastmod> dates for packs');
+  for (const d of lastmods) {
+    assert.match(d, /^20\d{2}-\d{2}-\d{2}$/, `sitemap <lastmod> must be YYYY-MM-DD (got ${d})`);
+  }
 
   // /llms.txt dynamically lists published packs & API endpoints
   const llmsRes = await worker.fetch(new Request(`${libraryOrigin}/llms.txt`), seoEnv);
