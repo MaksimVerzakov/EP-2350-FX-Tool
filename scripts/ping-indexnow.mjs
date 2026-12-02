@@ -15,7 +15,7 @@ const SITES = [
     host: 'ep2350.fans',
     fallbackUrls: [
       'https://ep2350.fans/',
-      'https://ep2350.fans/guide.html'
+      'https://ep2350.fans/guide'
     ]
   },
   {

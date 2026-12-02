@@ -3228,7 +3228,7 @@ console.log('✓ Suite 28: Mic opens only while the handle is squeezed; samples 
   );
   assert.ok(
     indexHtml.includes(`<link rel="help" href="${CANONICAL_GUIDE_URL}" />`),
-    'index.html must link to guide.html via rel="help"'
+    'index.html must link to the guide (/guide) via rel="help"'
   );
   assert.ok(
     indexHtml.includes(`${CANONICAL_APP_URL}/llms.txt`) &&
@@ -3269,7 +3269,7 @@ console.log('✓ Suite 28: Mic opens only while the handle is squeezed; samples 
 
   const sitemap = renderSitemapXml();
   assert.ok(sitemap.includes(`<loc>${CANONICAL_APP_URL}/</loc>`), 'sitemap.xml must list the canonical homepage');
-  assert.ok(sitemap.includes(`<loc>${CANONICAL_GUIDE_URL}</loc>`), 'sitemap.xml must list guide.html');
+  assert.ok(sitemap.includes(`<loc>${CANONICAL_GUIDE_URL}</loc>`), 'sitemap.xml must list the guide (/guide)');
   for (const page of ['privacy', 'terms']) {
     assert.ok(sitemap.includes(`<loc>${CANONICAL_APP_URL}/${page}/</loc>`), `sitemap.xml must list /${page}/`);
     const html = fs.readFileSync(path.join(ROOT_DIR, 'public', page, 'index.html'), 'utf8');
@@ -3305,6 +3305,8 @@ console.log('✓ Suite 28: Mic opens only while the handle is squeezed; samples 
   // Verify static crawlable guide.html
   const guideHtml = renderGuidePage();
   assert.ok(guideHtml.includes(`<link rel="canonical" href="${CANONICAL_GUIDE_URL}" />`), 'guide.html must declare its canonical URL');
+  // Cloudflare 307-redirects /guide.html to /guide, so the canonical URL must be the extensionless one.
+  assert.ok(CANONICAL_GUIDE_URL.endsWith('/guide') && !sitemap.includes('/guide.html'), 'Canonical guide URL must be /guide, not the redirecting /guide.html');
   assert.ok(guideHtml.includes(CANONICAL_MCP_URL) && guideHtml.includes(PRESETS_LIBRARY_URL), 'guide.html must reference MCP and Presets Library');
   const guideLdMatch = guideHtml.match(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/);
   assert.ok(guideLdMatch, 'guide.html must contain JSON-LD structured data');

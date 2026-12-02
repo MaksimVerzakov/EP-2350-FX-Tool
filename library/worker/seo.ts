@@ -245,7 +245,7 @@ export async function handleLibraryLlmsTxt(
     '',
     `- [EP-2350 Presets Library](${base}/): Search and browse community 4-slot EP-2350 effect packs.`,
     `- [EP-2350 FX Tool Workbench](${fxBase}/): Browser preset editor, DSP audio engine, validator, and USB-C Web Serial loader.`,
-    `- [EP-2350 Reference & FAQ Guide](${fxBase}/guide.html): Complete config.json specification and all 11 hardware effect tables.`,
+    `- [EP-2350 Reference & FAQ Guide](${fxBase}/guide): Complete config.json specification and all 11 hardware effect tables.`,
     `- [EP-2350 Format Guide for LLMs](${fxBase}/llms-full.txt): Full Markdown reference of config.json rules and parameter ranges.`,
     `- [Remote MCP Server](${fxBase}/mcp): Stateless MCP server for Claude, ChatGPT, Claude Code, Cursor, and Gemini CLI.`,
     '',
