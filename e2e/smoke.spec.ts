@@ -14,14 +14,16 @@ test.describe('EP-2350 FX Tool Smoke Tests', () => {
     await expect(packInput).toHaveValue('BROKEN RADIO PACK');
   });
 
-  test('serves SEO and GEO discovery endpoints', async ({ request }) => {
+  test('serves SEO and GEO discovery endpoints', async ({ request, page }) => {
     const robots = await request.get('/robots.txt');
     expect(robots.status()).toBe(200);
     expect(await robots.text()).toContain('Sitemap: https://ep-2350-fx-tool.xam-vz.workers.dev/sitemap.xml');
 
     const sitemap = await request.get('/sitemap.xml');
     expect(sitemap.status()).toBe(200);
-    expect(await sitemap.text()).toContain('<loc>https://ep-2350-fx-tool.xam-vz.workers.dev/</loc>');
+    const sitemapText = await sitemap.text();
+    expect(sitemapText).toContain('<loc>https://ep-2350-fx-tool.xam-vz.workers.dev/</loc>');
+    expect(sitemapText).toContain('<loc>https://ep-2350-fx-tool.xam-vz.workers.dev/guide.html</loc>');
 
     const llms = await request.get('/llms.txt');
     expect(llms.status()).toBe(200);
@@ -34,6 +36,13 @@ test.describe('EP-2350 FX Tool Smoke Tests', () => {
     const ogImage = await request.get('/og-image.png');
     expect(ogImage.status()).toBe(200);
     expect(ogImage.headers()['content-type']).toContain('image/png');
+
+    await page.goto('/guide.html');
+    await expect(page).toHaveTitle(/EP-2350 config\.json Format Guide/i);
+    await expect(page.getByRole('heading', { level: 1 })).toContainText('EP-2350');
+    await expect(page.locator('#fx-delay')).toBeVisible();
+    await expect(page.locator('#fx-equaliser')).toBeVisible();
+    await expect(page.locator('#faq')).toBeVisible();
   });
 
   test('can switch between official Teenage Engineering packs', async ({ page }) => {
