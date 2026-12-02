@@ -545,7 +545,7 @@ let preset2Id = '';
   const llmsTxt = await llmsRes.text();
   assert.ok(llmsTxt.startsWith('# EP-2350 Presets Library'));
   assert.ok(llmsTxt.includes(`${libraryOrigin}/api/presets`));
-  assert.ok(llmsTxt.includes(`${baseEnv.FX_TOOL_URL}/guide.html`));
+  assert.ok(llmsTxt.includes(`${baseEnv.FX_TOOL_URL}/guide`));
   assert.ok(llmsTxt.includes(`${libraryOrigin}/?preset=${preset1Id}`));
 
   // Homepage / enriches <noscript> with featured packs from D1

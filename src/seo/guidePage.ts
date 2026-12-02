@@ -187,7 +187,7 @@ const FAQ_ITEMS = [
 
 export function renderGuideHtml(opts: GuidePageOptions): string {
   const base = opts.canonicalAppUrl.replace(/\/+$/, '');
-  const guideUrl = `${base}/guide.html`;
+  const guideUrl = `${base}/guide`;
   const ogImageUrl = `${base}/og-image.png`;
   const mcpUrl = opts.mcpUrl.replace(/\/+$/, '');
   const libraryUrl = opts.libraryUrl.replace(/\/+$/, '');

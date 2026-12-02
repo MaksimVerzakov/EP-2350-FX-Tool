@@ -3,7 +3,9 @@ import react from '@vitejs/plugin-react';
 import path from 'node:path';
 import { resolveAppVersion } from './scripts/app-version.mjs';
 
-const GEO_ASSET_PATHS = new Set(['/robots.txt', '/sitemap.xml', '/llms.txt', '/llms-full.txt', '/guide.html']);
+const GEO_ASSET_PATHS = new Set(['/robots.txt', '/sitemap.xml', '/llms.txt', '/llms-full.txt', '/guide.html', '/guide']);
+/** Extensionless URLs served from a generated file, as Cloudflare and GitHub Pages do in production. */
+const GEO_ASSET_ALIASES: Record<string, string> = { '/guide': '/guide.html' };
 
 /**
  * Serves SEO/GEO discovery files (robots.txt, sitemap.xml, llms.txt, llms-full.txt) in `vite dev`
@@ -22,7 +24,8 @@ function serveDevGeoPlugin(): Plugin {
         }
         try {
           const { buildGeoAssets } = await server.ssrLoadModule('/src/seo/geoDocs.ts');
-          const asset = buildGeoAssets().find((a: { fileName: string }) => `/${a.fileName}` === reqPath);
+          const filePath = GEO_ASSET_ALIASES[reqPath] ?? reqPath;
+          const asset = buildGeoAssets().find((a: { fileName: string }) => `/${a.fileName}` === filePath);
           if (!asset) {
             next();
             return;

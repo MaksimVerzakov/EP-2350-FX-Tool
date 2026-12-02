@@ -15,7 +15,7 @@ import { renderGuideHtml } from './guidePage';
  */
 
 export const CANONICAL_APP_URL = 'https://ep2350.fans';
-export const CANONICAL_GUIDE_URL = `${CANONICAL_APP_URL}/guide.html`;
+export const CANONICAL_GUIDE_URL = `${CANONICAL_APP_URL}/guide`;
 export const CANONICAL_MCP_URL = `${CANONICAL_APP_URL}/mcp`;
 export const PRESETS_LIBRARY_URL = 'https://library.ep2350.fans';
 export const GITHUB_REPO_URL = 'https://github.com/MaksimVerzakov/EP-2350-FX-Tool';
@@ -76,7 +76,7 @@ export function renderSitemapXml(canonicalUrl: string = CANONICAL_APP_URL): stri
     '    <priority>1.0</priority>',
     '  </url>',
     '  <url>',
-    `    <loc>${base}/guide.html</loc>`,
+    `    <loc>${base}/guide</loc>`,
     '    <changefreq>weekly</changefreq>',
     '    <priority>0.9</priority>',
     '  </url>',
@@ -106,7 +106,7 @@ export function renderLlmsTxt(canonicalUrl: string = CANONICAL_APP_URL): string 
     '## Key Links',
     '',
     `- [EP-2350 FX Tool Web Workbench](${base}/): Build, audition, validate, share, and upload 4-slot effect packs to the EP-2350 fx mic.`,
-    `- [EP-2350 Reference & FAQ Guide (HTML)](${base}/guide.html): Human- and crawler-readable config.json reference, all ${effects.length} effect tables, USB-C setup, MCP guide, and FAQ.`,
+    `- [EP-2350 Reference & FAQ Guide (HTML)](${base}/guide): Human- and crawler-readable config.json reference, all ${effects.length} effect tables, USB-C setup, MCP guide, and FAQ.`,
     `- [Complete EP-2350 config.json Reference](${base}/llms-full.txt): Full technical specification of every effect, parameter range, modulation depth, bus routing rule, and JSON example.`,
     `- [Remote MCP Server](${base}/mcp): Stateless Streamable HTTP MCP endpoint for Claude, ChatGPT, Claude Code, Cursor, and Gemini CLI.`,
     `- [EP-2350 Community Presets Library](${PRESETS_LIBRARY_URL}/): Browse, search, open, and publish community 4-slot EP-2350 preset packs.`,
