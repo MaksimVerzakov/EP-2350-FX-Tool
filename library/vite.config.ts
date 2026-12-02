@@ -23,6 +23,9 @@ function localLibraryApiPlugin(): Plugin {
       const cacheDir = path.resolve(ROOT_DIR, 'node_modules/.cache/ep2350-library-dev');
       const { workerPath } = await buildLibraryWorker(cacheDir);
       const workerMod = await import(`${pathToFileURL(workerPath).href}?t=${Date.now()}`);
+      const workerDefault = workerMod.default as {
+        fetch: (request: Request, env?: Record<string, unknown>) => Promise<Response>;
+      };
       const handleLibraryRequest = workerMod.handleLibraryRequest as (
         request: Request,
         env?: Record<string, unknown>
@@ -197,8 +200,12 @@ function localLibraryApiPlugin(): Plugin {
         }
       }
 
+      const SEO_DEV_PATHS = new Set(['/robots.txt', '/sitemap.xml', '/llms.txt']);
       server.middlewares.use(async (req, res, next) => {
-        if (!req.url || (!req.url.startsWith('/api/') && req.url !== '/api')) {
+        const reqPath = (req.url || '').split('?')[0];
+        const isApi = reqPath === '/api' || reqPath.startsWith('/api/');
+        const isSeo = SEO_DEV_PATHS.has(reqPath);
+        if (!isApi && !isSeo) {
           next();
           return;
         }
@@ -219,7 +226,9 @@ function localLibraryApiPlugin(): Plugin {
             headers,
             body: chunks.length > 0 ? Buffer.concat(chunks) : undefined
           });
-          const webRes = await handleLibraryRequest(webReq, devEnv);
+          const webRes = isSeo
+            ? await workerDefault.fetch(webReq, devEnv)
+            : await handleLibraryRequest(webReq, devEnv);
           res.statusCode = webRes.status;
           webRes.headers.forEach((value, key) => res.setHeader(key, value));
           const buf = Buffer.from(await webRes.arrayBuffer());

@@ -4,11 +4,11 @@
   // Built by `npm run build:library:worker` (scripts/build-library-worker.mjs from library/worker/index.ts).
   "main": "dist/_worker.js",
   "compatibility_date": "2026-11-28",
-  // Static SPA assets (added in Milestone 2) + /api/* handled by the Worker.
+  // Static SPA assets + dynamic Worker routes (/api/*, SEO/GEO endpoints, and / HTML metadata enrichment).
   "assets": {
     "directory": "./dist",
     "binding": "ASSETS",
-    "run_worker_first": ["/api", "/api/*"]
+    "run_worker_first": ["/", "/robots.txt", "/sitemap.xml", "/llms.txt", "/api", "/api/*"]
   },
   // Create the D1 database once with:
   //   npx wrangler d1 create ep-2350-presets-library
@@ -24,6 +24,7 @@
   ],
   "vars": {
     "FX_TOOL_URL": "https://ep-2350-fx-tool.xam-vz.workers.dev",
+    "LIBRARY_URL": "https://ep-2350-presets-library.xam-vz.workers.dev",
     "TURNSTILE_SITE_KEY": "0x4AAAAAAGWf2InBrmFP4IEu"
   },
   "observability": {
