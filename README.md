@@ -1,9 +1,12 @@
 # EP-2350 FX Tool
 
-A companion web workbench, DSP engine, hardware validator, and **MCP server for AI assistants** for designing, auditioning, and deploying effect packs on the [Teenage Engineering EP-2350 fx mic](https://teenage.engineering/guides/ep-2350).
+A companion web workbench, DSP audio engine, hardware validator, community presets library, and **MCP server for AI assistants** for designing, auditioning, and deploying effect packs on the [Teenage Engineering EP-2350 (Ting) fx mic](https://teenage.engineering/guides/ep-2350).
 
-- **Web App**: [maksimverzakov.github.io/EP-2350-FX-Tool](https://maksimverzakov.github.io/EP-2350-FX-Tool/) (also served at [ep-2350-fx-tool.xam-vz.workers.dev](https://ep-2350-fx-tool.xam-vz.workers.dev/), where MCP share links open)
-- **MCP server**: `https://ep-2350-fx-tool.xam-vz.workers.dev/mcp`
+- **Web App (Canonical)**: [ep-2350-fx-tool.xam-vz.workers.dev](https://ep-2350-fx-tool.xam-vz.workers.dev/) (GitHub Pages mirror: [maksimverzakov.github.io/EP-2350-FX-Tool](https://maksimverzakov.github.io/EP-2350-FX-Tool/))
+- **Community Presets Library**: [ep-2350-presets-library.xam-vz.workers.dev](https://ep-2350-presets-library.xam-vz.workers.dev/)
+- **EP-2350 `config.json` Reference & FAQ**: [ep-2350-fx-tool.xam-vz.workers.dev/guide.html](https://ep-2350-fx-tool.xam-vz.workers.dev/guide.html)
+- **MCP Server**: `https://ep-2350-fx-tool.xam-vz.workers.dev/mcp`
+- **LLM Documentation**: [`llms.txt`](https://ep-2350-fx-tool.xam-vz.workers.dev/llms.txt) · [`llms-full.txt`](https://ep-2350-fx-tool.xam-vz.workers.dev/llms-full.txt) · [Library `llms.txt`](https://ep-2350-presets-library.xam-vz.workers.dev/llms.txt)
 
 ---
 
