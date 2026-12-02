@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" role="img" aria-label="EP-2350 FX Tool">
+  <rect width="512" height="512" fill="#f15a22"/>
+  <!-- An EP-2350 style knob: faceplate ring, dark cap and a pointer set to "two o'clock". -->
+  <circle cx="256" cy="256" r="176" fill="#dbdddb" stroke="#141617" stroke-width="16"/>
+  <circle cx="256" cy="256" r="118" fill="#141617"/>
+  <line x1="256" y1="256" x2="352" y2="200" stroke="#f15a22" stroke-width="28" stroke-linecap="round"/>
+  <circle cx="256" cy="256" r="22" fill="#f15a22"/>
+</svg>
