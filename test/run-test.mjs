@@ -3315,7 +3315,21 @@ console.log('✓ Suite 28: Mic opens only while the handle is squeezed; samples 
   for (const fxName of Object.keys(EFFECTS_REGISTRY)) {
     assert.ok(guideHtml.includes(`id="fx-${fxName.toLowerCase()}"`), `guide.html must render effect section for ${fxName}`);
   }
+
+  // Verify IndexNow verification key files match scripts/ping-indexnow.mjs on both apps
+  const { INDEXNOW_KEY } = await import(pathToFileURL(path.join(ROOT_DIR, 'scripts/ping-indexnow.mjs')).href);
+  assert.match(INDEXNOW_KEY, /^[a-f0-9]{32}$/, 'INDEXNOW_KEY must be a 32-char hex string');
+  assert.strictEqual(
+    fs.readFileSync(path.join(ROOT_DIR, `public/${INDEXNOW_KEY}.txt`), 'utf8').trim(),
+    INDEXNOW_KEY,
+    'FX Tool public IndexNow key file must match INDEXNOW_KEY'
+  );
+  assert.strictEqual(
+    fs.readFileSync(path.join(ROOT_DIR, `library/public/${INDEXNOW_KEY}.txt`), 'utf8').trim(),
+    INDEXNOW_KEY,
+    'Presets Library public IndexNow key file must match INDEXNOW_KEY'
+  );
 }
-console.log('✓ Suite 29: SEO & GEO metadata, JSON-LD, OG image, robots.txt, sitemap.xml, llms.txt, llms-full.txt & guide.html verified');
+console.log('✓ Suite 29: SEO & GEO metadata, JSON-LD, OG image, IndexNow, robots.txt, sitemap.xml, llms.txt, llms-full.txt & guide.html verified');
 
 console.log('\n=== ALL 29 PRODUCTION TEST SUITES PASSED (100%) ===');

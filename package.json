@@ -18,7 +18,8 @@
     "version:major": "npm version major --no-git-tag-version",
     "worker": "node --no-warnings scripts/build-worker.mjs",
     "build:library:worker": "node --no-warnings scripts/build-library-worker.mjs",
-    "seed:library:sql": "node --no-warnings scripts/seed-library-sql.mjs"
+    "seed:library:sql": "node --no-warnings scripts/seed-library-sql.mjs",
+    "seo:indexnow": "node scripts/ping-indexnow.mjs"
   },
   "dependencies": {
     "lucide-react": "^1.41.0",
