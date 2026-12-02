@@ -38,7 +38,9 @@ function buildSourceModulesForTest() {
     'src/dsp/synthSamples.ts',
     'src/dsp/AudioEngine.ts',
     'src/validation/presetCheck.ts',
-    'src/validation/presetTools.ts'
+    'src/validation/presetTools.ts',
+    'src/mcp/formatGuide.ts',
+    'src/seo/geoDocs.ts'
   ];
 
   for (const relPath of filesToCompile) {
@@ -131,6 +133,16 @@ const { validatePresetInput } = await import(
 const samplesLib = await import(pathToFileURL(path.join(TMP_TEST_BUILD, 'src/utils/samples.mjs')).href);
 const { createZip, crc32 } = await import(pathToFileURL(path.join(TMP_TEST_BUILD, 'src/utils/zip.mjs')).href);
 const fitter = await import(pathToFileURL(path.join(TMP_TEST_BUILD, 'src/utils/fitter.mjs')).href);
+const {
+  CANONICAL_APP_URL,
+  CANONICAL_MCP_URL,
+  PRESETS_LIBRARY_URL,
+  buildGeoAssets,
+  renderRobotsTxt,
+  renderSitemapXml,
+  renderLlmsTxt,
+  renderLlmsFullTxt
+} = await import(pathToFileURL(path.join(TMP_TEST_BUILD, 'src/seo/geoDocs.mjs')).href);
 
 // Clean up on exit
 process.on('exit', () => {
@@ -3187,4 +3199,81 @@ console.log('✓ Suite 27: Stereo DELAY with cross-feed (dual mono at 0, ping-po
 }
 console.log('✓ Suite 28: Mic opens only while the handle is squeezed; samples bypass it verified');
 
-console.log('\n=== ALL 28 PRODUCTION TEST SUITES PASSED (100%) ===');
+// -----------------------------------------------------------------------------
+// SUITE 29: SEO & GEO Metadata, Structured Data, OG Image & Discovery Files
+// -----------------------------------------------------------------------------
+{
+  const indexHtml = fs.readFileSync(path.join(ROOT_DIR, 'index.html'), 'utf8');
+  assert.ok(
+    indexHtml.includes(`<link rel="canonical" href="${CANONICAL_APP_URL}/" />`),
+    'index.html must declare the canonical URL'
+  );
+  assert.ok(
+    indexHtml.includes('name="description"') && indexHtml.includes('EP-2350') && indexHtml.includes('Ting'),
+    'index.html must include a meta description referencing EP-2350 and Ting'
+  );
+  assert.ok(
+    !indexHtml.includes('user-scalable=no') && !indexHtml.includes('maximum-scale=1.0'),
+    'index.html viewport must remain pinch-zoom accessible'
+  );
+  assert.ok(
+    indexHtml.includes(`property="og:image" content="${CANONICAL_APP_URL}/og-image.png"`) &&
+      indexHtml.includes('name="twitter:card" content="summary_large_image"'),
+    'index.html must include Open Graph and Twitter summary_large_image cards pointing to og-image.png'
+  );
+  assert.ok(
+    indexHtml.includes(`${CANONICAL_APP_URL}/llms.txt`) &&
+      indexHtml.includes(`${CANONICAL_APP_URL}/llms-full.txt`),
+    'index.html must advertise llms.txt and llms-full.txt'
+  );
+  assert.ok(
+    indexHtml.includes('<noscript>') && indexHtml.includes(CANONICAL_MCP_URL),
+    'index.html must include semantic <noscript> content for non-JS crawlers'
+  );
+
+  // Verify JSON-LD parses cleanly and includes WebApplication + FAQPage
+  const jsonLdMatch = indexHtml.match(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/);
+  assert.ok(jsonLdMatch, 'index.html must contain an application/ld+json script');
+  const jsonLd = JSON.parse(jsonLdMatch[1]);
+  assert.ok(Array.isArray(jsonLd['@graph']), 'JSON-LD must define a @graph');
+  const webApp = jsonLd['@graph'].find((n) => n['@type'] === 'WebApplication');
+  const faqPage = jsonLd['@graph'].find((n) => n['@type'] === 'FAQPage');
+  assert.ok(webApp && webApp.url === `${CANONICAL_APP_URL}/`, 'WebApplication schema must use canonical URL');
+  assert.ok(faqPage && Array.isArray(faqPage.mainEntity) && faqPage.mainEntity.length >= 4, 'FAQPage schema must include Q&A entries');
+
+  // Verify static OG image exists and is a valid PNG
+  const ogBytes = fs.readFileSync(path.join(ROOT_DIR, 'public/og-image.png'));
+  assert.deepStrictEqual([...ogBytes.subarray(0, 4)], [0x89, 0x50, 0x4e, 0x47], 'public/og-image.png must be a valid PNG');
+
+  // Verify generated robots.txt, sitemap.xml, llms.txt, llms-full.txt
+  const assets = buildGeoAssets();
+  assert.deepStrictEqual(
+    assets.map((a) => a.fileName),
+    ['robots.txt', 'sitemap.xml', 'llms.txt', 'llms-full.txt']
+  );
+
+  const robots = renderRobotsTxt();
+  for (const agent of ['Googlebot', 'Bingbot', 'OAI-SearchBot', 'ChatGPT-User', 'PerplexityBot', 'ClaudeBot']) {
+    assert.ok(robots.includes(`User-agent: ${agent}`), `robots.txt must welcome ${agent}`);
+  }
+  assert.ok(robots.includes(`Sitemap: ${CANONICAL_APP_URL}/sitemap.xml`), 'robots.txt must declare sitemap URL');
+
+  const sitemap = renderSitemapXml();
+  assert.ok(sitemap.includes(`<loc>${CANONICAL_APP_URL}/</loc>`), 'sitemap.xml must list the canonical homepage');
+
+  const llms = renderLlmsTxt();
+  assert.ok(llms.startsWith('# EP-2350 FX Tool'), 'llms.txt must start with H1 title');
+  assert.ok(llms.includes(CANONICAL_MCP_URL) && llms.includes(PRESETS_LIBRARY_URL), 'llms.txt must link MCP and Presets Library');
+  for (const fxName of Object.keys(EFFECTS_REGISTRY)) {
+    assert.ok(llms.includes(`\`${fxName}\``), `llms.txt must list effect ${fxName}`);
+  }
+
+  const llmsFull = renderLlmsFullTxt();
+  assert.ok(llmsFull.includes('# EP-2350 format guide') && llmsFull.includes('## Effects'), 'llms-full.txt must include full format guide');
+  for (const fxName of Object.keys(EFFECTS_REGISTRY)) {
+    assert.ok(llmsFull.includes(`### ${fxName}`), `llms-full.txt must include parameter table for ${fxName}`);
+  }
+}
+console.log('✓ Suite 29: SEO & GEO metadata, JSON-LD, OG image, robots.txt, sitemap.xml, llms.txt & llms-full.txt verified');
+
+console.log('\n=== ALL 29 PRODUCTION TEST SUITES PASSED (100%) ===');

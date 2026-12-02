@@ -3,6 +3,41 @@ import react from '@vitejs/plugin-react';
 import path from 'node:path';
 import { resolveAppVersion } from './scripts/app-version.mjs';
 
+const GEO_ASSET_PATHS = new Set(['/robots.txt', '/sitemap.xml', '/llms.txt', '/llms-full.txt']);
+
+/**
+ * Serves SEO/GEO discovery files (robots.txt, sitemap.xml, llms.txt, llms-full.txt) in `vite dev`
+ * via ssrLoadModule so vite.config.ts stays compatible with Vite's native config loader.
+ * Production files are written to dist/ by scripts/build-worker.mjs during `npm run build`.
+ */
+function serveDevGeoPlugin(): Plugin {
+  return {
+    name: 'ep2350-dev-geo',
+    configureServer(server) {
+      server.middlewares.use(async (req, res, next) => {
+        const reqPath = (req.url || '/').split('?')[0];
+        if (!GEO_ASSET_PATHS.has(reqPath)) {
+          next();
+          return;
+        }
+        try {
+          const { buildGeoAssets } = await server.ssrLoadModule('/src/seo/geoDocs.ts');
+          const asset = buildGeoAssets().find((a: { fileName: string }) => `/${a.fileName}` === reqPath);
+          if (!asset) {
+            next();
+            return;
+          }
+          res.statusCode = 200;
+          res.setHeader('Content-Type', asset.contentType);
+          res.end(asset.source);
+        } catch (err) {
+          next(err);
+        }
+      });
+    }
+  };
+}
+
 /**
  * Answers the MCP endpoint (/mcp) in `vite dev` the same way the Cloudflare Worker does in
  * production. The server module is loaded through Vite so its `?raw` imports resolve.
@@ -46,7 +81,7 @@ const appVersion = resolveAppVersion(process.cwd());
 
 export default defineConfig({
   base: './',
-  plugins: [react(), serveDevMcpPlugin()],
+  plugins: [react(), serveDevMcpPlugin(), serveDevGeoPlugin()],
   define: {
     __APP_VERSION__: JSON.stringify(appVersion)
   },
