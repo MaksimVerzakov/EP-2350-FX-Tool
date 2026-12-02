@@ -39,12 +39,10 @@ export interface McpOptions {
   log?: (entry: McpLogEntry) => void;
 }
 
-/** Longest config text kept in a log entry; longer configs are cut and flagged. */
-export const MAX_LOGGED_CONFIG_CHARS = 8000;
-
 /**
  * One log line per MCP message: which client called which tool with what, and what it got back.
- * No IP address is recorded.
+ * No IP address is recorded, and no pack content: validate_pack logs only the config's size and
+ * the verdict.
  */
 export interface McpLogEntry {
   event: 'mcp';
@@ -63,10 +61,8 @@ export interface McpLogEntry {
   isValid?: boolean;
   errors?: string[];
   warnings?: string[];
-  /** validate_pack: the submitted config as text, cut to MAX_LOGGED_CONFIG_CHARS. */
-  config?: string;
+  /** validate_pack: the submitted config's length in characters (the config itself is not logged). */
   configChars?: number;
-  configTruncated?: boolean;
   /** get_example_pack: the requested name. */
   example?: string;
   ms: number;
@@ -246,10 +242,7 @@ export function describeExchange(
     const args = params.arguments ?? {};
     if (params.name === 'validate_pack' && args.config !== undefined) {
       const text = typeof args.config === 'string' ? args.config : JSON.stringify(args.config);
-      const chars = text?.length ?? 0;
-      entry.configChars = chars;
-      entry.config = text?.slice(0, MAX_LOGGED_CONFIG_CHARS);
-      if (chars > MAX_LOGGED_CONFIG_CHARS) entry.configTruncated = true;
+      entry.configChars = text?.length ?? 0;
       const structured = result?.structuredContent;
       if (structured) {
         entry.isValid = !!structured.isValid;

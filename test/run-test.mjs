@@ -2292,7 +2292,7 @@ console.log('✓ Suite 16: Format guide, build and MCP panel verified');
   assert.ok(fs.existsSync(path.join(builtDir, '_worker.js')));
   assert.strictEqual(fs.readFileSync(path.join(builtDir, '.assetsignore'), 'utf8').trim(), '_worker.js');
   {
-  // 17z. Logging: one JSON line per message with client, tool, verdict, issue codes and the submitted config
+  // 17z. Logging: one JSON line per message with client, tool, verdict and issue codes; never the pack itself
   const logged = async (method, params, opts) => {
     const before = mcpLogs.length;
     const res = await rpc(method, params, opts);
@@ -2313,15 +2313,17 @@ console.log('✓ Suite 16: Format guide, build and MCP panel verified');
   assert.strictEqual(bad.tool, 'validate_pack');
   assert.strictEqual(bad.isValid, false);
   assert.ok(bad.errors.includes('unknown_param presets[0].list[0].gain'), JSON.stringify(bad.errors));
-  assert.deepStrictEqual(JSON.parse(bad.config), badPack, 'The submitted config is logged as sent');
+  assert.ok(!('config' in bad), 'The submitted config is not logged');
+  assert.ok(!JSON.stringify(bad).includes('EQUALISER'), 'No pack content reaches the log');
+  assert.strictEqual(bad.configChars, JSON.stringify(badPack).length);
   assert.strictEqual(bad.status, 200);
   assert.ok(typeof bad.ms === 'number');
 
   const big = JSON.stringify({ name: 'BIG', presets: [], pad: 'x'.repeat(20000) });
   const { entries: bigLogs } = await logged('tools/call', { name: 'validate_pack', arguments: { config: big } });
-  assert.strictEqual(bigLogs[0].configTruncated, true);
-  assert.strictEqual(bigLogs[0].config.length, 8000);
+  assert.ok(!('config' in bigLogs[0]) && !('configTruncated' in bigLogs[0]));
   assert.strictEqual(bigLogs[0].configChars, big.length);
+  assert.ok(JSON.stringify(bigLogs[0]).length < 1000, 'A large pack keeps the log line small');
 
   const { entries: exLogs } = await logged('tools/call', { name: 'get_example_pack', arguments: { name: 'dub' } });
   assert.strictEqual(exLogs[0].example, 'dub');
