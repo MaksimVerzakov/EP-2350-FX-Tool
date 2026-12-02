@@ -752,7 +752,7 @@ export function renderGuideHtml(opts: GuidePageOptions): string {
           <li><strong>CLI / IDE Agents (Claude Code, Cursor, Gemini CLI):</strong> <code>claude mcp add --transport http ep2350 ${escapeHtml(mcpUrl)}</code></li>
         </ul>
         <p style="margin-top:0.75rem;">
-          Exposed tools: <code>get_format_guide</code> (schema &amp; effect tables), <code>validate_pack</code> (hardware validation, plain-language summary, and share URL), and <code>get_example_pack</code> (<code>broken_radio</code>, <code>dub</code>, <code>mysterious</code>).
+          Exposed tools: <code>get_format_guide</code> (schema &amp; effect tables), <code>validate_pack</code> (hardware validation, plain-language summary, and share URL), and <code>search_packs</code> (search the official &amp; community presets library and fetch full <code>config.json</code> examples).
         </p>
       </section>
 

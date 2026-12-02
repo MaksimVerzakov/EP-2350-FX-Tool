@@ -132,7 +132,7 @@ export function renderLlmsTxt(canonicalUrl: string = CANONICAL_APP_URL): string 
     'Exposed MCP tools:',
     '- `get_format_guide`: Returns the complete EP-2350 `config.json` schema, rules, and effect tables.',
     '- `validate_pack`: Validates a pack or single preset, lists exact field-level fixes, summarizes the sound, and returns a clickable web-app share URL.',
-    '- `get_example_pack`: Returns one of the three official Teenage Engineering packs (`broken_radio`, `dub`, `mysterious`).',
+    '- `search_packs`: Searches the EP-2350 presets library (official and community packs) by keyword, effect, or modulation, and fetches full `config.json` packs as examples or starting points.',
     '',
     `## Supported EP-2350 Effects (${effects.length})`,
     '',

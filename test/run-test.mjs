@@ -2051,7 +2051,8 @@ console.log('✓ Suite 15: Verbose validation (exact path, message, fix) and pla
   assert.ok(!guide.includes('9.9.9-test') && !/^Version /m.test(guide), 'Guide prints no app version (models mistake it for a firmware version)');
   assert.ok(!guide.includes('https://example.test/app'), 'Guide does not print the web app URL; validate_pack returns the share link');
   assert.ok(!/firmware/i.test(guide), 'Guide makes no firmware claims');
-  for (const tool of ['validate_pack', 'get_example_pack']) assert.ok(guide.includes(`\`${tool}\``), `Guide must point at ${tool}`);
+  for (const tool of ['validate_pack', 'search_packs']) assert.ok(guide.includes(`\`${tool}\``), `Guide must point at ${tool}`);
+  assert.ok(!guide.includes('get_example_pack'), 'Retired get_example_pack tool must not appear in the guide');
   assert.ok(!/skill|scripts\/ep2350|node .*validate|Checking by hand/i.test(guide), 'No skill, CLI or by-hand instructions left');
   for (const meta of Object.values(EFFECTS_REGISTRY)) {
     assert.ok(guide.includes(`### ${meta.type}\n`), `Guide must document ${meta.type}`);
@@ -2144,16 +2145,111 @@ console.log('✓ Suite 16: Format guide, build and MCP panel verified');
     else realConsoleLog(...args);
   };
   const assetsHits = [];
-  const env = { ASSETS: { fetch: async (req) => (assetsHits.push(new URL(req.url).pathname), new Response('asset')) } };
+  const libraryHits = [];
+  const loadPackJson = (slug) => {
+    const raw = JSON.parse(fs.readFileSync(path.join(ROOT_DIR, `packs/ep-2350_preset_pack-${slug}/config.json`), 'utf8'));
+    delete raw.samples;
+    return raw;
+  };
+  const mockLibraryPacks = [
+    {
+      id: 'te-dub-pack',
+      type: 'pack',
+      title: 'Dub Sound System Pack',
+      description: 'Official 4-slot dub pack featuring tape echo, spring reverb, and sub-heavy filter sweeps.',
+      authorName: 'teenage engineering',
+      effects: ['DELAY', 'LOWPASS', 'REVERB'],
+      hasHandle: true,
+      hasShake: true,
+      hasLfo: false,
+      useCount: 14,
+      createdAt: 1700000001000,
+      config: loadPackJson('dub')
+    },
+    {
+      id: 'te-broken-radio',
+      type: 'pack',
+      title: 'Broken Radio Pack',
+      description: 'Official lo-fi radio static, ring modulation, and crushed megaphone vocal chains.',
+      authorName: 'teenage engineering',
+      effects: ['DIST', 'HIGHPASS', 'LOWPASS', 'RING'],
+      hasHandle: true,
+      hasShake: true,
+      hasLfo: true,
+      useCount: 9,
+      createdAt: 1700000002000,
+      config: loadPackJson('broken_radio')
+    },
+    {
+      id: 'te-mysterious',
+      type: 'pack',
+      title: 'Mysterious Pack',
+      description: 'Official dark pitch-shifted harmonies, eerie SSB frequency shifts, and cavernous reverb.',
+      authorName: 'teenage engineering',
+      effects: ['HARMONY', 'REVERB', 'SSB'],
+      hasHandle: true,
+      hasShake: false,
+      hasLfo: true,
+      useCount: 5,
+      createdAt: 1700000003000,
+      config: loadPackJson('mysterious')
+    }
+  ].map((p) => {
+    const shareHash = encodePackToHash(p.config);
+    return {
+      ...p,
+      shareHash,
+      fxToolUrl: `https://ep2350.fans/${shareHash}`,
+      configJson: JSON.stringify(p.config)
+    };
+  });
+  const mockLibraryFetch = async (req) => {
+    const u = new URL(req.url);
+    libraryHits.push(`${u.pathname}${u.search}`);
+    const detailMatch = u.pathname.match(/^\/api\/presets\/([a-zA-Z0-9_-]+)$/);
+    if (detailMatch) {
+      const found = mockLibraryPacks.find((p) => p.id === detailMatch[1]);
+      if (!found) return new Response(JSON.stringify({ error: 'Preset not found.' }), { status: 404, headers: { 'Content-Type': 'application/json' } });
+      return new Response(JSON.stringify(found), { status: 200, headers: { 'Content-Type': 'application/json' } });
+    }
+    if (u.pathname === '/api/presets') {
+      const q = (u.searchParams.get('q') || '').trim().toLowerCase();
+      const effect = (u.searchParams.get('effect') || '').trim().toUpperCase();
+      const mod = (u.searchParams.get('mod') || '').trim().toLowerCase();
+      const sort = u.searchParams.get('sort') === 'newest' ? 'newest' : 'popular';
+      const limit = Math.max(1, Math.min(50, Number(u.searchParams.get('limit') || 24)));
+      let filtered = mockLibraryPacks.slice();
+      if (effect) filtered = filtered.filter((p) => p.effects.includes(effect));
+      if (mod === 'handle') filtered = filtered.filter((p) => p.hasHandle);
+      if (mod === 'shake') filtered = filtered.filter((p) => p.hasShake);
+      if (mod === 'lfo') filtered = filtered.filter((p) => p.hasLfo);
+      if (q) {
+        filtered = filtered.filter((p) =>
+          [p.title, p.description, p.authorName, JSON.stringify(p.effects)].join(' ').toLowerCase().includes(q)
+        );
+      }
+      filtered.sort((a, b) => (sort === 'newest' ? b.createdAt - a.createdAt : b.useCount - a.useCount));
+      const items = filtered.slice(0, limit).map(({ config: _c, configJson: _cj, ...summary }) => summary);
+      return new Response(
+        JSON.stringify({ items, total: filtered.length, libraryTotal: mockLibraryPacks.length, limit, offset: 0, sort }),
+        { status: 200, headers: { 'Content-Type': 'application/json' } }
+      );
+    }
+    return new Response(JSON.stringify({ error: 'Not found' }), { status: 404, headers: { 'Content-Type': 'application/json' } });
+  };
+  const env = {
+    ASSETS: { fetch: async (req) => (assetsHits.push(new URL(req.url).pathname), new Response('asset')) },
+    LIBRARY: { fetch: mockLibraryFetch }
+  };
   let nextId = 1;
-  const rpc = async (method, params, { id = nextId++ } = {}) => {
+  const rpc = async (method, params, { id = nextId++, customEnv = env } = {}) => {
     const res = await worker.fetch(
       new Request(`${ORIGIN}/mcp`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', Accept: 'application/json, text/event-stream' },
         body: JSON.stringify(id === null ? { jsonrpc: '2.0', method, params } : { jsonrpc: '2.0', id, method, params })
       }),
-      env
+      customEnv
     );
     return { status: res.status, headers: res.headers, body: res.status === 202 ? null : await res.json() };
   };
@@ -2176,7 +2272,7 @@ console.log('✓ Suite 16: Format guide, build and MCP panel verified');
 
   // 17c. tools/list
   const tools = (await rpc('tools/list', {})).body.result.tools;
-  assert.deepStrictEqual(tools.map((t) => t.name), ['get_format_guide', 'validate_pack', 'get_example_pack']);
+  assert.deepStrictEqual(tools.map((t) => t.name), ['get_format_guide', 'validate_pack', 'search_packs']);
   for (const t of tools) assert.strictEqual(t.inputSchema.type, 'object', `${t.name} needs an object input schema`);
 
   // 17d. get_format_guide returns the format guide, without app version, app URL or firmware claims
@@ -2251,10 +2347,65 @@ console.log('✓ Suite 16: Format guide, build and MCP panel verified');
   assert.ok(broken.content[0].text.startsWith('INVALID'), 'Broken JSON text is reported, not thrown');
   assert.strictEqual((await rpc('tools/call', { name: 'validate_pack', arguments: {} })).body.result.isError, true);
 
-  // 17g. get_example_pack
-  const ex = (await rpc('tools/call', { name: 'get_example_pack', arguments: { name: 'mysterious' } })).body.result;
-  assert.strictEqual(JSON.parse(ex.content[0].text).presets.length, 4);
-  assert.strictEqual((await rpc('tools/call', { name: 'get_example_pack', arguments: { name: 'x' } })).body.result.isError, true);
+  // 17g. search_packs: browse, query, effect/mod/sort filters, fetch by id, include_config, and error handling
+  const browse = (await rpc('tools/call', { name: 'search_packs', arguments: {} })).body.result;
+  assert.ok(!browse.isError, browse.content[0].text);
+  assert.strictEqual(browse.structuredContent.total, 3);
+  assert.strictEqual(browse.structuredContent.libraryTotal, 3);
+  assert.deepStrictEqual(
+    browse.structuredContent.packs.map((p) => p.id),
+    ['te-dub-pack', 'te-broken-radio', 'te-mysterious'],
+    'Default sort is popular'
+  );
+  assert.strictEqual(browse.structuredContent.packs[0].libraryUrl, 'https://library.ep2350.fans/?preset=te-dub-pack');
+  assert.ok(!('shareUrl' in browse.structuredContent.packs[0]), 'Browse summaries omit long base64 share links');
+  assert.ok(!('config' in browse.structuredContent.packs[0]), 'Browse summaries omit full config unless requested');
+
+  // Query, effect, mod, sort, limit
+  const dubSearch = (await rpc('tools/call', { name: 'search_packs', arguments: { query: 'dub' } })).body.result;
+  assert.deepStrictEqual(dubSearch.structuredContent.packs.map((p) => p.id), ['te-dub-pack']);
+  const reverbNewest = (await rpc('tools/call', { name: 'search_packs', arguments: { effect: 'reverb', sort: 'newest' } })).body.result;
+  assert.deepStrictEqual(reverbNewest.structuredContent.packs.map((p) => p.id), ['te-mysterious', 'te-dub-pack']);
+  const lfoPacks = (await rpc('tools/call', { name: 'search_packs', arguments: { mod: 'lfo', limit: 1 } })).body.result;
+  assert.strictEqual(lfoPacks.structuredContent.total, 2);
+  assert.strictEqual(lfoPacks.structuredContent.packs.length, 1);
+
+  // Fetch by id returns full config.json and direct FX Tool share link (usable as an example or starting point)
+  const byId = (await rpc('tools/call', { name: 'search_packs', arguments: { id: 'te-mysterious' } })).body.result;
+  assert.ok(!byId.isError, byId.content[0].text);
+  assert.strictEqual(byId.structuredContent.packs.length, 1);
+  assert.strictEqual(byId.structuredContent.packs[0].config.presets.length, 4);
+  assert.ok(byId.structuredContent.packs[0].shareUrl.startsWith(`${ORIGIN}/#pack=`), 'Detail share link points at Worker origin');
+  assert.ok(byId.content[0].text.includes('```json'), 'By-id result includes config.json code block');
+
+  // Search with include_config: true returns full config.json and share link in one call
+  const withCfg = (await rpc('tools/call', { name: 'search_packs', arguments: { query: 'dub', include_config: true } })).body.result;
+  assert.ok(!withCfg.isError, withCfg.content[0].text);
+  assert.strictEqual(withCfg.structuredContent.packs[0].config.presets.length, 4);
+  assert.ok(withCfg.structuredContent.packs[0].shareUrl.startsWith(`${ORIGIN}/#pack=`));
+  assert.ok(withCfg.content[0].text.includes('```json'));
+
+  // Empty results are a clean non-error response
+  const emptySearch = (await rpc('tools/call', { name: 'search_packs', arguments: { query: 'nonexistent-xylophone' } })).body.result;
+  assert.ok(!emptySearch.isError);
+  assert.strictEqual(emptySearch.structuredContent.total, 0);
+  assert.deepStrictEqual(emptySearch.structuredContent.packs, []);
+  assert.ok(emptySearch.content[0].text.includes('No packs matched'));
+
+  // Missing id, invalid inputs, upstream failure, and retired tool name
+  assert.strictEqual((await rpc('tools/call', { name: 'search_packs', arguments: { id: 'does-not-exist' } })).body.result.isError, true);
+  assert.strictEqual((await rpc('tools/call', { name: 'search_packs', arguments: { id: '../etc/passwd' } })).body.result.isError, true);
+  assert.strictEqual((await rpc('tools/call', { name: 'search_packs', arguments: { effect: 'FLANGER' } })).body.result.isError, true);
+  assert.strictEqual((await rpc('tools/call', { name: 'search_packs', arguments: { mod: 'foot' } })).body.result.isError, true);
+  assert.strictEqual((await rpc('tools/call', { name: 'search_packs', arguments: { sort: 'random' } })).body.result.isError, true);
+  const brokenLibraryEnv = {
+    ...env,
+    LIBRARY: { fetch: async () => new Response('down', { status: 503 }) }
+  };
+  const upstreamErr = (await rpc('tools/call', { name: 'search_packs', arguments: {} }, { customEnv: brokenLibraryEnv })).body.result;
+  assert.strictEqual(upstreamErr.isError, true);
+  assert.ok(upstreamErr.content[0].text.includes('503'));
+  assert.strictEqual((await rpc('tools/call', { name: 'get_example_pack', arguments: { name: 'dub' } })).body.error.code, -32602);
   assert.strictEqual((await rpc('tools/call', { name: 'nope', arguments: {} })).body.error.code, -32602);
 
   // 17h. transport: batches, parse errors, GET 405, CORS preflight, other paths go to static assets
@@ -2285,10 +2436,12 @@ console.log('✓ Suite 16: Format guide, build and MCP panel verified');
   );
   assert.ok((await pinned.json()).result.structuredContent.shareUrl.startsWith('https://maksimverzakov.github.io/EP-2350-FX-Tool/#'));
 
-  // 17j. Hosting config: Worker runs only for /mcp; the bundle stays out of the public assets
+  // 17j. Hosting config: Worker runs only for /mcp, binds LIBRARY service; the bundle stays out of the public assets
   const wrangler = fs.readFileSync(path.join(ROOT_DIR, 'wrangler.jsonc'), 'utf8');
   assert.ok(wrangler.includes('"main": "dist/_worker.js"'));
   assert.ok(wrangler.includes('"run_worker_first": ["/mcp", "/mcp/*"]'));
+  assert.ok(wrangler.includes('"binding": "LIBRARY"') && wrangler.includes('"service": "ep-2350-presets-library"'));
+  assert.ok(wrangler.includes('global_fetch_strictly_public'));
   const { buildWorker } = await import(pathToFileURL(path.join(ROOT_DIR, 'scripts/build-worker.mjs')).href);
   const builtDir = path.join(mcpDir, 'dist');
   await buildWorker(builtDir);
@@ -2328,8 +2481,13 @@ console.log('✓ Suite 16: Format guide, build and MCP panel verified');
   assert.strictEqual(bigLogs[0].configChars, big.length);
   assert.ok(JSON.stringify(bigLogs[0]).length < 1000, 'A large pack keeps the log line small');
 
-  const { entries: exLogs } = await logged('tools/call', { name: 'get_example_pack', arguments: { name: 'dub' } });
-  assert.strictEqual(exLogs[0].example, 'dub');
+  const { entries: searchLogs } = await logged('tools/call', { name: 'search_packs', arguments: { query: 'secret dub query' } });
+  assert.strictEqual(searchLogs[0].tool, 'search_packs');
+  assert.strictEqual(searchLogs[0].resultCount, 0);
+  assert.ok(!JSON.stringify(searchLogs[0]).includes('secret dub query'), 'Free-form search query text is not logged');
+  const { entries: idLogs } = await logged('tools/call', { name: 'search_packs', arguments: { id: 'te-dub-pack' } });
+  assert.strictEqual(idLogs[0].packId, 'te-dub-pack');
+  assert.strictEqual(idLogs[0].resultCount, 1);
   const { entries: errLogs } = await logged('nope/method', {});
   assert.strictEqual(errLogs[0].ok, false);
   assert.strictEqual(errLogs[0].rpcError.code, -32601);

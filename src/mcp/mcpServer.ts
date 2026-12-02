@@ -1,6 +1,5 @@
-import brokenRadioRaw from '../../packs/ep-2350_preset_pack-broken_radio/config.json?raw';
-import dubPackRaw from '../../packs/ep-2350_preset_pack-dub/config.json?raw';
-import mysteriousPackRaw from '../../packs/ep-2350_preset_pack-mysterious/config.json?raw';
+import { EFFECTS_REGISTRY } from '../constants/effectsRegistry';
+import { DEFAULT_LIBRARY_URL } from '../utils/presetUrl';
 import { renderFormatGuide } from './formatGuide';
 import { TOOLS_VERSION } from '../validation/presetTools';
 import { formatResult, validateText } from '../validation/validateText';
@@ -12,7 +11,7 @@ import { formatResult, validateText } from '../validation/validateText';
  * install and no code execution needed on the client side:
  *   get_format_guide  the config.json format and every effect's parameters (src/mcp/formatGuide.ts)
  *   validate_pack     checks a pack and returns errors with fixes, a summary and the share link
- *   get_example_pack  the official Teenage Engineering packs as starting points
+ *   search_packs      searches the presets library (official & community packs) and fetches full configs
  *
  * Pure: takes a Request, returns a Response. The Cloudflare Worker (src/mcp/worker.ts) and the
  * Vite dev server both call handleMcpRequest.
@@ -21,28 +20,31 @@ import { formatResult, validateText } from '../validation/validateText';
 export const MCP_PATH = '/mcp';
 export const SUPPORTED_PROTOCOL_VERSIONS = ['2025-11-25', '2025-06-18', '2025-03-26', '2024-11-05'];
 const MAX_REQUEST_BYTES = 1024 * 1024;
+const PACK_ID_PATTERN = /^[a-zA-Z0-9_-]{1,64}$/;
+const VALID_EFFECT_NAMES = Object.keys(EFFECTS_REGISTRY);
+const VALID_EFFECT_SET = new Set(VALID_EFFECT_NAMES);
+const VALID_MODS = ['handle', 'shake', 'lfo'] as const;
+const VALID_SORTS = ['popular', 'newest'] as const;
 
-const EXAMPLE_PACKS: Record<string, string> = {
-  broken_radio: brokenRadioRaw,
-  dub: dubPackRaw,
-  mysterious: mysteriousPackRaw
-};
+export const SERVER_INSTRUCTIONS = `Designs and finds effect presets for the Teenage Engineering EP-2350 fx mic.
 
-export const SERVER_INSTRUCTIONS = `Designs effect presets for the Teenage Engineering EP-2350 fx mic.
-
-Call get_format_guide first: it holds the rules, examples and workflow. Then write the pack, call validate_pack until it is VALID, and give the user its share link.`;
+Call search_packs to browse or search existing packs in the library (official Teenage Engineering packs and community packs), or fetch a pack's config.json as an example or starting point. To build or edit a pack, call get_format_guide first for the rules, examples and workflow, then call validate_pack until it is VALID and give the user its share link.`;
 
 export interface McpOptions {
   /** Web app URL that share links open in (no trailing slash). */
   appUrl: string;
+  /** Public Presets Library URL (no trailing slash). Defaults to https://library.ep2350.fans. */
+  libraryUrl?: string;
+  /** Optional custom fetch for library API calls (Cloudflare Service Binding or test mock). */
+  libraryFetch?: (request: Request) => Promise<Response>;
   /** Called once per JSON-RPC message (and once per rejected request) with what came in and what went out. */
   log?: (entry: McpLogEntry) => void;
 }
 
 /**
  * One log line per MCP message: which client called which tool with what, and what it got back.
- * No IP address is recorded, and no pack content: validate_pack logs only the config's size and
- * the verdict.
+ * No IP address is recorded, and no pack content or free-form search text: validate_pack logs only
+ * the config's size and verdict, and search_packs logs only any requested pack ID and result count.
  */
 export interface McpLogEntry {
   event: 'mcp';
@@ -63,8 +65,10 @@ export interface McpLogEntry {
   warnings?: string[];
   /** validate_pack: the submitted config's length in characters (the config itself is not logged). */
   configChars?: number;
-  /** get_example_pack: the requested name. */
-  example?: string;
+  /** search_packs: requested pack id (when fetching a specific pack). */
+  packId?: string;
+  /** search_packs: number of packs returned. */
+  resultCount?: number;
   ms: number;
 }
 
@@ -74,6 +78,36 @@ interface JsonRpcMessage {
   id?: JsonRpcId;
   method?: string;
   params?: Record<string, any>;
+}
+
+interface LibraryApiPack {
+  id: string;
+  type?: string;
+  title?: string;
+  description?: string;
+  authorName?: string;
+  effects?: string[];
+  hasHandle?: boolean;
+  hasShake?: boolean;
+  hasLfo?: boolean;
+  useCount?: number;
+  shareHash?: string;
+  fxToolUrl?: string;
+  config?: Record<string, unknown>;
+  configJson?: string;
+}
+
+interface SearchPackEntry {
+  id: string;
+  title: string;
+  description: string;
+  authorName: string;
+  effects: string[];
+  modulations: string[];
+  useCount: number;
+  libraryUrl: string;
+  shareUrl?: string;
+  config?: Record<string, unknown>;
 }
 
 class RpcError extends Error {
@@ -113,23 +147,300 @@ export const TOOLS = [
     annotations: { readOnlyHint: true, openWorldHint: false }
   },
   {
-    name: 'get_example_pack',
-    title: 'Official example pack',
+    name: 'search_packs',
+    title: 'Search preset packs',
     description:
-      'One of the official TE packs as config.json, as a starting point: broken_radio (lo-fi radio), dub (echoes and springs), mysterious (dark and pitched).',
+      'Searches the EP-2350 presets library (official Teenage Engineering packs and community packs) by keyword, effect, or modulation. Call with no arguments to browse available packs, pass id to fetch one pack\'s full config.json, or set include_config: true to return full config.json payloads as examples or starting points.',
     inputSchema: {
       type: 'object',
-      properties: { name: { type: 'string', enum: Object.keys(EXAMPLE_PACKS) } },
-      required: ['name'],
+      properties: {
+        query: {
+          type: 'string',
+          description:
+            'Keyword matching pack title, description, author, or effect name (e.g. "dub", "broken radio", "reverb"). Omit to list top packs.'
+        },
+        id: {
+          type: 'string',
+          description: 'Fetch a single pack by its library ID (always returns its full config.json).'
+        },
+        effect: {
+          type: 'string',
+          enum: VALID_EFFECT_NAMES,
+          description: 'Filter to packs using this effect.'
+        },
+        mod: {
+          type: 'string',
+          enum: [...VALID_MODS],
+          description: 'Filter to packs using this modulation source.'
+        },
+        sort: {
+          type: 'string',
+          enum: [...VALID_SORTS],
+          description: 'Sort order: "popular" (default) or "newest".'
+        },
+        limit: {
+          type: 'integer',
+          minimum: 1,
+          maximum: 20,
+          description: 'Maximum number of packs to return (default 5, or 3 when include_config is true; max 20, or 5 when include_config is true).'
+        },
+        include_config: {
+          type: 'boolean',
+          description: 'Include each matching pack\'s full config.json (useful to inspect examples or adapt a pack as a starting point).'
+        }
+      },
       additionalProperties: false
     },
-    annotations: { readOnlyHint: true, openWorldHint: false }
+    annotations: { readOnlyHint: true, openWorldHint: true }
   }
 ];
 
 const text = (t: string) => ({ type: 'text', text: t });
 
-function callTool(name: string, args: Record<string, any>, opts: McpOptions): Record<string, any> {
+function parsePackConfig(item: LibraryApiPack): Record<string, unknown> | undefined {
+  if (item.config && typeof item.config === 'object' && !Array.isArray(item.config)) {
+    return item.config;
+  }
+  if (typeof item.configJson === 'string' && item.configJson.trim()) {
+    try {
+      const parsed = JSON.parse(item.configJson);
+      if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
+        return parsed as Record<string, unknown>;
+      }
+    } catch {
+      // Ignore unparseable configJson
+    }
+  }
+  return undefined;
+}
+
+function normalizeLibraryPack(
+  item: LibraryApiPack,
+  appUrl: string,
+  libraryBase: string,
+  includeDetails: boolean
+): SearchPackEntry {
+  const modulations: string[] = [];
+  if (item.hasHandle) modulations.push('handle');
+  if (item.hasShake) modulations.push('shake');
+  if (item.hasLfo) modulations.push('lfo');
+
+  const shareUrl =
+    typeof item.shareHash === 'string' && item.shareHash.startsWith('#')
+      ? `${appUrl}/${item.shareHash}`
+      : typeof item.fxToolUrl === 'string'
+        ? item.fxToolUrl
+        : '';
+
+  const config = includeDetails ? parsePackConfig(item) : undefined;
+  return {
+    id: String(item.id),
+    title: typeof item.title === 'string' && item.title.trim() ? item.title.trim() : String(item.id),
+    description: typeof item.description === 'string' ? item.description.trim() : '',
+    authorName: typeof item.authorName === 'string' && item.authorName.trim() ? item.authorName.trim() : 'Anonymous',
+    effects: Array.isArray(item.effects) ? item.effects.filter((e): e is string => typeof e === 'string') : [],
+    modulations,
+    useCount: typeof item.useCount === 'number' && Number.isFinite(item.useCount) ? item.useCount : 0,
+    libraryUrl: `${libraryBase}/?preset=${encodeURIComponent(String(item.id))}`,
+    // Omit long base64 #pack= share links in browse summaries to keep token usage lean;
+    // include them when fetching a specific pack by id or with include_config: true.
+    ...(includeDetails && shareUrl ? { shareUrl } : {}),
+    ...(config ? { config } : {})
+  };
+}
+
+function formatPackBlock(pack: SearchPackEntry): string {
+  const lines: string[] = [`- **${pack.title}** (\`${pack.id}\`) by ${pack.authorName}`];
+  if (pack.description) lines.push(`  ${pack.description}`);
+  const meta: string[] = [];
+  if (pack.effects.length > 0) meta.push(`Effects: ${pack.effects.join(', ')}`);
+  if (pack.modulations.length > 0) meta.push(`Mods: ${pack.modulations.join(', ')}`);
+  meta.push(`Uses: ${pack.useCount}`);
+  lines.push(`  ${meta.join(' | ')}`);
+  if (pack.shareUrl) lines.push(`  Open in FX Tool: ${pack.shareUrl}`);
+  lines.push(`  Library page: ${pack.libraryUrl}`);
+  if (pack.config) {
+    lines.push('');
+    lines.push('```json');
+    lines.push(JSON.stringify(pack.config, null, 2));
+    lines.push('```');
+  }
+  return lines.join('\n');
+}
+
+async function fetchLibraryJson(
+  url: string,
+  fetchFn: (request: Request) => Promise<Response>
+): Promise<{ ok: true; data: any } | { ok: false; status: number; message: string }> {
+  let res: Response;
+  try {
+    res = await fetchFn(new Request(url, { headers: { Accept: 'application/json' } }));
+  } catch (err) {
+    const detail = err instanceof Error ? err.message : String(err);
+    return { ok: false, status: 0, message: `Could not reach the presets library: ${detail}` };
+  }
+  if (!res.ok) {
+    return { ok: false, status: res.status, message: `Could not reach the presets library (HTTP ${res.status}).` };
+  }
+  try {
+    const data = await res.json();
+    return { ok: true, data };
+  } catch {
+    return { ok: false, status: res.status, message: 'Presets library returned an unreadable response.' };
+  }
+}
+
+async function searchPacks(args: Record<string, any>, opts: McpOptions): Promise<Record<string, any>> {
+  const appUrl = opts.appUrl.replace(/\/+$/, '');
+  const libraryBase = (opts.libraryUrl || DEFAULT_LIBRARY_URL).replace(/\/+$/, '');
+  const fetchFn = opts.libraryFetch ?? ((request: Request) => fetch(request));
+
+  if (args.id !== undefined) {
+    if (typeof args.id !== 'string' || !PACK_ID_PATTERN.test(args.id.trim())) {
+      return {
+        content: [text('Invalid pack "id". Expected a library pack ID using letters, numbers, hyphens, or underscores.')],
+        isError: true
+      };
+    }
+    const id = args.id.trim();
+    const res = await fetchLibraryJson(`${libraryBase}/api/presets/${encodeURIComponent(id)}`, fetchFn);
+    if (!res.ok) {
+      if (res.status === 404) {
+        return {
+          content: [text(`Pack "${id}" was not found in the library. Call search_packs without an id to browse available packs.`)],
+          isError: true
+        };
+      }
+      return { content: [text(res.message)], isError: true };
+    }
+    const pack = normalizeLibraryPack(res.data as LibraryApiPack, appUrl, libraryBase, true);
+    return {
+      content: [text(formatPackBlock(pack))],
+      structuredContent: { total: 1, packs: [pack] }
+    };
+  }
+
+  let query = '';
+  if (args.query !== undefined) {
+    if (typeof args.query !== 'string') {
+      return { content: [text('search_packs "query" must be a string.')], isError: true };
+    }
+    query = args.query.trim().slice(0, 80);
+  }
+
+  let effect = '';
+  if (args.effect !== undefined) {
+    if (typeof args.effect !== 'string' || !VALID_EFFECT_SET.has(args.effect.trim().toUpperCase())) {
+      return {
+        content: [text(`Unknown effect "${args.effect}". Use one of: ${VALID_EFFECT_NAMES.join(', ')}.`)],
+        isError: true
+      };
+    }
+    effect = args.effect.trim().toUpperCase();
+  }
+
+  let mod = '';
+  if (args.mod !== undefined) {
+    const normalizedMod = typeof args.mod === 'string' ? args.mod.trim().toLowerCase() : '';
+    if (!(VALID_MODS as readonly string[]).includes(normalizedMod)) {
+      return {
+        content: [text(`Unknown mod "${args.mod}". Use one of: ${VALID_MODS.join(', ')}.`)],
+        isError: true
+      };
+    }
+    mod = normalizedMod;
+  }
+
+  let sort: 'popular' | 'newest' = 'popular';
+  if (args.sort !== undefined) {
+    const normalizedSort = typeof args.sort === 'string' ? args.sort.trim().toLowerCase() : '';
+    if (!(VALID_SORTS as readonly string[]).includes(normalizedSort)) {
+      return {
+        content: [text(`Unknown sort "${args.sort}". Use one of: ${VALID_SORTS.join(', ')}.`)],
+        isError: true
+      };
+    }
+    sort = normalizedSort as 'popular' | 'newest';
+  }
+
+  if (args.include_config !== undefined && typeof args.include_config !== 'boolean') {
+    return { content: [text('search_packs "include_config" must be a boolean.')], isError: true };
+  }
+  const includeConfig = args.include_config === true;
+
+  const maxLimit = includeConfig ? 5 : 20;
+  const defaultLimit = includeConfig ? 3 : 5;
+  let limit = defaultLimit;
+  if (args.limit !== undefined) {
+    const rawLimit = Number(args.limit);
+    if (!Number.isFinite(rawLimit) || rawLimit < 1) {
+      return { content: [text('search_packs "limit" must be a positive integer.')], isError: true };
+    }
+    limit = Math.max(1, Math.min(maxLimit, Math.trunc(rawLimit)));
+  }
+
+  const params = new URLSearchParams({ type: 'pack', sort, limit: String(limit) });
+  if (query) params.set('q', query);
+  if (effect) params.set('effect', effect);
+  if (mod) params.set('mod', mod);
+
+  const listRes = await fetchLibraryJson(`${libraryBase}/api/presets?${params.toString()}`, fetchFn);
+  if (!listRes.ok) {
+    return { content: [text(listRes.message)], isError: true };
+  }
+
+  const rawItems: LibraryApiPack[] = Array.isArray(listRes.data?.items) ? listRes.data.items : [];
+  const total = typeof listRes.data?.total === 'number' ? listRes.data.total : rawItems.length;
+  const libraryTotal = typeof listRes.data?.libraryTotal === 'number' ? listRes.data.libraryTotal : total;
+
+  let packs: SearchPackEntry[];
+  if (includeConfig && rawItems.length > 0) {
+    packs = await Promise.all(
+      rawItems.map(async (item) => {
+        const summary = normalizeLibraryPack(item, appUrl, libraryBase, true);
+        if (summary.config) return summary;
+        const detailRes = await fetchLibraryJson(
+          `${libraryBase}/api/presets/${encodeURIComponent(summary.id)}`,
+          fetchFn
+        );
+        if (detailRes.ok) {
+          return normalizeLibraryPack(detailRes.data as LibraryApiPack, appUrl, libraryBase, true);
+        }
+        return summary;
+      })
+    );
+  } else {
+    packs = rawItems.map((item) => normalizeLibraryPack(item, appUrl, libraryBase, false));
+  }
+
+  if (packs.length === 0) {
+    const msg =
+      libraryTotal > 0
+        ? `No packs matched (library has ${libraryTotal} pack${libraryTotal === 1 ? '' : 's'} total). Try a broader query or call search_packs with no filters to browse all packs.`
+        : 'The presets library currently has no packs.';
+    return {
+      content: [text(msg)],
+      structuredContent: { total: 0, libraryTotal, packs: [] }
+    };
+  }
+
+  const header = `Found ${total} pack${total === 1 ? '' : 's'} (showing ${packs.length} of ${libraryTotal} in library):`;
+  const blocks = packs.map(formatPackBlock);
+  const parts = [header, '', ...blocks];
+  if (!includeConfig) {
+    parts.push(
+      '',
+      `Tip: call search_packs with id (e.g. { "id": "${packs[0].id}" }) or include_config: true to get full config.json and the direct FX Tool share link.`
+    );
+  }
+
+  return {
+    content: [text(parts.join('\n'))],
+    structuredContent: { total, libraryTotal, packs }
+  };
+}
+
+async function callTool(name: string, args: Record<string, any>, opts: McpOptions): Promise<Record<string, any>> {
   switch (name) {
     case 'get_format_guide':
       return { content: [text(renderFormatGuide({ appUrl: opts.appUrl }))] };
@@ -151,20 +462,15 @@ function callTool(name: string, args: Record<string, any>, opts: McpOptions): Re
       };
       return { content: [text(formatResult(result))], structuredContent: structured };
     }
-    case 'get_example_pack': {
-      const raw = EXAMPLE_PACKS[args.name];
-      if (!raw) {
-        return { content: [text(`Unknown example "${args.name}". Use one of: ${Object.keys(EXAMPLE_PACKS).join(', ')}.`)], isError: true };
-      }
-      return { content: [text(raw)] };
-    }
+    case 'search_packs':
+      return searchPacks(args, opts);
     default:
       throw new RpcError(-32602, `Unknown tool: ${name}`);
   }
 }
 
 /** Handles one JSON-RPC message. Returns null for notifications (no response). */
-export function handleRpc(msg: JsonRpcMessage, opts: McpOptions): Record<string, any> | null {
+export async function handleRpc(msg: JsonRpcMessage, opts: McpOptions): Promise<Record<string, any> | null> {
   const isNotification = msg.id === undefined;
   const reply = (result: unknown) => ({ jsonrpc: '2.0', id: msg.id ?? null, result });
   try {
@@ -189,7 +495,7 @@ export function handleRpc(msg: JsonRpcMessage, opts: McpOptions): Record<string,
         return reply({ tools: TOOLS });
       case 'tools/call':
         if (typeof params.name !== 'string') throw new RpcError(-32602, 'tools/call needs a tool "name"');
-        return reply(callTool(params.name, params.arguments ?? {}, opts));
+        return reply(await callTool(params.name, params.arguments ?? {}, opts));
       default:
         throw new RpcError(-32601, `Method not found: ${msg.method}`);
     }
@@ -250,7 +556,11 @@ export function describeExchange(
         entry.warnings = issueList(structured.warnings);
       }
     }
-    if (params.name === 'get_example_pack' && typeof args.name === 'string') entry.example = args.name;
+    if (params.name === 'search_packs') {
+      if (typeof args.id === 'string' && PACK_ID_PATTERN.test(args.id.trim())) entry.packId = args.id.trim();
+      const packs = result?.structuredContent?.packs;
+      if (Array.isArray(packs)) entry.resultCount = packs.length;
+    }
   }
   return entry;
 }
@@ -290,7 +600,7 @@ export async function handleMcpRequest(request: Request, opts: McpOptions): Prom
   }
 
   const messages = (Array.isArray(body) ? body : [body]) as JsonRpcMessage[];
-  const exchanges = messages.map((m) => ({ msg: m, reply: handleRpc(m, opts) }));
+  const exchanges = await Promise.all(messages.map(async (m) => ({ msg: m, reply: await handleRpc(m, opts) })));
   const replies = exchanges.map((e) => e.reply).filter((r) => r !== null);
   const status = replies.length === 0 ? 202 : 200;
   if (opts.log) {
