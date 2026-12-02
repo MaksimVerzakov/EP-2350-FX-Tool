@@ -40,6 +40,7 @@ function buildSourceModulesForTest() {
     'src/validation/presetCheck.ts',
     'src/validation/presetTools.ts',
     'src/mcp/formatGuide.ts',
+    'src/seo/guidePage.ts',
     'src/seo/geoDocs.ts'
   ];
 
@@ -135,13 +136,15 @@ const { createZip, crc32 } = await import(pathToFileURL(path.join(TMP_TEST_BUILD
 const fitter = await import(pathToFileURL(path.join(TMP_TEST_BUILD, 'src/utils/fitter.mjs')).href);
 const {
   CANONICAL_APP_URL,
+  CANONICAL_GUIDE_URL,
   CANONICAL_MCP_URL,
   PRESETS_LIBRARY_URL,
   buildGeoAssets,
   renderRobotsTxt,
   renderSitemapXml,
   renderLlmsTxt,
-  renderLlmsFullTxt
+  renderLlmsFullTxt,
+  renderGuidePage
 } = await import(pathToFileURL(path.join(TMP_TEST_BUILD, 'src/seo/geoDocs.mjs')).href);
 
 // Clean up on exit
@@ -3222,6 +3225,10 @@ console.log('✓ Suite 28: Mic opens only while the handle is squeezed; samples 
     'index.html must include Open Graph and Twitter summary_large_image cards pointing to og-image.png'
   );
   assert.ok(
+    indexHtml.includes(`<link rel="help" href="${CANONICAL_GUIDE_URL}" />`),
+    'index.html must link to guide.html via rel="help"'
+  );
+  assert.ok(
     indexHtml.includes(`${CANONICAL_APP_URL}/llms.txt`) &&
       indexHtml.includes(`${CANONICAL_APP_URL}/llms-full.txt`),
     'index.html must advertise llms.txt and llms-full.txt'
@@ -3245,11 +3252,11 @@ console.log('✓ Suite 28: Mic opens only while the handle is squeezed; samples 
   const ogBytes = fs.readFileSync(path.join(ROOT_DIR, 'public/og-image.png'));
   assert.deepStrictEqual([...ogBytes.subarray(0, 4)], [0x89, 0x50, 0x4e, 0x47], 'public/og-image.png must be a valid PNG');
 
-  // Verify generated robots.txt, sitemap.xml, llms.txt, llms-full.txt
+  // Verify generated robots.txt, sitemap.xml, llms.txt, llms-full.txt, guide.html
   const assets = buildGeoAssets();
   assert.deepStrictEqual(
     assets.map((a) => a.fileName),
-    ['robots.txt', 'sitemap.xml', 'llms.txt', 'llms-full.txt']
+    ['robots.txt', 'sitemap.xml', 'llms.txt', 'llms-full.txt', 'guide.html']
   );
 
   const robots = renderRobotsTxt();
@@ -3260,10 +3267,14 @@ console.log('✓ Suite 28: Mic opens only while the handle is squeezed; samples 
 
   const sitemap = renderSitemapXml();
   assert.ok(sitemap.includes(`<loc>${CANONICAL_APP_URL}/</loc>`), 'sitemap.xml must list the canonical homepage');
+  assert.ok(sitemap.includes(`<loc>${CANONICAL_GUIDE_URL}</loc>`), 'sitemap.xml must list guide.html');
 
   const llms = renderLlmsTxt();
   assert.ok(llms.startsWith('# EP-2350 FX Tool'), 'llms.txt must start with H1 title');
-  assert.ok(llms.includes(CANONICAL_MCP_URL) && llms.includes(PRESETS_LIBRARY_URL), 'llms.txt must link MCP and Presets Library');
+  assert.ok(
+    llms.includes(CANONICAL_MCP_URL) && llms.includes(PRESETS_LIBRARY_URL) && llms.includes(CANONICAL_GUIDE_URL),
+    'llms.txt must link MCP, Presets Library, and guide.html'
+  );
   for (const fxName of Object.keys(EFFECTS_REGISTRY)) {
     assert.ok(llms.includes(`\`${fxName}\``), `llms.txt must list effect ${fxName}`);
   }
@@ -3273,7 +3284,21 @@ console.log('✓ Suite 28: Mic opens only while the handle is squeezed; samples 
   for (const fxName of Object.keys(EFFECTS_REGISTRY)) {
     assert.ok(llmsFull.includes(`### ${fxName}`), `llms-full.txt must include parameter table for ${fxName}`);
   }
+
+  // Verify static crawlable guide.html
+  const guideHtml = renderGuidePage();
+  assert.ok(guideHtml.includes(`<link rel="canonical" href="${CANONICAL_GUIDE_URL}" />`), 'guide.html must declare its canonical URL');
+  assert.ok(guideHtml.includes(CANONICAL_MCP_URL) && guideHtml.includes(PRESETS_LIBRARY_URL), 'guide.html must reference MCP and Presets Library');
+  const guideLdMatch = guideHtml.match(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/);
+  assert.ok(guideLdMatch, 'guide.html must contain JSON-LD structured data');
+  const guideLd = JSON.parse(guideLdMatch[1]);
+  assert.ok(guideLd['@graph'].some((n) => n['@type'] === 'TechArticle'), 'guide.html JSON-LD must include TechArticle');
+  assert.ok(guideLd['@graph'].some((n) => n['@type'] === 'BreadcrumbList'), 'guide.html JSON-LD must include BreadcrumbList');
+  assert.ok(guideLd['@graph'].some((n) => n['@type'] === 'FAQPage'), 'guide.html JSON-LD must include FAQPage');
+  for (const fxName of Object.keys(EFFECTS_REGISTRY)) {
+    assert.ok(guideHtml.includes(`id="fx-${fxName.toLowerCase()}"`), `guide.html must render effect section for ${fxName}`);
+  }
 }
-console.log('✓ Suite 29: SEO & GEO metadata, JSON-LD, OG image, robots.txt, sitemap.xml, llms.txt & llms-full.txt verified');
+console.log('✓ Suite 29: SEO & GEO metadata, JSON-LD, OG image, robots.txt, sitemap.xml, llms.txt, llms-full.txt & guide.html verified');
 
 console.log('\n=== ALL 29 PRODUCTION TEST SUITES PASSED (100%) ===');
