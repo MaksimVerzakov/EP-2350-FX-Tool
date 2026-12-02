@@ -2455,6 +2455,17 @@ console.log('✓ Suite 19: Design system (colour tokens) verified');
   const toast = fs.readFileSync(path.join(srcDir, 'components/Toast.tsx'), 'utf8');
   assert.ok(toast.includes("role={isError ? 'alert' : 'status'}"), 'Errors must be announced as alerts and confirmations as status');
 
+  // 20a-2. The pack library is easy to find: its own top-bar block, plus a PUBLISH PACK nudge after exporting a config.json
+  const banner = fs.readFileSync(path.join(srcDir, 'components/TopBanner.tsx'), 'utf8');
+  const libraryModule = fs.readFileSync(path.join(srcDir, 'components/LibraryModule.tsx'), 'utf8');
+  assert.ok(banner.includes('<LibraryModule theme={theme} libraryUrl={libraryUrl} onPublishPack={onPublishPack} />'), 'TopBanner must render the library block');
+  assert.ok(banner.includes('sm:order-2 sm:hidden lg:block'), 'Library block sits between the mic connector and the pack selector from lg up, and is hidden where the row has no room');
+  assert.ok(banner.includes('hidden sm:flex lg:hidden'), 'The pack menu carries the library only where the library block is hidden');
+  assert.ok(libraryModule.includes('sm:w-[126px]'), 'Library block is 5 grid cells wide on desktop');
+  assert.ok(libraryModule.includes('target="_blank"') && libraryModule.includes('onClick={onPublishPack}'), 'Library block opens the library and publishes the open pack');
+  assert.ok(toast.includes('data-testid="toast-action"') && toast.includes('TOAST_ACTION_MS'), 'Toast supports an action button and stays up longer when it has one');
+  assert.ok(app.includes("label: 'Publish pack'") && app.includes("selection?.kind !== 'official'"), 'Exporting your own pack offers PUBLISH PACK; an unchanged official TE pack does not');
+
   // 20b. Every icon-only button in an effect row has a tooltip and an accessible name
   const ledger = fs.readFileSync(path.join(srcDir, 'components/PresetLedger.tsx'), 'utf8');
   for (const icon of ['ArrowLeft', 'ArrowUp', 'ArrowDown', 'ArrowRight', 'Trash2']) {
