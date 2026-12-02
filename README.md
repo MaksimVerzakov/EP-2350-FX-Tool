@@ -48,7 +48,7 @@ Then ask for a sound ("a broken radio voice that gets clearer when I squeeze the
 | :--- | :--- |
 | `get_format_guide` | The `config.json` format and every effect's parameters, ranges and modulation depths. |
 | `validate_pack` | Checks a pack or preset: every error with the exact field and a fix, a plain-language summary, and a share link that opens it in the web app. |
-| `search_packs` | Searches the official and community presets library by keyword, effect, or modulation, and fetches full `config.json` packs as examples or starting points. |
+| `search_packs` | Searches verified packs in the presets library (official Teenage Engineering packs and approved community packs) by keyword, effect, or modulation, and fetches full `config.json` packs as examples or starting points. |
 
 The server is stateless, needs no account and runs on a Cloudflare Worker next to the web app (`src/mcp/`). It uses the same effect registry and validation code as the editor.
 

@@ -14,6 +14,7 @@ export interface PresetSummary {
   hasLfo: boolean;
   useCount: number;
   createdAt: number;
+  verified?: boolean;
   shareHash: string;
   fxToolUrl: string;
 }

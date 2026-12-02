@@ -65,7 +65,7 @@ It follows Teenage Engineering's official EP-2350 guide (${TE_GUIDE_URL}) and ad
 
 ## Workflow
 
-1. Write \`config.json\` following the rules, examples and effect tables below. If the user asked for one sound, put it in slot 0 and leave the other slots out. To browse existing packs or grab a real pack's \`config.json\` as a starting point or example, call \`search_packs\`.
+1. Write \`config.json\` following the rules, examples and effect tables below. If the user asked for one sound, put it in slot 0 and leave the other slots out. To browse verified packs or grab a real pack's \`config.json\` as a starting point or example, call \`search_packs\`.
 2. Call \`validate_pack\` with it. It returns every error with the exact field, what is wrong and how to fix it, then a plain-language summary of what each preset does. Fix every error and call it again until it says VALID. Read the summary and confirm it matches what the user asked for (filter frequencies, echo time, what the handle and shake change).
 3. Give the user the share link from \`validate_pack\`. It opens the pack in the web app, where they can listen to it, tweak it and send it to the mic over USB-C.
 

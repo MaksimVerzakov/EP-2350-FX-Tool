@@ -9,16 +9,22 @@ import { generateOfficialSeedSql } from '../../scripts/seed-library-sql.mjs';
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 const ROOT_DIR = path.resolve(__dirname, '../..');
-const MIGRATION_PATH = path.join(ROOT_DIR, 'library/migrations/0001_init.sql');
+const MIGRATIONS_DIR = path.join(ROOT_DIR, 'library/migrations');
 
 /**
  * Minimal Cloudflare D1 adapter backed by Node's built-in `node:sqlite` DatabaseSync.
- * Executes the exact SQL migration and parameterized SQL statements used in production.
+ * Executes all SQL migrations in order and the parameterized SQL statements used in production.
  */
 function createSqliteD1Adapter() {
   const sqlite = new DatabaseSync(':memory:');
   sqlite.exec('PRAGMA foreign_keys = ON;');
-  sqlite.exec(fs.readFileSync(MIGRATION_PATH, 'utf8'));
+  const migrationFiles = fs
+    .readdirSync(MIGRATIONS_DIR)
+    .filter((f) => f.endsWith('.sql'))
+    .sort();
+  for (const file of migrationFiles) {
+    sqlite.exec(fs.readFileSync(path.join(MIGRATIONS_DIR, file), 'utf8'));
+  }
 
   const makeStatement = (query, boundValues = []) => ({
     bind(...values) {
@@ -492,7 +498,42 @@ let preset2Id = '';
     baseEnv
   );
   assert.strictEqual(notFoundRes.status, 404);
-  console.log('✓ 9. Listing, filtering, search, sorting & detail endpoints verified');
+
+  // Verified filter: website shows all packs, while ?verified=1 exposes only approved packs (for MCP)
+  assert.strictEqual(detail.verified, false, 'Community uploads default to verified=false');
+  const verifiedEmpty = await (
+    await worker.fetch(new Request('https://library.example/api/presets?verified=1'), baseEnv)
+  ).json();
+  assert.strictEqual(verifiedEmpty.total, 0);
+  assert.strictEqual(verifiedEmpty.libraryTotal, 0);
+  assert.deepStrictEqual(verifiedEmpty.items, []);
+  const unverifiedDetailRes = await worker.fetch(
+    new Request(`https://library.example/api/presets/${preset1Id}?verified=1`),
+    baseEnv
+  );
+  assert.strictEqual(unverifiedDetailRes.status, 404, '?verified=1 detail must hide unverified packs');
+
+  // Approving one pack makes it visible to ?verified=1 while leaving other community packs hidden from it
+  sqlite.prepare('UPDATE presets SET verified = 1 WHERE id = ?').run(preset2Id);
+  const verifiedOne = await (
+    await worker.fetch(new Request('https://library.example/api/presets?verified=1'), baseEnv)
+  ).json();
+  assert.strictEqual(verifiedOne.total, 1);
+  assert.strictEqual(verifiedOne.libraryTotal, 1);
+  assert.strictEqual(verifiedOne.items[0].id, preset2Id);
+  assert.strictEqual(verifiedOne.items[0].verified, true);
+  const verifiedDetailRes = await worker.fetch(
+    new Request(`https://library.example/api/presets/${preset2Id}?verified=1`),
+    baseEnv
+  );
+  assert.strictEqual(verifiedDetailRes.status, 200);
+  assert.strictEqual((await verifiedDetailRes.json()).verified, true);
+  // Website (without ?verified=1) still shows all 3 packs
+  const websiteAll = await (
+    await worker.fetch(new Request('https://library.example/api/presets'), baseEnv)
+  ).json();
+  assert.strictEqual(websiteAll.total, 3);
+  console.log('✓ 9. Listing, filtering, search, sorting, verified-only filter & detail endpoints verified');
 }
 
 // 10. Dynamic SEO & GEO endpoints (/robots.txt, /sitemap.xml, /llms.txt) and HTML metadata enrichment
@@ -581,12 +622,13 @@ sqlite.close();
   seedSqlite.exec(sql);
   // Running twice must be idempotent (INSERT OR IGNORE)
   seedSqlite.exec(sql);
-  const res = await worker.fetch(new Request('https://library.example/api/presets'), {
+  const res = await worker.fetch(new Request('https://library.example/api/presets?verified=1'), {
     DB: seedDb,
     FX_TOOL_URL: baseEnv.FX_TOOL_URL
   });
   const body = await res.json();
-  assert.strictEqual(body.total, 3, 'Seed SQL must insert exactly 3 official packs');
+  assert.strictEqual(body.total, 3, 'Seed SQL must insert 3 official packs marked verified=1');
+  assert.ok(body.items.every((p) => p.verified === true), 'All seeded official packs must be verified');
   seedSqlite.close();
   console.log('✓ 11. Official packs D1 seed SQL idempotency verified');
 }
