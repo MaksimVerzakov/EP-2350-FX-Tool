@@ -1,27 +1,50 @@
 #!/usr/bin/env node
 /**
- * Builds the Cloudflare Worker (dist/_worker.js, see src/mcp/worker.ts): it serves dist/ as static
- * assets and answers the MCP endpoint at /mcp on the same domain. wrangler.jsonc points at it.
+ * Builds the Cloudflare Worker (dist/_worker.js, see src/mcp/worker.ts) and writes the
+ * generated SEO/GEO discovery files (robots.txt, sitemap.xml, llms.txt, llms-full.txt) into dist/.
  * `.assetsignore` keeps the Worker bundle itself out of the public static assets.
  */
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 import { bundleTs } from './bundle-ts.mjs';
 
 const __filename = fileURLToPath(import.meta.url);
 const ROOT_DIR = path.resolve(path.dirname(__filename), '..');
 
 export const WORKER_ENTRY = 'src/mcp/worker.ts';
+export const GEO_DOCS_ENTRY = 'src/seo/geoDocs.ts';
+
+export async function emitGeoAssets(outDir = path.join(ROOT_DIR, 'dist')) {
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'ep2350-geo-'));
+  const bundleFile = path.join(tmpDir, 'geoDocs.mjs');
+  try {
+    await bundleTs({ rootDir: ROOT_DIR, entry: GEO_DOCS_ENTRY, outFile: bundleFile, platform: 'node' });
+    const { buildGeoAssets } = await import(pathToFileURL(bundleFile).href);
+    fs.mkdirSync(outDir, { recursive: true });
+    const written = [];
+    for (const asset of buildGeoAssets()) {
+      const target = path.join(outDir, asset.fileName);
+      fs.writeFileSync(target, asset.source, 'utf8');
+      written.push(target);
+    }
+    return written;
+  } finally {
+    fs.rmSync(tmpDir, { recursive: true, force: true });
+  }
+}
 
 export async function buildWorker(outDir = path.join(ROOT_DIR, 'dist')) {
   const workerPath = path.join(outDir, '_worker.js');
   await bundleTs({ rootDir: ROOT_DIR, entry: WORKER_ENTRY, outFile: workerPath, platform: 'neutral' });
   fs.writeFileSync(path.join(outDir, '.assetsignore'), '_worker.js\n', 'utf8');
-  return { workerPath };
+  const geoFiles = await emitGeoAssets(outDir);
+  return { workerPath, geoFiles };
 }
 
 if (process.argv[1] && path.resolve(process.argv[1]) === path.resolve(__filename)) {
-  const { workerPath } = await buildWorker();
+  const { workerPath, geoFiles } = await buildWorker();
   console.log(`✓ Built Cloudflare Worker: ${path.relative(ROOT_DIR, workerPath)}`);
+  console.log(`✓ Emitted SEO/GEO assets: ${geoFiles.map((f) => path.relative(ROOT_DIR, f)).join(', ')}`);
 }

@@ -13,14 +13,193 @@
       }
     </script>
     <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><circle cx='50' cy='50' r='45' fill='%23f15a22'/><circle cx='50' cy='50' r='20' fill='%23000005'/></svg>" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
-    <title>EP–2350 fx tool // teenage engineering companion</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>EP-2350 FX Tool — Teenage Engineering Ting Preset Editor &amp; Audio Engine</title>
+    <meta
+      name="description"
+      content="Free browser workbench for the Teenage Engineering EP-2350 Ting fx mic. Build, audition, validate, and upload custom config.json effect packs over USB-C Web Serial, or design packs with AI via MCP."
+    />
+    <meta
+      name="keywords"
+      content="EP-2350, Teenage Engineering, Ting, fx mic, preset editor, config.json, effect packs, Web Serial, DSP audio engine, vocal effects, MCP server"
+    />
+    <meta name="author" content="Maksim Verzakov" />
+    <meta name="robots" content="index, follow, max-image-preview:large, max-snippet:-1" />
+    <meta name="theme-color" content="#f15a22" />
+    <link rel="canonical" href="https://ep-2350-fx-tool.xam-vz.workers.dev/" />
+    <link
+      rel="alternate"
+      type="text/plain"
+      title="LLMs overview"
+      href="https://ep-2350-fx-tool.xam-vz.workers.dev/llms.txt"
+    />
+    <link
+      rel="alternate"
+      type="text/plain"
+      title="EP-2350 full format guide for LLMs"
+      href="https://ep-2350-fx-tool.xam-vz.workers.dev/llms-full.txt"
+    />
+
+    <!-- Open Graph -->
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="EP-2350 FX Tool" />
+    <meta property="og:url" content="https://ep-2350-fx-tool.xam-vz.workers.dev/" />
+    <meta property="og:title" content="EP-2350 FX Tool — Teenage Engineering Ting Preset Editor &amp; Audio Engine" />
+    <meta
+      property="og:description"
+      content="Design, audition, validate, and upload custom config.json effect packs for the Teenage Engineering EP-2350 Ting fx mic over USB-C, or connect Claude and ChatGPT via MCP."
+    />
+    <meta property="og:image" content="https://ep-2350-fx-tool.xam-vz.workers.dev/og-image.png" />
+    <meta property="og:image:type" content="image/png" />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta
+      property="og:image:alt"
+      content="EP-2350 FX Tool — Teenage Engineering Ting web preset editor and DSP audio workbench"
+    />
+
+    <!-- Twitter / X -->
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:title" content="EP-2350 FX Tool — Teenage Engineering Ting Preset Editor &amp; Audio Engine" />
+    <meta
+      name="twitter:description"
+      content="Design, audition, validate, and upload custom config.json effect packs for the Teenage Engineering EP-2350 Ting fx mic over USB-C, or generate packs with AI via MCP."
+    />
+    <meta name="twitter:image" content="https://ep-2350-fx-tool.xam-vz.workers.dev/og-image.png" />
+    <meta
+      name="twitter:image:alt"
+      content="EP-2350 FX Tool — Teenage Engineering Ting web preset editor and DSP audio workbench"
+    />
+
+    <!-- Structured Data (SEO & GEO) -->
+    <script type="application/ld+json">
+      {
+        "@context": "https://schema.org",
+        "@graph": [
+          {
+            "@type": "WebApplication",
+            "name": "EP-2350 FX Tool",
+            "alternateName": [
+              "EP-2350 Ting Preset Editor",
+              "Teenage Engineering EP-2350 config.json Editor"
+            ],
+            "url": "https://ep-2350-fx-tool.xam-vz.workers.dev/",
+            "image": "https://ep-2350-fx-tool.xam-vz.workers.dev/og-image.png",
+            "description": "Companion web workbench, real-time DSP audio engine, config.json hardware validator, USB-C Web Serial loader, and remote MCP server for the Teenage Engineering EP-2350 Ting fx mic.",
+            "applicationCategory": "MultimediaApplication",
+            "operatingSystem": "Web Browser",
+            "browserRequirements": "Modern web browser with Web Audio API; Chrome or Edge for USB-C Web Serial hardware sync.",
+            "isAccessibleForFree": true,
+            "offers": {
+              "@type": "Offer",
+              "price": "0",
+              "priceCurrency": "USD"
+            },
+            "featureList": [
+              "4-preset EP-2350 pack and dual-bus effect chain editor",
+              "Real-time Web Audio DSP engine with interactive squeeze handle, shake, and LFO auditioning",
+              "Hardware config.json validator covering all 11 EP-2350 effects and single-instance limits",
+              "Direct USB-C Web Serial live connection and saving to the EP-2350 Ting fx mic",
+              "Custom WAV sample manager with disk budget fitting",
+              "Account-free URL sharing (#pack= and #preset=) and community Presets Library publishing",
+              "Remote MCP server at /mcp for Claude, ChatGPT, Cursor, and coding agents"
+            ],
+            "softwareHelp": {
+              "@type": "CreativeWork",
+              "name": "EP-2350 config.json Format Guide",
+              "url": "https://ep-2350-fx-tool.xam-vz.workers.dev/llms-full.txt"
+            },
+            "author": {
+              "@type": "Person",
+              "name": "Maksim Verzakov",
+              "url": "https://github.com/MaksimVerzakov"
+            },
+            "sameAs": [
+              "https://github.com/MaksimVerzakov/EP-2350-FX-Tool",
+              "https://ep-2350-presets-library.xam-vz.workers.dev/"
+            ]
+          },
+          {
+            "@type": "FAQPage",
+            "mainEntity": [
+              {
+                "@type": "Question",
+                "name": "What is the EP-2350 FX Tool?",
+                "acceptedAnswer": {
+                  "@type": "Answer",
+                  "text": "EP-2350 FX Tool is a free browser-based preset editor, real-time DSP audio auditioner, hardware config.json validator, and remote MCP server for the Teenage Engineering EP-2350 (Ting) fx microphone."
+                }
+              },
+              {
+                "@type": "Question",
+                "name": "How do I load custom presets onto the Teenage Engineering EP-2350 Ting fx mic?",
+                "acceptedAnswer": {
+                  "@type": "Answer",
+                  "text": "Connect your EP-2350 over USB-C in Chrome or Edge and click Connect the mic to edit and save directly via Web Serial, or click EXPORT to download config.json and copy it onto the mounted fx-mic USB disk."
+                }
+              },
+              {
+                "@type": "Question",
+                "name": "Which effects and modulations does the EP-2350 config.json format support?",
+                "acceptedAnswer": {
+                  "@type": "Answer",
+                  "text": "The EP-2350 supports up to 4 presets per pack and up to 16 effect rows per preset across 11 effects (DELAY, DIST, EQUALISER, HARMONY, LOWPASS, HIGHPASS, SAMPLE, REVERB, RING, SSB, BALANCE), dual parallel buses (BUS 1 and BUS 2), and squeeze handle, shake, LFO, and sample trigger modulations."
+                }
+              },
+              {
+                "@type": "Question",
+                "name": "Can I create EP-2350 presets with Claude, ChatGPT, or an AI agent?",
+                "acceptedAnswer": {
+                  "@type": "Answer",
+                  "text": "Yes. Add https://ep-2350-fx-tool.xam-vz.workers.dev/mcp as a remote MCP server in Claude, ChatGPT, Claude Code, Cursor, or Gemini CLI. The assistant reads the EP-2350 format guide, validates your pack, and returns a share link that opens directly in the web app."
+                }
+              },
+              {
+                "@type": "Question",
+                "name": "Where can I find community EP-2350 preset packs?",
+                "acceptedAnswer": {
+                  "@type": "Answer",
+                  "text": "You can browse, search, open, and publish community 4-slot EP-2350 packs in the EP-2350 Presets Library at https://ep-2350-presets-library.xam-vz.workers.dev/."
+                }
+              }
+            ]
+          }
+        ]
+      }
+    </script>
+
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:ital,wght@0,400;0,700;1,400&display=swap" rel="stylesheet">
   </head>
   <body>
     <div id="root"></div>
+    <noscript>
+      <main style="max-width:760px;margin:2rem auto;padding:1.5rem;font-family:'IBM Plex Mono',monospace;line-height:1.6;color:#16171a;background:#eceae4;border:2px solid #16171a;">
+        <h1>EP-2350 FX Tool — Teenage Engineering Ting Preset Editor</h1>
+        <p>
+          EP-2350 FX Tool is a free companion web workbench, real-time DSP audio engine, hardware
+          <code>config.json</code> validator, USB-C Web Serial loader, and remote MCP server for the
+          <a href="https://teenage.engineering/guides/ep-2350">Teenage Engineering EP-2350 (Ting) fx mic</a>.
+        </p>
+        <h2>What you can do</h2>
+        <ul>
+          <li>Build and edit 4-slot preset packs across dual effect buses with squeeze handle, shake, and LFO modulation.</li>
+          <li>Audition effects in real time in the browser with built-in speech/samples or custom WAV files.</li>
+          <li>Validate chains against all hardware limits (16 effects max, single-instance constraints, 11 effects: DELAY, DIST, EQUALISER, HARMONY, LOWPASS, HIGHPASS, SAMPLE, REVERB, RING, SSB, BALANCE).</li>
+          <li>Connect the EP-2350 over USB-C Web Serial (Chrome/Edge) for live control and saving, or export <code>config.json</code> for USB disk copy.</li>
+          <li>Design presets with AI (Claude, ChatGPT, Cursor, Claude Code, Gemini CLI) via the stateless remote MCP server at <code>https://ep-2350-fx-tool.xam-vz.workers.dev/mcp</code>.</li>
+        </ul>
+        <h2>Documentation &amp; Links</h2>
+        <ul>
+          <li><a href="https://ep-2350-fx-tool.xam-vz.workers.dev/llms.txt">LLMs Overview (llms.txt)</a></li>
+          <li><a href="https://ep-2350-fx-tool.xam-vz.workers.dev/llms-full.txt">Complete EP-2350 config.json Format Guide (llms-full.txt)</a></li>
+          <li><a href="https://ep-2350-presets-library.xam-vz.workers.dev/">EP-2350 Community Presets Library</a></li>
+          <li><a href="https://github.com/MaksimVerzakov/EP-2350-FX-Tool">Source Code on GitHub</a></li>
+        </ul>
+        <p>Enable JavaScript in your browser to launch the interactive EP-2350 FX Tool workbench.</p>
+      </main>
+    </noscript>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>
