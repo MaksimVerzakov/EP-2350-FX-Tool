@@ -94,7 +94,7 @@ const onePresetPack = (preset, name = 'TEST PACK') => JSON.stringify({ name, pre
 const tinyPack = onePresetPack({ pos: 0, list: [{ effect: 'DIST', amount: 10, mix: 0.5 }] });
 const baseEnv = {
   DB: db,
-  FX_TOOL_URL: 'https://ep-2350-fx-tool.xam-vz.workers.dev',
+  FX_TOOL_URL: 'https://ep2350.fans',
   ALLOW_UNVERIFIED_UPLOADS: 'true',
   USE_HASH_SALT: 'test-salt'
 };
@@ -226,7 +226,7 @@ let preset1ShareUrl = '';
   assert.strictEqual(created.hasLfo, true);
   assert.strictEqual(created.useCount, 0);
   assert.ok(created.shareHash.startsWith('#pack='));
-  assert.ok(created.fxToolUrl.startsWith('https://ep-2350-fx-tool.xam-vz.workers.dev/#pack='));
+  assert.ok(created.fxToolUrl.startsWith('https://ep2350.fans/#pack='));
   console.log(`✓ 3. Pack upload & metadata extraction verified (id=${preset1Id})`);
 }
 
@@ -326,11 +326,11 @@ let preset2Id = '';
   };
   const toB64Url = (text) =>
     Buffer.from(text).toString('base64').replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
-  const shareUrl = `https://ep-2350-fx-tool.xam-vz.workers.dev/#pack=${toB64Url(onePresetPack(rawPreset, 'RADIO PACK'))}`;
+  const shareUrl = `https://ep2350.fans/#pack=${toB64Url(onePresetPack(rawPreset, 'RADIO PACK'))}`;
 
   // Single presets are refused, both as a #preset= link and as a preset object
   for (const body of [
-    { title: 'Lone Link', shareUrl: `https://ep-2350-fx-tool.xam-vz.workers.dev/#preset=${toB64Url(JSON.stringify(rawPreset))}` },
+    { title: 'Lone Link', shareUrl: `https://ep2350.fans/#preset=${toB64Url(JSON.stringify(rawPreset))}` },
     { title: 'Lone Object', preset: rawPreset }
   ]) {
     const lone = await handleLibraryRequest(
@@ -497,7 +497,7 @@ let preset2Id = '';
 
 // 10. Dynamic SEO & GEO endpoints (/robots.txt, /sitemap.xml, /llms.txt) and HTML metadata enrichment
 {
-  const libraryOrigin = 'https://ep-2350-presets-library.xam-vz.workers.dev';
+  const libraryOrigin = 'https://library.ep2350.fans';
   const rawIndexHtml = fs.readFileSync(path.join(ROOT_DIR, 'library/index.html'), 'utf8');
   const seoEnv = {
     ...baseEnv,

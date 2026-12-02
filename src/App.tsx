@@ -883,7 +883,7 @@ export const App: React.FC = () => {
 
   const libraryUrl = (
     (import.meta.env.VITE_LIBRARY_URL as string | undefined) ||
-    'https://ep-2350-presets-library.xam-vz.workers.dev'
+    'https://library.ep2350.fans'
   ).replace(/\/+$/, '');
 
   const handlePublishPack = () => {

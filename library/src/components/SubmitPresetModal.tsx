@@ -329,7 +329,7 @@ export const SubmitPresetModal: React.FC<SubmitPresetModalProps> = ({
                 setShareUrl(e.target.value);
                 clearServerState();
               }}
-              placeholder="https://ep-2350-fx-tool.xam-vz.workers.dev/#pack=eyJ..."
+              placeholder="https://ep2350.fans/#pack=eyJ..."
               className={`${FIELD} mt-1 py-1.5 resize-y`}
             />
           </div>

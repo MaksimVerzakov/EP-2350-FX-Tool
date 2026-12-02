@@ -94,7 +94,7 @@ export async function fetchLibraryConfig(signal?: AbortSignal): Promise<LibraryC
   const res = await fetch('/api/config', { signal });
   if (!res.ok) {
     return {
-      fxToolUrl: 'https://ep-2350-fx-tool.xam-vz.workers.dev',
+      fxToolUrl: 'https://ep2350.fans',
       turnstileSiteKey: null,
       requiresTurnstile: false
     };

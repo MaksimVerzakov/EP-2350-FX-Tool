@@ -14,10 +14,10 @@ import { renderGuideHtml } from './guidePage';
  * src/mcp/formatGuide.ts so published documentation can never drift from the editor.
  */
 
-export const CANONICAL_APP_URL = 'https://ep-2350-fx-tool.xam-vz.workers.dev';
+export const CANONICAL_APP_URL = 'https://ep2350.fans';
 export const CANONICAL_GUIDE_URL = `${CANONICAL_APP_URL}/guide.html`;
 export const CANONICAL_MCP_URL = `${CANONICAL_APP_URL}/mcp`;
-export const PRESETS_LIBRARY_URL = 'https://ep-2350-presets-library.xam-vz.workers.dev';
+export const PRESETS_LIBRARY_URL = 'https://library.ep2350.fans';
 export const GITHUB_REPO_URL = 'https://github.com/MaksimVerzakov/EP-2350-FX-Tool';
 
 export interface GeoAsset {

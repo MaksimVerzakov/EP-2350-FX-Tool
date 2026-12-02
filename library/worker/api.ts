@@ -8,7 +8,7 @@ import {
 } from './presetMetadata';
 import { verifyTurnstileToken } from './turnstile';
 
-const DEFAULT_FX_TOOL_URL = 'https://ep-2350-fx-tool.xam-vz.workers.dev';
+const DEFAULT_FX_TOOL_URL = 'https://ep2350.fans';
 const MAX_UPLOAD_BODY_BYTES = 64 * 1024; // 64 KB cap (a full 4-preset pack is ~3 KB)
 const MAX_TITLE_LEN = 80;
 const MAX_DESCRIPTION_LEN = 500;

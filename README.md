@@ -2,11 +2,11 @@
 
 A companion web workbench, DSP audio engine, hardware validator, community presets library, and **MCP server for AI assistants** for designing, auditioning, and deploying effect packs on the [Teenage Engineering EP-2350 (Ting) fx mic](https://teenage.engineering/guides/ep-2350).
 
-- **Web App (Canonical)**: [ep-2350-fx-tool.xam-vz.workers.dev](https://ep-2350-fx-tool.xam-vz.workers.dev/) (GitHub Pages mirror: [maksimverzakov.github.io/EP-2350-FX-Tool](https://maksimverzakov.github.io/EP-2350-FX-Tool/))
-- **Community Presets Library**: [ep-2350-presets-library.xam-vz.workers.dev](https://ep-2350-presets-library.xam-vz.workers.dev/)
-- **EP-2350 `config.json` Reference & FAQ**: [ep-2350-fx-tool.xam-vz.workers.dev/guide.html](https://ep-2350-fx-tool.xam-vz.workers.dev/guide.html)
-- **MCP Server**: `https://ep-2350-fx-tool.xam-vz.workers.dev/mcp`
-- **LLM Documentation**: [`llms.txt`](https://ep-2350-fx-tool.xam-vz.workers.dev/llms.txt) · [`llms-full.txt`](https://ep-2350-fx-tool.xam-vz.workers.dev/llms-full.txt) · [Library `llms.txt`](https://ep-2350-presets-library.xam-vz.workers.dev/llms.txt)
+- **Web App (Canonical)**: [ep2350.fans](https://ep2350.fans/) (GitHub Pages mirror: [maksimverzakov.github.io/EP-2350-FX-Tool](https://maksimverzakov.github.io/EP-2350-FX-Tool/))
+- **Community Presets Library**: [library.ep2350.fans](https://library.ep2350.fans/)
+- **EP-2350 `config.json` Reference & FAQ**: [ep2350.fans/guide.html](https://ep2350.fans/guide.html)
+- **MCP Server**: `https://ep2350.fans/mcp`
+- **LLM Documentation**: [`llms.txt`](https://ep2350.fans/llms.txt) · [`llms-full.txt`](https://ep2350.fans/llms-full.txt) · [Library `llms.txt`](https://library.ep2350.fans/llms.txt)
 
 ---
 
@@ -35,12 +35,12 @@ A companion web workbench, DSP audio engine, hardware validator, community prese
 Add this link to your AI app as a connector (remote MCP server):
 
 ```
-https://ep-2350-fx-tool.xam-vz.workers.dev/mcp
+https://ep2350.fans/mcp
 ```
 
 - **Claude**: Settings › Connectors › Add custom connector.
 - **ChatGPT**: Settings › Apps & Connectors › Developer mode › Create.
-- **Agents** (Claude Code, Cursor, Gemini CLI and others): add it as a remote MCP server over HTTP, e.g. `claude mcp add --transport http ep2350 https://ep-2350-fx-tool.xam-vz.workers.dev/mcp`.
+- **Agents** (Claude Code, Cursor, Gemini CLI and others): add it as a remote MCP server over HTTP, e.g. `claude mcp add --transport http ep2350 https://ep2350.fans/mcp`.
 
 Then ask for a sound ("a broken radio voice that gets clearer when I squeeze the handle"). The server gives the assistant three tools:
 
@@ -52,9 +52,9 @@ Then ask for a sound ("a broken radio voice that gets clearer when I squeeze the
 
 The server is stateless, needs no account and runs on a Cloudflare Worker next to the web app (`src/mcp/`). It uses the same effect registry and validation code as the editor.
 
-It logs one short line per message (tool, client, verdict and issue codes, never the pack itself) and keeps it for 7 days. See the [privacy policy](https://ep-2350-fx-tool.xam-vz.workers.dev/privacy/) and [terms of use](https://ep-2350-fx-tool.xam-vz.workers.dev/terms/). `server.json` describes the server for the [MCP Registry](https://registry.modelcontextprotocol.io/).
+It logs one short line per message (tool, client, verdict and issue codes, never the pack itself) and keeps it for 7 days. See the [privacy policy](https://ep2350.fans/privacy/) and [terms of use](https://ep2350.fans/terms/). `server.json` describes the server for the [MCP Registry](https://registry.modelcontextprotocol.io/).
 
-Share links open the web app on the Worker's address (`ep-2350-fx-tool.xam-vz.workers.dev`), or on `EP2350_UI_URL` when that variable is set. Browsers keep saved data separately for each address, so packs opened there appear in Your Packs on that address, not on the GitHub Pages copy.
+Share links open the web app on the Worker's address (`ep2350.fans`), or on `EP2350_UI_URL` when that variable is set. Browsers keep saved data separately for each address, so packs opened there appear in Your Packs on that address, not on the GitHub Pages copy.
 
 ---
 

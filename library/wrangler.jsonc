@@ -23,8 +23,8 @@
     }
   ],
   "vars": {
-    "FX_TOOL_URL": "https://ep-2350-fx-tool.xam-vz.workers.dev",
-    "LIBRARY_URL": "https://ep-2350-presets-library.xam-vz.workers.dev",
+    "FX_TOOL_URL": "https://ep2350.fans",
+    "LIBRARY_URL": "https://library.ep2350.fans",
     "TURNSTILE_SITE_KEY": "0x4AAAAAAGWf2InBrmFP4IEu"
   },
   "observability": {
