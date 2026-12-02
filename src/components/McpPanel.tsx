@@ -152,6 +152,17 @@ export const McpPanel: React.FC<McpPanelProps> = ({ theme = 'fx' }) => {
               ))}
             </ul>
           </section>
+
+          <p className={`font-mono text-te-xs leading-snug ${mutedText}`} data-testid="mcp-legal">
+            No account needed. The server never stores your packs.{' '}
+            <a href="privacy/" className="underline underline-offset-2 hover:text-te-accent">
+              Privacy policy
+            </a>
+            {' · '}
+            <a href="terms/" className="underline underline-offset-2 hover:text-te-accent">
+              Terms
+            </a>
+          </p>
         </div>
       </div>
     </div>

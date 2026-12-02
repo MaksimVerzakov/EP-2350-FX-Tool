@@ -3260,6 +3260,21 @@ console.log('✓ Suite 28: Mic opens only while the handle is squeezed; samples 
 
   const sitemap = renderSitemapXml();
   assert.ok(sitemap.includes(`<loc>${CANONICAL_APP_URL}/</loc>`), 'sitemap.xml must list the canonical homepage');
+  for (const page of ['privacy', 'terms']) {
+    assert.ok(sitemap.includes(`<loc>${CANONICAL_APP_URL}/${page}/</loc>`), `sitemap.xml must list /${page}/`);
+    const html = fs.readFileSync(path.join(ROOT_DIR, 'public', page, 'index.html'), 'utf8');
+    assert.ok(html.startsWith('<!doctype html>') && html.includes('../legal.css'), `public/${page}/index.html must be a styled page`);
+    assert.ok(html.includes('github.com/MaksimVerzakov/EP-2350-FX-Tool/issues'), `${page} page must give a contact`);
+  }
+
+  // Directory listing assets: square icon and MCP Registry server.json pointing at the live endpoint
+  const iconPng = fs.readFileSync(path.join(ROOT_DIR, 'public', 'icon.png'));
+  assert.strictEqual(iconPng.readUInt32BE(16), 512, 'icon.png must be 512px wide');
+  assert.strictEqual(iconPng.readUInt32BE(20), 512, 'icon.png must be 512px tall');
+  const serverJson = JSON.parse(fs.readFileSync(path.join(ROOT_DIR, 'server.json'), 'utf8'));
+  assert.match(serverJson.name, /^io\.github\.MaksimVerzakov\/[a-z0-9-]+$/);
+  assert.ok(serverJson.description.length <= 100, 'Registry descriptions are at most 100 characters');
+  assert.deepStrictEqual(serverJson.remotes, [{ type: 'streamable-http', url: CANONICAL_MCP_URL }]);
 
   const llms = renderLlmsTxt();
   assert.ok(llms.startsWith('# EP-2350 FX Tool'), 'llms.txt must start with H1 title');

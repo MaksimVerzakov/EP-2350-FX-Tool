@@ -1,0 +1,140 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Privacy policy · EP-2350 FX Tool</title>
+    <meta name="description" content="What the EP-2350 FX Tool web app and its MCP server collect, why, and how long it is kept." />
+    <meta name="theme-color" content="#f15a22" />
+    <link rel="icon" type="image/svg+xml" href="../icon.svg" />
+    <link rel="canonical" href="https://ep-2350-fx-tool.xam-vz.workers.dev/privacy/" />
+    <link rel="stylesheet" href="../legal.css" />
+  </head>
+  <body>
+    <main>
+      <a class="home" href="../">EP-2350 FX Tool</a>
+
+      <h1>Privacy policy</h1>
+      <p class="updated">Last updated 3 December 2026</p>
+
+      <div class="summary">
+        <p><strong>In short:</strong></p>
+        <ul>
+          <li>There are no accounts. Nothing asks for your name or email.</li>
+          <li>The packs and samples you make stay in your browser.</li>
+          <li>The MCP server keeps a short technical log for 7 days. It never stores the packs you send it, or your IP address.</li>
+          <li>The web app uses Google Analytics to count visits.</li>
+        </ul>
+      </div>
+
+      <h2>Who this covers</h2>
+      <p>
+        This policy covers the EP-2350 FX Tool: the web app at
+        <code>ep-2350-fx-tool.xam-vz.workers.dev</code> (and its copy at
+        <code>maksimverzakov.github.io/EP-2350-FX-Tool</code>) and the MCP server at
+        <code>ep-2350-fx-tool.xam-vz.workers.dev/mcp</code> that AI assistants such as Claude and ChatGPT connect to.
+      </p>
+      <p>
+        The tool is made and run by Maksim Verzakov, an independent developer. It is not made by, or affiliated with,
+        Teenage Engineering. The EP-2350 Presets Library is a separate site and is not covered here.
+      </p>
+
+      <h2>The web app</h2>
+
+      <h3>Stored in your browser, not on a server</h3>
+      <ul>
+        <li><strong>Packs and presets</strong> you create, import or open from a share link.</li>
+        <li><strong>WAV samples</strong> you load, so they survive a page reload.</li>
+        <li><strong>Settings</strong> such as the colour theme.</li>
+      </ul>
+      <p>
+        These stay on your device in your browser's storage. Clearing your site data for this address deletes them.
+        Share links carry the pack after the <code>#</code> in the address, a part browsers never send to a server.
+      </p>
+
+      <h3>Talking to your mic</h3>
+      <p>
+        When you connect an EP-2350 over USB, the app talks to it directly from your browser using Web Serial. Files you
+        send to the mic go straight from your computer to the device and pass through no server.
+      </p>
+
+      <h3>Visit statistics</h3>
+      <p>
+        The web app uses <a href="https://policies.google.com/privacy">Google Analytics</a> to count visits and see
+        which features are used. Google Analytics sets cookies and receives your IP address, browser details and the
+        pages you view. Google says it does not store the IP address. You can block it with a content blocker or
+        Google's <a href="https://tools.google.com/dlpage/gaoptout">opt-out add-on</a>, and the app works the same
+        either way.
+      </p>
+
+      <h3>Fonts</h3>
+      <p>
+        One typeface (IBM Plex Mono) loads from Google Fonts, so Google receives your IP address and browser details
+        when the page loads. See the <a href="https://developers.google.com/fonts/faq/privacy">Google Fonts privacy FAQ</a>.
+      </p>
+
+      <h2>The MCP server</h2>
+      <p>
+        The MCP server needs no account or sign-in. It checks packs that an AI assistant writes and returns a link
+        that opens them in the web app. It keeps no state between requests.
+      </p>
+
+      <h3>What the server logs</h3>
+      <p>For each message it receives, the server writes one log line with:</p>
+      <ul>
+        <li>which tool was called (for example, checking a pack or fetching an example);</li>
+        <li>the name and version of the AI app making the call, and its user agent;</li>
+        <li>for a checked pack: its size in characters, whether it was valid, and short codes for any problems found;</li>
+        <li>the response status, how long it took, and Cloudflare's request ID.</li>
+      </ul>
+      <p>
+        The server does <strong>not</strong> log the content of the packs you send, your conversation with the
+        assistant, or your IP address.
+      </p>
+
+      <h3>Hosting records</h3>
+      <p>
+        The site and the server run on <a href="https://www.cloudflare.com/privacypolicy/">Cloudflare</a>. Cloudflare
+        processes every request to deliver it, and also records basic details of each request to the MCP server, such
+        as the time, address requested and response status. These records and the log lines above are kept for
+        <strong>7 days</strong> and then deleted automatically. The GitHub Pages copy is hosted by
+        <a href="https://docs.github.com/en/site-policy/privacy-policies/github-general-privacy-statement">GitHub</a>.
+      </p>
+
+      <h3>Why it is kept</h3>
+      <p>
+        The logs are used only to keep the server working: to spot errors, see which AI apps connect, and improve the
+        pack checks. They are not sold, shared or used for advertising.
+      </p>
+
+      <h2>Your choices</h2>
+      <ul>
+        <li>Your packs and samples live in your browser, so you control them: clear site data to delete them.</li>
+        <li>Block Google Analytics with a content blocker or Google's opt-out add-on.</li>
+        <li>
+          Because there are no accounts, server logs can't be linked to you by name. If you want to ask about them,
+          open an issue on GitHub (see below) and they can be looked up by time and request ID within the 7 days.
+        </li>
+      </ul>
+
+      <h2>Children</h2>
+      <p>The tool is not aimed at children and does not knowingly collect information about them.</p>
+
+      <h2>Changes</h2>
+      <p>
+        If what the tool collects changes, this page will be updated and the date at the top changed. The full history
+        of this page is in the project's public repository.
+      </p>
+
+      <h2>Contact</h2>
+      <p>
+        Questions or requests: open an issue at
+        <a href="https://github.com/MaksimVerzakov/EP-2350-FX-Tool/issues">github.com/MaksimVerzakov/EP-2350-FX-Tool/issues</a>.
+      </p>
+
+      <footer>
+        <a href="../terms/">Terms of use</a> · <a href="../">Back to the FX Tool</a>
+      </footer>
+    </main>
+  </body>
+</html>

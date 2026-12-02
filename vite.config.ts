@@ -77,11 +77,29 @@ function serveDevMcpPlugin(): Plugin {
   };
 }
 
+/**
+ * Serves the static legal pages (public/privacy/, public/terms/) at their folder URLs in `vite dev`,
+ * as Cloudflare and GitHub Pages do in production, instead of falling back to the app.
+ */
+function serveDevLegalPagesPlugin(): Plugin {
+  return {
+    name: 'ep2350-dev-legal-pages',
+    configureServer(server) {
+      server.middlewares.use((req, _res, next) => {
+        const [reqPath, query] = (req.url || '/').split('?');
+        const page = reqPath.match(/^\/(privacy|terms)\/?$/)?.[1];
+        if (page) req.url = `/${page}/index.html${query ? `?${query}` : ''}`;
+        next();
+      });
+    }
+  };
+}
+
 const appVersion = resolveAppVersion(process.cwd());
 
 export default defineConfig({
   base: './',
-  plugins: [react(), serveDevMcpPlugin(), serveDevGeoPlugin()],
+  plugins: [react(), serveDevMcpPlugin(), serveDevGeoPlugin(), serveDevLegalPagesPlugin()],
   define: {
     __APP_VERSION__: JSON.stringify(appVersion)
   },

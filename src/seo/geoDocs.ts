@@ -72,6 +72,13 @@ export function renderSitemapXml(canonicalUrl: string = CANONICAL_APP_URL): stri
     '    <changefreq>weekly</changefreq>',
     '    <priority>1.0</priority>',
     '  </url>',
+    ...['privacy', 'terms'].flatMap((page) => [
+      '  <url>',
+      `    <loc>${base}/${page}/</loc>`,
+      '    <changefreq>yearly</changefreq>',
+      '    <priority>0.2</priority>',
+      '  </url>'
+    ]),
     '</urlset>',
     ''
   ].join('\n');

@@ -1,0 +1,22 @@
+{
+  "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
+  "name": "io.github.MaksimVerzakov/ep2350-sound-designer",
+  "title": "EP-2350 Sound Designer",
+  "description": "Designs and checks effect packs for the Teenage Engineering EP-2350 fx mic.",
+  "version": "1.0.0",
+  "websiteUrl": "https://ep-2350-fx-tool.xam-vz.workers.dev/",
+  "icons": [
+    { "src": "https://ep-2350-fx-tool.xam-vz.workers.dev/icon.png", "mimeType": "image/png", "sizes": ["512x512"] },
+    { "src": "https://ep-2350-fx-tool.xam-vz.workers.dev/icon.svg", "mimeType": "image/svg+xml", "sizes": ["any"] }
+  ],
+  "repository": {
+    "url": "https://github.com/MaksimVerzakov/EP-2350-FX-Tool",
+    "source": "github"
+  },
+  "remotes": [
+    {
+      "type": "streamable-http",
+      "url": "https://ep-2350-fx-tool.xam-vz.workers.dev/mcp"
+    }
+  ]
+}

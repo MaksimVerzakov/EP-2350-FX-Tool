@@ -49,6 +49,8 @@ Then ask for a sound ("a broken radio voice that gets clearer when I squeeze the
 
 The server is stateless, needs no account and runs on a Cloudflare Worker next to the web app (`src/mcp/`). It uses the same effect registry and validation code as the editor.
 
+It logs one short line per message (tool, client, verdict and issue codes, never the pack itself) and keeps it for 7 days. See the [privacy policy](https://ep-2350-fx-tool.xam-vz.workers.dev/privacy/) and [terms of use](https://ep-2350-fx-tool.xam-vz.workers.dev/terms/). `server.json` describes the server for the [MCP Registry](https://registry.modelcontextprotocol.io/).
+
 Share links open the web app on the Worker's address (`ep-2350-fx-tool.xam-vz.workers.dev`), or on `EP2350_UI_URL` when that variable is set. Browsers keep saved data separately for each address, so packs opened there appear in Your Packs on that address, not on the GitHub Pages copy.
 
 ---
