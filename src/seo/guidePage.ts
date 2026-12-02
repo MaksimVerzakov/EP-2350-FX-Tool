@@ -964,14 +964,28 @@ export function renderGuideHtml(opts: GuidePageOptions): string {
         // Copy buttons: hidden until script runs, so the page still reads cleanly without JavaScript.
         document.querySelectorAll('.copy').forEach(function (btn) {
           btn.hidden = false;
+          function flash(label) {
+            btn.setAttribute('data-copied', '');
+            btn.textContent = label;
+            setTimeout(function () { btn.removeAttribute('data-copied'); btn.textContent = 'Copy'; }, 1600);
+          }
           btn.addEventListener('click', function () {
             var target = document.getElementById(btn.getAttribute('data-target'));
-            if (!target || !navigator.clipboard) return;
-            navigator.clipboard.writeText(target.textContent.trim()).then(function () {
-              btn.setAttribute('data-copied', '');
-              btn.textContent = 'Copied';
-              setTimeout(function () { btn.removeAttribute('data-copied'); btn.textContent = 'Copy'; }, 1600);
-            });
+            if (!target) return;
+            // Fallback when the Clipboard API is missing or refused: select the text and try execCommand,
+            // so the reader can at least press Cmd/Ctrl+C.
+            function fallback() {
+              var range = document.createRange();
+              range.selectNodeContents(target);
+              var sel = window.getSelection();
+              sel.removeAllRanges();
+              sel.addRange(range);
+              var ok = false;
+              try { ok = document.execCommand('copy'); } catch (e) {}
+              flash(ok ? 'Copied' : 'Selected');
+            }
+            if (!navigator.clipboard) return fallback();
+            navigator.clipboard.writeText(target.textContent.trim()).then(function () { flash('Copied'); }, fallback);
           });
         });
 
