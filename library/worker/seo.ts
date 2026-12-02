@@ -92,9 +92,14 @@ function extractPresetNames(configJson: string): string[] {
   }
 }
 
-function toIsoDate(epochSeconds: number): string {
-  if (!Number.isFinite(epochSeconds) || epochSeconds <= 0) return '';
-  return new Date(epochSeconds * 1000).toISOString().slice(0, 10);
+function toIsoDate(epoch: number): string {
+  if (!Number.isFinite(epoch) || epoch <= 0) return '';
+  // D1 created_at is stored in milliseconds (Date.now()), while legacy rows may use seconds.
+  const ms = epoch >= 1e12 ? epoch : epoch * 1000;
+  const date = new Date(ms);
+  if (Number.isNaN(date.getTime())) return '';
+  const iso = date.toISOString().slice(0, 10);
+  return /^\d{4}-\d{2}-\d{2}$/.test(iso) ? iso : '';
 }
 
 export function handleLibraryRobotsTxt(libraryBaseUrl: string): Response {
