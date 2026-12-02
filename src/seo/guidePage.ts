@@ -3,8 +3,9 @@ import { TE_GUIDE_URL } from '../mcp/formatGuide';
 import type { EffectMeta } from '../types/config';
 
 /**
- * Renders a standalone, zero-JavaScript, crawlable HTML reference & FAQ page (`guide.html`)
- * for the Teenage Engineering EP-2350 (Ting) fx mic and EP-2350 FX Tool.
+ * Renders the standalone, crawlable HTML reference & FAQ page (`guide.html`) for the Teenage
+ * Engineering EP-2350 (Ting) fx mic, in the FX tool's and library's visual system. A small inline
+ * script only adds copy buttons and contents highlighting; the page reads fully without it.
  *
  * All effect parameter tables, ranges, defaults, modulation depths, and hardware single-instance
  * constraints are generated directly from EFFECTS_REGISTRY so the guide never drifts from the
@@ -41,24 +42,27 @@ function configDepth(effect: string, param: string): string {
   return `${num(d.min * k)} .. ${num(d.max * k)}${unit}`;
 }
 
-function renderEffectCard(meta: EffectMeta): string {
+const pad2 = (n: number) => String(n).padStart(2, '0');
+
+/** One effect, drawn like an effect block in the FX tool's chain editor. */
+function renderEffectCard(meta: EffectMeta, index: number): string {
   const id = `fx-${meta.type.toLowerCase()}`;
-  const badge = meta.singleInstance
-    ? '<span class="badge badge-warn">At most 1 per preset</span>'
-    : '<span class="badge">Repeatable</span>';
+  const tag = meta.singleInstance
+    ? '<span class="tag tag-accent" title="Single-instance effect">Max 1 per preset</span>'
+    : '<span class="tag">Repeatable</span>';
 
   const body =
     meta.params.length === 0
-      ? '<p class="muted">No parameters.</p>'
+      ? '<p class="muted fx-empty">No parameters. Place the row where the trigger sample should enter the chain.</p>'
       : `<div class="table-wrap">
-          <table>
+          <table class="param-table">
             <thead>
               <tr>
-                <th>Parameter</th>
-                <th>Meaning</th>
-                <th>config.json Range</th>
-                <th>Default</th>
-                <th>Modulation Depth</th>
+                <th scope="col">Parameter</th>
+                <th scope="col">What it does</th>
+                <th scope="col">Range</th>
+                <th scope="col">Default</th>
+                <th scope="col">Mod depth</th>
               </tr>
             </thead>
             <tbody>
@@ -69,17 +73,17 @@ function renderEffectCard(meta: EffectMeta): string {
                   const unit = p.unit === '%' || normalized ? '' : p.unit ? ` ${p.unit}` : '';
                   const ends =
                     normalized && p.displayScale
-                      ? ` <span class="muted">(${escapeHtml(p.displayScale(p.min))} to ${escapeHtml(p.displayScale(p.max))})</span>`
+                      ? `<span class="cell-note">${escapeHtml(p.displayScale(p.min))} to ${escapeHtml(p.displayScale(p.max))}</span>`
                       : '';
                   const optionalNote = p.optional
-                    ? ' <span class="muted">(optional: omit to keep mic default)</span>'
+                    ? '<span class="cell-note">Optional: omit to keep the mic default.</span>'
                     : '';
                   return `<tr>
-                    <td><code>${escapeHtml(p.name)}</code></td>
-                    <td>${escapeHtml(p.label.toLowerCase())}${optionalNote}</td>
-                    <td><code>${escapeHtml(r.min)} .. ${escapeHtml(r.max)}${escapeHtml(unit)}</code>${ends}</td>
-                    <td><code>${escapeHtml(r.def)}</code></td>
-                    <td><code>${escapeHtml(configDepth(meta.type, p.name))}</code></td>
+                    <th scope="row" data-label="Parameter"><code>${escapeHtml(p.name)}</code></th>
+                    <td data-label="What it does">${escapeHtml(p.label.charAt(0) + p.label.slice(1).toLowerCase())}${optionalNote}</td>
+                    <td data-label="Range"><span class="num">${escapeHtml(r.min)} .. ${escapeHtml(r.max)}${escapeHtml(unit)}</span>${ends}</td>
+                    <td data-label="Default"><span class="num">${escapeHtml(r.def)}</span></td>
+                    <td data-label="Mod depth"><span class="num">${escapeHtml(configDepth(meta.type, p.name))}</span></td>
                   </tr>`;
                 })
                 .join('\n')}
@@ -87,12 +91,13 @@ function renderEffectCard(meta: EffectMeta): string {
           </table>
         </div>`;
 
-  return `<article class="card fx-card" id="${id}">
-    <div class="fx-header">
-      <h3><code>${escapeHtml(meta.type)}</code> <span class="fx-display">— ${escapeHtml(meta.displayName)}</span></h3>
-      ${badge}
-    </div>
-    <p>${escapeHtml(meta.description)}</p>
+  return `<article class="fx" id="${id}" aria-labelledby="${id}-h">
+    <header class="fx-head">
+      <h3 id="${id}-h"><span class="fx-num">${pad2(index + 1)}.</span>${escapeHtml(meta.displayName)}</h3>
+      <code class="fx-type">"effect": "${escapeHtml(meta.type)}"</code>
+      ${tag}
+    </header>
+    <p class="fx-desc">${escapeHtml(meta.description)}</p>
     ${body}
   </article>`;
 }
@@ -183,6 +188,53 @@ const FAQ_ITEMS = [
     q: 'How can I ask Claude, ChatGPT, or Cursor to design EP-2350 presets for me?',
     a: 'Add https://ep2350.fans/mcp as a remote MCP server in your AI client. Describe the vocal effect you want; the assistant reads the live format guide, checks your pack with validate_pack, and returns a clickable share URL that opens directly in the web workbench.'
   }
+];
+
+/** Guide sections, in order: drives the contents list and each block's numbered header plate. */
+const SECTIONS = [
+  { id: 'rules', short: 'Rules & limits', title: 'Hardware rules & limits' },
+  { id: 'example', short: 'Example pack', title: 'Complete config.json example' },
+  { id: 'scales', short: 'Scales & buses', title: 'Parameter scales & buses' },
+  { id: 'modulations', short: 'Modulation', title: 'Handle, shake, LFO & trigger' },
+  { id: 'effects', short: 'Effects', title: 'All hardware effects' },
+  { id: 'usb-c', short: 'Load via USB-C', title: 'Loading presets via USB-C' },
+  { id: 'mcp', short: 'AI design (MCP)', title: 'Designing presets with AI (MCP)' },
+  { id: 'faq', short: 'FAQ', title: 'Frequently asked questions' }
+] as const;
+
+type SectionId = (typeof SECTIONS)[number]['id'];
+
+/** Opens a numbered content block: raised face, orange header plate with a link to itself. */
+function sectionOpen(id: SectionId): string {
+  const i = SECTIONS.findIndex((s) => s.id === id);
+  const s = SECTIONS[i];
+  return `<section class="bevel" id="${s.id}" aria-labelledby="${s.id}-h">
+            <div class="face">
+              <h2 class="plate" id="${s.id}-h"><span class="plate-num">${pad2(i + 1)}</span><span class="plate-title">${escapeHtml(s.title)}</span><a class="anchor" href="#${s.id}" aria-label="Link to this section">#</a></h2>
+              <div class="body">`;
+}
+
+const SECTION_CLOSE = `</div>
+            </div>
+          </section>`;
+
+/** Copy button for a <pre>; hidden until the inline script enables it. */
+const copyButton = (targetId: string) =>
+  `<button type="button" class="btn btn-ink btn-sm copy" data-target="${targetId}" hidden>Copy</button>`;
+
+const EXT_ICON =
+  '<svg class="ext" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M5 2H2v8h8V7M7 2h3v3M10 2 5.5 6.5"/></svg>';
+
+/** Normalized cutoff value → frequency, Hz = 20 × 1000^value. */
+const CUTOFF_STEPS: ReadonlyArray<readonly [string, string]> = [
+  ['0.00', '20 Hz'],
+  ['0.25', '~110 Hz'],
+  ['0.40', '~320 Hz'],
+  ['0.50', '~630 Hz'],
+  ['0.60', '~1.3 kHz'],
+  ['0.70', '~2.5 kHz'],
+  ['0.75', '~3.6 kHz'],
+  ['1.00', '20 kHz']
 ];
 
 export function renderGuideHtml(opts: GuidePageOptions): string {
@@ -302,481 +354,657 @@ export function renderGuideHtml(opts: GuidePageOptions): string {
     <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:ital,wght@0,400;0,600;0,700;1,400&display=swap" rel="stylesheet" />
 
     <style>
+      /*
+       * Same visual system as the FX tool and the Presets Library (src/styles/te-theme.css, FX theme):
+       * grey grid paper, white blocks with a 1px black outline and a 5px 45° bevel, orange header plates,
+       * TechnoType for labels and IBM Plex Mono for text and values.
+       */
+      @font-face { font-family: 'TechnoType-bold'; src: url('fonts/Technotype-Bold.woff2') format('woff2'); font-weight: 700; font-display: swap; }
+      @font-face { font-family: 'TechnoType-medium'; src: url('fonts/Technotype-Medium.woff2') format('woff2'); font-weight: 500; font-display: swap; }
+      @font-face { font-family: 'TechnoType-regular'; src: url('fonts/Technotype-Regular.woff2') format('woff2'); font-weight: 400; font-display: swap; }
+
       :root {
-        --bg: #dcdad3;
-        --surface: #eceae4;
-        --field: #f8f7f3;
-        --ink: #16171a;
-        --muted: #50535b;
-        --rule: #c5c2b9;
+        --grid: 25px;
+        --grid-line-width: 0.5px;
+        --paper: #abb5ba;
+        --grid-line: #d7dadb;
         --accent: #f15a22;
+        --accent-hover: #ff6b35;
+        --accent-deep: #b83d10;
+        --edge: #141617;
+        --ink: #141617;
+        --ink-hover: #232628;
+        --muted: #5f6466;
+        --surface: #ffffff;
+        --canvas: #eceeed;
+        --face: #e5e6e6;
+        --bevel: #d8dad9;
+        --field: #f8f9f8;
+        --rule: #e2e4e2;
+        --line: #d2d5d2;
+        --readout: #e5e6e6;
+        --label: 'TechnoType-medium', -apple-system, BlinkMacSystemFont, 'Helvetica Neue', Arial, sans-serif;
+        --display: 'TechnoType-bold', -apple-system, BlinkMacSystemFont, 'Helvetica Neue', Arial, sans-serif;
+        --mono: 'IBM Plex Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
       }
+      @media (max-resolution: 1.5dppx) { :root { --grid-line-width: 1px; } }
+
       * { box-sizing: border-box; }
-      html { scroll-behavior: smooth; }
+      html {
+        background-color: var(--paper);
+        background-image:
+          linear-gradient(to right, var(--grid-line) var(--grid-line-width), transparent var(--grid-line-width)),
+          linear-gradient(to bottom, var(--grid-line) var(--grid-line-width), transparent var(--grid-line-width));
+        background-size: var(--grid) var(--grid);
+        scroll-behavior: smooth;
+        scroll-padding-top: 20px;
+      }
+      @media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } }
       body {
         margin: 0;
-        background-color: var(--bg);
-        background-image:
-          linear-gradient(to right, rgba(22, 23, 26, 0.05) 1px, transparent 1px),
-          linear-gradient(to bottom, rgba(22, 23, 26, 0.05) 1px, transparent 1px);
-        background-size: 25px 25px;
         color: var(--ink);
-        font-family: 'IBM Plex Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
-        font-size: 14px;
-        line-height: 1.65;
+        font: 13px/1.7 var(--mono);
+        -webkit-font-smoothing: antialiased;
+        -moz-osx-font-smoothing: grayscale;
       }
-      a { color: var(--ink); text-decoration-thickness: 1.5px; text-underline-offset: 2px; }
-      a:hover { color: var(--accent); }
+      a { color: inherit; text-decoration-thickness: 1px; text-underline-offset: 3px; }
+      a:hover { color: var(--accent-deep); }
+      :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+      p { margin: 0 0 12px; max-width: 74ch; }
+      p:last-child { margin-bottom: 0; }
+      ul, ol { margin: 0 0 12px; padding-left: 1.4em; }
+      li { margin-bottom: 6px; max-width: 72ch; }
+      li::marker { color: var(--accent); font-weight: 700; }
+      strong { font-weight: 700; }
       code {
+        font-family: var(--mono);
+        font-size: 0.94em;
         background: var(--field);
         border: 1px solid var(--rule);
-        padding: 0.08rem 0.32rem;
-        font-size: 0.92em;
+        padding: 0 4px;
+        overflow-wrap: anywhere;
+        /* config.json keys are case-sensitive: never let an uppercase label restyle them. */
+        text-transform: none;
+        letter-spacing: 0;
       }
-      pre {
-        margin: 1rem 0 0;
-        padding: 1rem;
-        background: var(--ink);
-        color: #f4f3ef;
-        border: 2px solid var(--ink);
-        overflow-x: auto;
-        font-size: 12.5px;
-        line-height: 1.5;
-      }
-      pre code {
-        background: transparent;
-        border: 0;
-        padding: 0;
-        color: inherit;
-      }
-      .topbar {
-        background: var(--ink);
-        color: var(--surface);
-        border-bottom: 3px solid var(--ink);
-        position: sticky;
-        top: 0;
-        z-index: 20;
-      }
-      .topbar-inner {
-        max-width: 1020px;
-        margin: 0 auto;
-        padding: 0.75rem 1.25rem;
-        display: flex;
-        flex-wrap: wrap;
-        align-items: center;
-        justify-content: space-between;
-        gap: 0.75rem;
-      }
-      .brand {
-        display: inline-flex;
-        align-items: center;
-        gap: 0.6rem;
-        color: var(--surface);
-        text-decoration: none;
-        font-weight: 700;
-        letter-spacing: 0.1em;
-        text-transform: uppercase;
-      }
-      .brand:hover { color: #ffffff; }
-      .brand-dot {
-        width: 16px;
-        height: 16px;
-        border-radius: 50%;
-        background: var(--accent);
-        display: inline-flex;
-        align-items: center;
-        justify-content: center;
-      }
-      .brand-dot::after {
-        content: '';
-        width: 6px;
-        height: 6px;
-        border-radius: 50%;
-        background: var(--ink);
-      }
-      .top-links {
-        display: flex;
-        flex-wrap: wrap;
-        align-items: center;
-        gap: 0.6rem;
-      }
-      .btn {
-        display: inline-flex;
-        align-items: center;
-        gap: 0.4rem;
-        padding: 0.45rem 0.85rem;
-        border: 2px solid var(--ink);
-        background: var(--field);
-        color: var(--ink);
-        font-weight: 700;
-        font-size: 12px;
-        letter-spacing: 0.08em;
-        text-transform: uppercase;
-        text-decoration: none;
-        box-shadow: 3px 3px 0 var(--ink);
-      }
-      .btn:hover { background: var(--accent); color: #ffffff; }
-      .btn-accent {
-        background: var(--accent);
-        color: #ffffff;
-        border-color: var(--accent);
-        box-shadow: none;
-      }
-      .btn-accent:hover { background: #d94a16; color: #ffffff; }
-      .btn-ghost {
-        background: transparent;
-        color: var(--surface);
-        border-color: rgba(236, 234, 228, 0.35);
-        box-shadow: none;
-      }
-      .btn-ghost:hover { border-color: var(--accent); color: var(--accent); background: transparent; }
-      .container {
-        max-width: 1020px;
-        margin: 0 auto;
-        padding: 1.75rem 1.25rem 3.5rem;
-        display: flex;
-        flex-direction: column;
-        gap: 1.5rem;
-      }
-      .card {
-        background: var(--surface);
-        border: 2px solid var(--ink);
-        box-shadow: 6px 6px 0 var(--ink);
-        padding: 1.4rem 1.5rem;
-      }
-      .kicker {
-        display: inline-block;
-        background: var(--accent);
-        color: #ffffff;
-        font-size: 11px;
-        font-weight: 700;
-        letter-spacing: 0.12em;
-        text-transform: uppercase;
-        padding: 0.2rem 0.55rem;
-        margin-bottom: 0.75rem;
-      }
-      h1 {
-        margin: 0 0 0.75rem;
-        font-family: -apple-system, BlinkMacSystemFont, 'Helvetica Neue', Arial, sans-serif;
-        font-size: clamp(1.9rem, 4vw, 2.75rem);
-        line-height: 1.08;
-        letter-spacing: -0.025em;
-      }
-      h2 {
-        margin: 0 0 0.85rem;
-        padding-bottom: 0.45rem;
-        border-bottom: 2px solid var(--ink);
-        font-size: 1.05rem;
-        letter-spacing: 0.08em;
-        text-transform: uppercase;
-      }
-      h3 {
-        margin: 0;
-        font-size: 0.98rem;
-      }
-      p { margin: 0 0 0.75rem; }
-      p:last-child { margin-bottom: 0; }
-      ul, ol { margin: 0.4rem 0 0; padding-left: 1.35rem; }
-      li { margin-bottom: 0.45rem; }
-      .lead { font-size: 15px; color: #26282d; max-width: 78ch; }
       .muted { color: var(--muted); }
-      .cta-row {
-        display: flex;
-        flex-wrap: wrap;
-        gap: 0.75rem;
-        margin-top: 1.1rem;
+      .skip {
+        position: absolute; left: 12px; top: -40px; z-index: 50;
+        padding: 6px 12px; background: var(--ink); color: #fff;
+        font: 11px var(--label); letter-spacing: 0.08em; text-transform: uppercase; text-decoration: none;
       }
-      .toc-grid {
-        display: grid;
-        grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
-        gap: 0.5rem 1.25rem;
-        list-style: none;
-        padding: 0;
-        margin: 0;
+      .skip:focus { top: 12px; color: #fff; }
+
+      /* Page frame: the FX tool's 1056px layout width. */
+      .page { max-width: 1106px; margin: 0 auto; padding: 50px 25px 75px; }
+
+      /* Raised block: 5px 45° bevel on the right and bottom (te-theme.css .te-bevel-frame). */
+      .bevel { position: relative; padding: 0 5px 5px 0; }
+      .bevel::before, .bevel::after {
+        content: ''; position: absolute; pointer-events: none;
+        background: var(--bevel); border: 1px solid var(--edge);
       }
-      .pill-row {
-        display: flex;
-        flex-wrap: wrap;
-        gap: 0.45rem;
-        margin-top: 0.85rem;
+      .bevel::before { left: 2.5px; right: 2.5px; bottom: 0; height: 5px; border-top: 0; transform: skewX(45deg); }
+      .bevel::after { top: 2.5px; bottom: 2.5px; right: 0; width: 5px; border-left: 0; transform: skewY(45deg); }
+      .face { position: relative; z-index: 1; background: var(--surface); border: 1px solid var(--edge); }
+
+      /* Screw holes in module corners. */
+      .screws { position: relative; }
+      .screws::before, .screws::after {
+        content: ''; position: absolute; top: 7px; width: 11px; height: 11px;
+        border: 1px solid rgba(20, 22, 23, 0.4); border-radius: 50%; pointer-events: none;
       }
-      .pill {
-        display: inline-block;
-        padding: 0.22rem 0.55rem;
-        border: 1.5px solid var(--ink);
-        background: var(--field);
-        font-size: 12px;
-        font-weight: 700;
-        text-decoration: none;
+      .screws::before { left: 7px; }
+      .screws::after { right: 7px; }
+
+      /* ---------- Masthead: two 10 x 3 cell modules, as in the FX tool and library ---------- */
+      .masthead { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 19px 25px; margin-bottom: 45px; }
+      .module { width: 256px; }
+      .module .face { display: flex; height: 76px; }
+      .logo-ep {
+        width: 100px; flex: none; display: flex; align-items: center; justify-content: center;
+        background: var(--accent); border-right: 1px solid var(--edge);
+        color: var(--readout); font: 44px/1 var(--display); font-family: 'TechnoType-regular', var(--display);
+        letter-spacing: -0.02em; -webkit-text-stroke: 0.8px var(--edge); text-decoration: none;
       }
-      .pill:hover { background: var(--ink); color: #ffffff; }
-      .table-wrap { overflow-x: auto; margin-top: 0.75rem; }
-      table {
-        width: 100%;
-        border-collapse: collapse;
-        background: var(--field);
-        border: 1.5px solid var(--ink);
-        font-size: 12.5px;
+      .logo-ep:hover { color: #fff; }
+      .module-col { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+      .strip { height: 25px; display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; border-bottom: 1px solid var(--edge); }
+      .strip > * {
+        display: flex; align-items: center; justify-content: center; gap: 5px;
+        font: 10.5px/1 var(--label); letter-spacing: 0.08em; text-transform: uppercase; text-decoration: none; color: #fff;
       }
-      th, td {
-        text-align: left;
-        padding: 0.5rem 0.65rem;
-        border-bottom: 1px solid var(--rule);
-        border-right: 1px solid var(--rule);
-        vertical-align: top;
+      .strip > * + * { border-left: 1px solid var(--edge); }
+      .strip-ink { background: var(--ink); }
+      a.strip-ink:hover { background: var(--ink-hover); color: #fff; }
+      .strip-accent { background: var(--accent); }
+      a.strip-accent:hover { background: var(--accent-hover); color: #fff; }
+      .module-face {
+        flex: 1; display: flex; align-items: center; justify-content: center; padding: 0 24px; background: var(--face);
       }
-      th {
-        background: #e2dfd7;
-        font-weight: 700;
-        text-transform: uppercase;
-        letter-spacing: 0.06em;
-        font-size: 11px;
+      .module-face .screws { position: absolute; inset: 0; }
+      .module-label { font: 12px/1 var(--label); font-family: 'TechnoType-regular', var(--label); letter-spacing: 0.1em; text-transform: uppercase; }
+      .readout {
+        width: 100%; height: 24px; display: flex; align-items: center; justify-content: space-between; padding: 0 8px;
+        background: var(--ink); border: 1px solid #000; color: #fff;
+        font: 700 10.5px/1 var(--mono); letter-spacing: 0.08em; text-transform: uppercase; font-variant-numeric: tabular-nums;
       }
-      .fx-grid {
-        display: flex;
-        flex-direction: column;
-        gap: 1rem;
+      .readout .dim { color: rgba(255, 255, 255, 0.6); }
+      .ext { width: 9px; height: 9px; flex: none; }
+
+      /* ---------- Two-column layout: sticky contents + content ---------- */
+      .layout { display: grid; grid-template-columns: 231px minmax(0, 1fr); gap: 25px; align-items: start; }
+      .content { display: flex; flex-direction: column; gap: 25px; min-width: 0; }
+
+      /* Header plate on every block: the FX card's orange header. */
+      .plate {
+        display: flex; align-items: center; gap: 10px; min-height: 26px; margin: 0; padding: 4px 10px;
+        background: var(--accent); border-bottom: 1px solid var(--edge); color: #fff;
+        font: 11px/1.3 var(--label); letter-spacing: 0.1em; text-transform: uppercase;
       }
-      .fx-card {
-        box-shadow: 4px 4px 0 var(--ink);
-        padding: 1.1rem 1.25rem;
+      .plate-num {
+        flex: none; min-width: 26px; padding: 2px 4px; text-align: center;
+        background: var(--ink); color: #fff; font: 700 10px/1.2 var(--mono); letter-spacing: 0.04em;
       }
-      .fx-header {
-        display: flex;
-        flex-wrap: wrap;
-        align-items: center;
-        justify-content: space-between;
-        gap: 0.5rem;
-        margin-bottom: 0.5rem;
+      .plate-title { flex: 1; }
+      .anchor { color: rgba(255, 255, 255, 0.6); text-decoration: none; font-family: var(--mono); font-size: 13px; opacity: 0; transition: opacity 0.12s; }
+      .plate:hover .anchor, .anchor:focus-visible { opacity: 1; }
+      .anchor:hover { color: #fff; }
+      .body { padding: 20px 24px 24px; }
+      .body > h3 {
+        margin: 24px 0 8px; font: 11px/1.3 var(--label); letter-spacing: 0.1em; text-transform: uppercase; color: var(--muted);
       }
-      .fx-display { font-weight: 400; color: var(--muted); }
-      .badge {
-        display: inline-block;
-        padding: 0.16rem 0.45rem;
-        font-size: 11px;
-        font-weight: 700;
-        text-transform: uppercase;
-        letter-spacing: 0.06em;
-        border: 1.5px solid var(--ink);
-        background: var(--field);
+      .body > h3:first-child { margin-top: 0; }
+
+      /* Contents */
+      .toc { position: sticky; top: 20px; }
+      .toc .face { background: var(--canvas); }
+      .toc summary { list-style: none; cursor: default; }
+      .toc summary::-webkit-details-marker { display: none; }
+      .toc-chevron { display: none; }
+      .toc-list { list-style: none; margin: 0; padding: 8px 0; }
+      .toc-list li { margin: 0; max-width: none; }
+      .toc-list a {
+        display: flex; gap: 10px; padding: 5px 12px; text-decoration: none;
+        font: 10.5px/1.35 var(--label); letter-spacing: 0.06em; text-transform: uppercase;
+        border-left: 3px solid transparent;
       }
-      .badge-warn {
-        background: var(--ink);
-        color: #ffffff;
+      .toc-list a span:first-child { flex: none; width: 18px; color: var(--muted); font: 700 10px/1.45 var(--mono); }
+      .toc-list a:hover { background: var(--surface); color: var(--ink); }
+      .toc-list a.is-active { border-left-color: var(--accent); background: var(--surface); }
+      .toc-list a.is-active span:first-child { color: var(--accent); }
+      .toc-fx { border-top: 1px solid var(--line); padding: 10px 12px 12px; }
+      .toc-fx-label { display: block; margin-bottom: 8px; font: 9px/1 var(--label); letter-spacing: 0.1em; text-transform: uppercase; color: var(--muted); }
+
+      /* Small chips and tags (library effect chips / FX tool modulation tags). */
+      .chips { display: flex; flex-wrap: wrap; gap: 5px; }
+      .chip, .tag {
+        display: inline-flex; align-items: center; height: 19px; padding: 0 6px;
+        border: 1px solid var(--edge); background: var(--surface); color: var(--ink);
+        font: 9px/1 var(--label); letter-spacing: 0.08em; text-transform: uppercase; text-decoration: none; white-space: nowrap;
       }
-      .faq-item {
-        padding: 0.85rem 0;
-        border-bottom: 1px solid var(--rule);
+      a.chip:hover { background: var(--ink); color: #fff; }
+      .tag-accent { background: var(--accent); color: #fff; }
+
+      /* 3D buttons (te-theme.css .te-btn-3d). */
+      .btn {
+        position: relative; display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+        height: 26px; padding: 0 12px; border: 1px solid var(--edge); cursor: pointer;
+        background: var(--face); color: var(--ink); --btn-bevel: #cfd1d0;
+        font: 10.5px/1 var(--label); letter-spacing: 0.08em; text-transform: uppercase; text-decoration: none;
+        transition: transform 75ms ease, background-color 75ms ease;
       }
-      .faq-item:last-child { border-bottom: 0; padding-bottom: 0; }
-      .faq-item h3 { margin-bottom: 0.35rem; color: var(--ink); }
-      footer {
-        text-align: center;
-        color: var(--muted);
-        font-size: 12.5px;
-        padding-top: 0.5rem;
+      .btn::before, .btn::after { content: ''; position: absolute; pointer-events: none; background: var(--btn-bevel); border: 1px solid var(--edge); }
+      .btn::before { left: 0.5px; right: -2.5px; bottom: -4px; height: 3px; border-top: 0; transform: skewX(45deg); }
+      .btn::after { top: 0.5px; bottom: -2.5px; right: -4px; width: 3px; border-left: 0; transform: skewY(45deg); }
+      .btn:hover { background: #eeefef; color: var(--ink); }
+      .btn:active { transform: translate(3px, 3px); }
+      .btn:active::before, .btn:active::after { display: none; }
+      .btn-accent { background: var(--accent); color: #fff; --btn-bevel: var(--accent-deep); }
+      .btn-accent:hover { background: var(--accent-hover); color: #fff; }
+      .btn-ink { background: var(--ink); color: #fff; --btn-bevel: #2c3032; }
+      .btn-ink:hover { background: var(--ink-hover); color: #fff; }
+      .btn-sm { height: 21px; padding: 0 8px; font-size: 9px; }
+      .btn-row { display: flex; flex-wrap: wrap; align-items: center; gap: 14px 16px; margin-top: 20px; }
+      .text-link { font: 10.5px/1 var(--label); letter-spacing: 0.08em; text-transform: uppercase; display: inline-flex; gap: 5px; align-items: center; }
+
+      /* Intro */
+      .intro .body { padding: 24px 24px 26px; }
+      .eyebrow { margin: 0 0 10px; font: 10.5px/1 var(--label); letter-spacing: 0.12em; text-transform: uppercase; color: var(--accent-deep); }
+      h1 {
+        margin: 0 0 14px; font: 30px/1.1 var(--display); letter-spacing: -0.01em; text-transform: uppercase; max-width: 22ch;
       }
-      footer a { color: var(--ink); font-weight: 600; }
+      .lead { font-size: 13.5px; }
+      .facts { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); border-top: 1px solid var(--edge); background: var(--canvas); }
+      .fact { padding: 10px 14px; }
+      .fact + .fact { border-left: 1px solid var(--line); }
+      .fact b { display: block; font: 700 20px/1.1 var(--mono); font-variant-numeric: tabular-nums; }
+      .fact span { font: 9px/1.3 var(--label); letter-spacing: 0.1em; text-transform: uppercase; color: var(--muted); }
+
+      /* Rules list */
+      .rules { list-style: none; padding: 0; margin: 0; counter-reset: rule; }
+      .rules li { counter-increment: rule; position: relative; padding: 10px 0 10px 40px; margin: 0; border-top: 1px solid var(--rule); max-width: none; }
+      .rules li:first-child { border-top: 0; padding-top: 0; }
+      .rules li:first-child::before { top: 0; }
+      .rules li::before {
+        content: counter(rule, decimal-leading-zero); position: absolute; left: 0; top: 10px;
+        width: 26px; padding: 1px 0; text-align: center; border: 1px solid var(--edge);
+        font: 700 10px/1.5 var(--mono);
+      }
+      .rules strong { display: block; font: 11px/1.4 var(--label); letter-spacing: 0.06em; text-transform: uppercase; margin-bottom: 2px; }
+
+      /* Code: the FX tool's dark readout */
+      .code { margin: 16px 0 0; border: 1px solid var(--edge); }
+      .code-head {
+        display: flex; align-items: center; justify-content: space-between; gap: 10px;
+        min-height: 31px; padding: 4px 6px 4px 12px; background: var(--face); border-bottom: 1px solid var(--edge);
+        font: 10px/1 var(--label); letter-spacing: 0.1em; text-transform: uppercase;
+      }
+      .code-head .btn { margin-right: 4px; }
+      pre {
+        margin: 0; padding: 14px 16px; max-height: 520px; overflow: auto;
+        background: var(--ink); color: var(--readout); font: 12px/1.6 var(--mono); tab-size: 2;
+      }
+      pre code { background: none; border: 0; padding: 0; color: inherit; font-size: inherit; overflow-wrap: normal; }
+      .copy[data-copied] { background: var(--accent); color: #fff; }
+
+      /* Cutoff readouts */
+      .scale { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; margin: 4px 0 8px; }
+      /* Units keep their case: Hz, kHz. */
+      .scale .readout { height: 26px; text-transform: none; }
+      .formula { font-size: 12px; white-space: nowrap; }
+
+      /* Definition rows (scales, modulations, clients) */
+      .defs { margin: 0; border-top: 1px solid var(--rule); }
+      .defs > div { display: grid; grid-template-columns: 168px minmax(0, 1fr); gap: 4px 20px; padding: 10px 0; border-bottom: 1px solid var(--rule); }
+      .defs dt { margin: 0; }
+      .defs dt .tag { margin-top: 3px; }
+      .defs dt small { display: block; margin-top: 4px; font: 9px/1.3 var(--label); letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted); }
+      .defs dd { margin: 0; }
+      .defs dd p { margin-bottom: 4px; }
+
+      /* Effects */
+      .fx-list { display: flex; flex-direction: column; gap: 14px; }
+      .fx { border: 1px solid var(--edge); background: var(--surface); scroll-margin-top: 20px; }
+      .fx-head {
+        display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; padding: 8px 12px;
+        background: var(--canvas); border-bottom: 1px solid var(--edge);
+      }
+      .fx-head h3 { margin: 0; flex: 1 1 auto; font: 12px/1.3 var(--label); letter-spacing: 0.08em; text-transform: uppercase; }
+      .fx-num { color: var(--accent); margin-right: 8px; }
+      .fx-type { font-size: 11px; background: var(--surface); }
+      .fx-desc { padding: 12px 12px 0; margin: 0 0 10px; }
+      .fx-empty { padding: 0 12px 12px; margin: 0; }
+      .table-wrap { overflow-x: auto; }
+      table { width: 100%; border-collapse: collapse; font-size: 12px; }
+      thead th {
+        text-align: left; padding: 6px 12px; white-space: nowrap; border-top: 1px solid var(--rule); border-bottom: 1px solid var(--line);
+        font: 9px/1.3 var(--label); letter-spacing: 0.1em; text-transform: uppercase; color: var(--muted);
+      }
+      tbody th, tbody td { text-align: left; font-weight: 400; padding: 7px 12px; border-bottom: 1px solid var(--rule); vertical-align: top; }
+      tbody tr:last-child > * { border-bottom: 0; }
+      tbody tr:hover { background: var(--field); }
+      .num { white-space: nowrap; font-variant-numeric: tabular-nums; }
+      .cell-note { display: block; font-size: 11px; color: var(--muted); }
+
+      /* FAQ */
+      .faq { border-top: 1px solid var(--rule); }
+      .faq:first-child { border-top: 0; }
+      .faq summary {
+        display: flex; gap: 12px; align-items: flex-start; padding: 12px 0; cursor: pointer; list-style: none;
+        font: 11.5px/1.45 var(--label); letter-spacing: 0.05em; text-transform: uppercase;
+      }
+      .faq summary::-webkit-details-marker { display: none; }
+      .faq summary::before {
+        content: '+'; flex: none; width: 19px; height: 19px; display: flex; align-items: center; justify-content: center;
+        border: 1px solid var(--edge); font: 700 13px/1 var(--mono); margin-top: -1px;
+      }
+      .faq[open] summary::before { content: '\\2212'; background: var(--accent); color: #fff; }
+      .faq summary:hover { color: var(--accent-deep); }
+      .faq p { padding: 0 0 14px 31px; }
+
+      /* Footer */
+      footer { margin-top: 50px; text-align: center; font: 9.5px/2 var(--label); letter-spacing: 0.1em; text-transform: uppercase; color: var(--ink); }
+      footer nav { display: flex; flex-wrap: wrap; justify-content: center; gap: 0 18px; }
+      footer a { text-decoration: none; border-bottom: 1px solid currentColor; }
+      footer a.file { text-transform: none; font-family: var(--mono); letter-spacing: 0; }
+      footer p { max-width: none; margin: 8px 0 0; color: #3f4446; }
+
+      .to-top { display: none; }
+
+      /* ---------- Narrow screens ---------- */
+      @media (max-width: 899px) {
+        .layout { grid-template-columns: minmax(0, 1fr); }
+        .toc { position: static; }
+        .toc summary { cursor: pointer; }
+        .toc-chevron { display: inline; margin-left: auto; font-family: var(--mono); }
+        #toc[open] .toc-chevron { transform: rotate(180deg); }
+        .to-top {
+          display: inline-flex; position: fixed; right: 16px; bottom: 20px; z-index: 30;
+        }
+        .to-top.is-hidden { display: none; }
+      }
+      @media (max-width: 639px) {
+        .page { padding: 25px 16px 75px; }
+        .masthead { margin-bottom: 25px; }
+        .module { width: 100%; }
+        h1 { font-size: 23px; }
+        .body, .intro .body { padding: 16px 16px 18px; }
+        .facts { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+        .fact:nth-child(3) { border-left: 0; }
+        .fact:nth-child(n + 3) { border-top: 1px solid var(--line); }
+        .defs > div { grid-template-columns: minmax(0, 1fr); }
+        .scale { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+        .anchor { opacity: 1; }
+        /* Parameter tables become one card per parameter. */
+        .param-table thead { display: none; }
+        .param-table, .param-table tbody, .param-table tr, .param-table th, .param-table td { display: block; width: 100%; }
+        .param-table tr { padding: 8px 12px; border-top: 1px solid var(--line); }
+        .param-table tbody th, .param-table tbody td { border: 0; padding: 2px 0; display: grid; grid-template-columns: 92px minmax(0, 1fr); gap: 10px; }
+        .param-table tbody th::before, .param-table tbody td::before {
+          content: attr(data-label); font: 9px/1.9 var(--label); letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted);
+        }
+        .param-table tbody td > * { justify-self: start; }
+        .param-table tbody td > .cell-note { grid-column: 2; margin-top: -8px; }
+        /* The parameter name is the card's title. */
+        .param-table tbody th { display: block; padding-bottom: 4px; }
+        .param-table tbody th::before { content: none; }
+        .param-table tbody th code { font-weight: 700; }
+        .rules li { padding-left: 36px; }
+      }
     </style>
   </head>
   <body>
-    <header class="topbar">
-      <div class="topbar-inner">
-        <a class="brand" href="${escapeHtml(base)}/">
-          <span class="brand-dot" aria-hidden="true"></span>
-          <span>EP-2350 FX Tool</span>
-        </a>
-        <nav class="top-links" aria-label="Primary links">
-          <a class="btn btn-accent" href="${escapeHtml(base)}/">Open Workbench</a>
-          <a class="btn btn-ghost" href="${escapeHtml(libraryUrl)}/">Presets Library</a>
-          <a class="btn btn-ghost" href="${escapeHtml(base)}/llms-full.txt">llms-full.txt</a>
-          <a class="btn btn-ghost" href="${escapeHtml(githubUrl)}">GitHub</a>
+    <a class="skip" href="#content">Skip to content</a>
+    <div class="page">
+      <header class="masthead">
+        <div class="module bevel">
+          <div class="face">
+            <a class="logo-ep screws" href="${escapeHtml(base)}/" aria-label="EP-2350 FX Tool home">EP</a>
+            <div class="module-col">
+              <div class="strip"><span class="strip-ink">EP-2350 · Ting / FX</span></div>
+              <div class="module-face"><span class="screws" aria-hidden="true"></span><span class="module-label">Guide</span></div>
+            </div>
+          </div>
+        </div>
+        <nav class="module bevel" aria-label="Site">
+          <div class="face" style="flex-direction:column">
+            <div class="strip">
+              <a class="strip-accent" href="${escapeHtml(base)}/">FX Tool ${EXT_ICON}</a>
+              <a class="strip-ink" href="${escapeHtml(libraryUrl)}/">Library ${EXT_ICON}</a>
+            </div>
+            <div class="module-face">
+              <span class="screws" aria-hidden="true"></span>
+              <div class="readout"><span class="dim">Effects</span><span>${effects.length} FX</span></div>
+            </div>
+          </div>
         </nav>
+      </header>
+
+      <div class="layout">
+        <div class="toc bevel">
+        <details id="toc" open>
+          <summary class="face" style="display:block">
+            <span class="plate">Contents<span class="toc-chevron" aria-hidden="true">▾</span></span>
+          </summary>
+          <nav class="face" aria-label="Guide sections" style="border-top:0">
+            <ol class="toc-list">
+              ${SECTIONS.map(
+                (s, i) =>
+                  `<li><a href="#${s.id}"><span>${pad2(i + 1)}</span><span>${escapeHtml(s.short)}</span></a></li>`
+              ).join('\n              ')}
+            </ol>
+            <div class="toc-fx">
+              <span class="toc-fx-label">Jump to effect</span>
+              <div class="chips">
+                ${effects
+                  .map((e) => `<a class="chip" href="#fx-${escapeHtml(e.type.toLowerCase())}">${escapeHtml(e.type)}</a>`)
+                  .join('\n                ')}
+              </div>
+            </div>
+          </nav>
+        </details>
+        </div>
+
+        <main class="content" id="content">
+          <section class="intro bevel" aria-labelledby="top-h">
+            <div class="face">
+              <div class="body">
+                <p class="eyebrow">Teenage Engineering EP-2350 (Ting) reference</p>
+                <h1 id="top-h">EP-2350 config.json guide &amp; effects reference</h1>
+                <p class="lead">
+                  The EP-2350 fx mic loads one <code>config.json</code>: up to four presets, each a chain of effect rows with
+                  optional handle, shake and LFO modulation and a trigger sample. This page lists every rule, range and
+                  modulation depth. It is generated from the same effect table the
+                  <a href="${escapeHtml(base)}/">FX Tool</a> editor and validator use, so the two always agree.
+                </p>
+                <div class="btn-row">
+                  <a class="btn btn-accent" href="${escapeHtml(base)}/">Open the FX Tool</a>
+                  <a class="btn" href="${escapeHtml(libraryUrl)}/">Browse community packs</a>
+                  <a class="text-link" href="${escapeHtml(TE_GUIDE_URL)}" rel="noopener">Official TE guide ${EXT_ICON}</a>
+                </div>
+              </div>
+              <div class="facts" aria-label="Key limits">
+                <div class="fact"><b>4</b><span>Preset slots</span></div>
+                <div class="fact"><b>${MAX_EFFECTS_PER_PRESET}</b><span>Rows per preset</span></div>
+                <div class="fact"><b>${effects.length}</b><span>Effects</span></div>
+                <div class="fact"><b>2</b><span>Parallel buses</span></div>
+              </div>
+            </div>
+          </section>
+
+          ${sectionOpen('rules')}
+            <ol class="rules">
+              <li><strong>Strict JSON only</strong>Double quotes around every key and string, no comments, no trailing commas. Invalid JSON stops the mic from starting.</li>
+              <li><strong>Exact, case-sensitive names</strong>Effect types are uppercase (<code>DELAY</code>, <code>REVERB</code>, and <code>EQUALISER</code> with an <b>S</b>). Parameter names are lowercase with hyphens (<code>wet-level</code>, <code>lowpass-cutoff</code>), except the <code>EQUALISER</code> parameters, which are uppercase: <code>CUTOFF</code>, <code>Q</code>, <code>GAIN</code>.</li>
+              <li><strong>One <code>SAMPLE</code> row per preset</strong>It marks where trigger-button samples enter the chain. Effects above it process the voice only; effects below it process voice and sample together.</li>
+              <li><strong>Point <code>trigger.row</code> at it</strong>Set <code>trigger.row</code> to the zero-based index of the <code>SAMPLE</code> row, or the trigger button plays nothing.</li>
+              <li><strong>Keep <code>SAMPLE</code> off <code>BUS 2</code></strong>Omit <code>BUS</code> on the <code>SAMPLE</code> row or set it to <code>1</code>.</li>
+              <li><strong>Single-instance effects</strong><code>${escapeHtml(singleInstance.join(', '))}</code> can each appear at most once per preset. The others may repeat.</li>
+              <li><strong>At most ${MAX_EFFECTS_PER_PRESET} rows per preset</strong>The <code>list</code> array holds at most ${MAX_EFFECTS_PER_PRESET} entries, <code>SAMPLE</code> included.</li>
+              <li><strong>Rows count from zero</strong><code>handle</code>, <code>shake</code>, <code>lfo</code> and <code>trigger</code> refer to rows starting at <code>0</code>.</li>
+              <li><strong>Percentages are 0..1</strong>Percentage parameters are stored as fractions (<code>0.5</code> for 50%). Other fields use native units: seconds, Hz, semitones, ratios.</li>
+              <li><strong>Four preset slots</strong>Each preset takes a unique <code>pos</code> from <code>0</code> to <code>3</code>. An omitted slot stays empty and only plays samples.</li>
+            </ol>
+          ${SECTION_CLOSE}
+
+          ${sectionOpen('example')}
+            <p>
+              A valid four-preset pack: a distortion and filter chain, dub delay into spring reverb, a resonant EQ moved by the LFO,
+              and parallel <code>BUS 1</code> / <code>BUS 2</code> dual-mono routing.
+            </p>
+            <div class="code">
+              <div class="code-head"><span>config.json</span>${copyButton('example-json')}</div>
+              <pre id="example-json"><code>${escapeHtml(EXAMPLE_PACK_JSON)}</code></pre>
+            </div>
+          ${SECTION_CLOSE}
+
+          ${sectionOpen('scales')}
+            <h3>Cutoff frequency</h3>
+            <p>
+              Normalized cutoffs (<code>cutoff</code>, <code>lowpass-cutoff</code>, <code>highpass-cutoff</code> and the
+              <code>EQUALISER</code> <code>CUTOFF</code>) map logarithmically from 20 Hz to 20 kHz:
+              <code class="formula">Hz = 20 × 1000^value</code>.
+            </p>
+            <div class="scale" aria-label="Cutoff value to frequency">
+              ${CUTOFF_STEPS.map(
+                ([v, hz]) => `<div class="readout"><span class="dim">${v}</span><span>${hz}</span></div>`
+              ).join('\n              ')}
+            </div>
+            <h3>Other scales</h3>
+            <dl class="defs">
+              <div><dt><code>REVERB.time</code></dt><dd><code>0..1</code> maps to 0–6 seconds of decay.</dd></div>
+              <div><dt><code>DELAY.time</code></dt><dd>Seconds, up to <code>1.1</code>.</dd></div>
+              <div><dt><code>EQUALISER.GAIN</code></dt><dd><code>-1..1</code> maps to −15 dB to +15 dB.</dd></div>
+              <div><dt><code>EQUALISER.Q</code></dt><dd><code>0..1</code> goes from wide to narrow.</dd></div>
+              <div><dt><code>HARMONY.pitch</code></dt><dd>A pitch ratio: <code>2</code> is an octave up, <code>1.5</code> a fifth up, <code>0.5</code> an octave down.</dd></div>
+              <div><dt><code>SAMPLE.pitch</code> / <code>speed</code></dt><dd>Tape-style pitch in semitones (<code>-24..24</code>), multiplied by the playback rate <code>speed</code>.</dd></div>
+              <div><dt><code>BALANCE</code></dt><dd><code>0</code> is left, <code>0.5</code> centre, <code>1</code> right.</dd></div>
+            </dl>
+            <h3>Buses</h3>
+            <p>
+              Rows without <code>BUS</code> run in series. Rows tagged <code>"BUS": 1</code> and <code>"BUS": 2</code> process the
+              input in parallel and are summed at the end; rows without <code>BUS</code> placed after them process the summed signal.
+            </p>
+          ${SECTION_CLOSE}
+
+          ${sectionOpen('modulations')}
+            <p>
+              A preset may have one each of <code>handle</code>, <code>shake</code>, <code>lfo</code> and <code>trigger</code>.
+              <code>depth</code> is added to the target parameter's value and clamped to its range.
+            </p>
+            <dl class="defs">
+              <div>
+                <dt><span class="tag tag-accent">Handle</span><small>Squeeze lever</small></dt>
+                <dd><p><code>{ "row", "param", "depth" }</code> moves the target by <code>depth</code> at full squeeze.</p>
+                <p><code>{ "target": "lfo", "param": "speed", "depth" }</code> changes the LFO speed in Hz instead.</p></dd>
+              </div>
+              <div>
+                <dt><span class="tag tag-accent">Shake</span><small>Accelerometer</small></dt>
+                <dd><code>{ "row", "param", "depth" }</code> kicks the parameter by <code>depth</code>; it falls back over about 0.5 s.</dd>
+              </div>
+              <div>
+                <dt><span class="tag tag-accent">LFO</span><small>Oscillator</small></dt>
+                <dd><code>{ "row", "param", "depth", "shape", "speed", "phase" }</code>. Shape is <code>sine</code>, <code>square</code>, <code>sawtooth</code> or <code>random</code>; speed is in Hz; <code>phase</code> (<code>0..1</code>) is optional.</dd>
+              </div>
+              <div>
+                <dt><span class="tag tag-accent">Trigger</span><small>Sample button</small></dt>
+                <dd><code>{ "row" }</code>: the index of the preset's <code>SAMPLE</code> row.</dd>
+              </div>
+            </dl>
+          ${SECTION_CLOSE}
+
+          ${sectionOpen('effects')}
+            <p>
+              Every parameter name with its <code>config.json</code> range, default and allowed modulation depth.
+              Values are what you write in the file, not what the mic's display shows.
+            </p>
+            <div class="fx-list">
+              ${effects.map((e, i) => renderEffectCard(e, i)).join('\n')}
+            </div>
+          ${SECTION_CLOSE}
+
+          ${sectionOpen('usb-c')}
+            <dl class="defs">
+              <div>
+                <dt><span class="tag tag-accent">Live</span><small>Chrome or Edge, desktop</small></dt>
+                <dd>Open the <a href="${escapeHtml(base)}/">FX Tool</a>, plug in the mic over USB-C and press <b>Connect the mic</b>. The tool reads the pack on the mic, follows preset and sample changes live, and writes your edits back with <b>SAVE</b>.</dd>
+              </div>
+              <div>
+                <dt><span class="tag">USB disk</span><small>Any browser</small></dt>
+                <dd>Press <b>EXPORT</b> to download <code>config.json</code> (or a ZIP that includes your WAVs). Mount the mic's USB disk, copy the file to its root folder, then eject it before unplugging.</dd>
+              </div>
+              <div>
+                <dt><span class="tag">One tab</span><small>Safety</small></dt>
+                <dd>Only one browser tab talks to the mic and saves packs at a time, so two tabs can't overwrite each other.</dd>
+              </div>
+            </dl>
+          ${SECTION_CLOSE}
+
+          ${sectionOpen('mcp')}
+            <p>
+              The FX Tool runs a free remote MCP server, with no account needed. Add it to your AI assistant, describe the sound
+              you want, and it designs the pack, checks it, and sends back a link that opens it in the FX Tool.
+            </p>
+            <div class="code">
+              <div class="code-head"><span>Server URL</span>${copyButton('mcp-url')}</div>
+              <pre id="mcp-url"><code>${escapeHtml(mcpUrl)}</code></pre>
+            </div>
+            <h3 style="margin-top:20px">Add it to</h3>
+            <dl class="defs">
+              <div><dt><span class="tag">Claude</span></dt><dd>Settings › Connectors › Add custom connector.</dd></div>
+              <div><dt><span class="tag">ChatGPT</span></dt><dd>Settings › Apps &amp; Connectors › Developer mode › Create.</dd></div>
+              <div>
+                <dt><span class="tag">Claude Code</span><small>Cursor, Gemini CLI</small></dt>
+                <dd>
+                  <div class="code" style="margin-top:0">
+                    <div class="code-head"><span>Terminal</span>${copyButton('mcp-cli')}</div>
+                    <pre id="mcp-cli"><code>claude mcp add --transport http ep2350 ${escapeHtml(mcpUrl)}</code></pre>
+                  </div>
+                </dd>
+              </div>
+            </dl>
+            <h3 style="margin-top:20px">Tools it offers</h3>
+            <dl class="defs">
+              <div><dt><code>get_format_guide</code></dt><dd>The full schema, rules and effect tables.</dd></div>
+              <div><dt><code>validate_pack</code></dt><dd>Checks a pack against the hardware rules and returns a plain-language summary and a share link.</dd></div>
+              <div><dt><code>get_example_pack</code></dt><dd>The official packs: <code>broken_radio</code>, <code>dub</code>, <code>mysterious</code>.</dd></div>
+            </dl>
+          ${SECTION_CLOSE}
+
+          ${sectionOpen('faq')}
+            ${FAQ_ITEMS.map(
+              (item) => `<details class="faq">
+              <summary>${escapeHtml(item.q)}</summary>
+              <p>${escapeHtml(item.a)}</p>
+            </details>`
+            ).join('\n            ')}
+          ${SECTION_CLOSE}
+        </main>
       </div>
-    </header>
-
-    <main class="container">
-      <section class="card">
-        <span class="kicker">Teenage Engineering EP-2350 Ting Reference</span>
-        <h1>EP-2350 <code>config.json</code> Format Guide &amp; Effects Reference</h1>
-        <p class="lead">
-          The Teenage Engineering EP-2350 (Ting) fx microphone loads a single <code>config.json</code> file containing up to
-          4 vocal effect presets, dual-bus routing, squeeze-handle / shake / LFO modulations, and custom WAV sample slots.
-          This reference documents every hardware rule, parameter range, and modulation depth—synced directly from the
-          <a href="${escapeHtml(base)}/">EP-2350 FX Tool</a> editor and validator.
-        </p>
-        <div class="cta-row">
-          <a class="btn" href="${escapeHtml(base)}/">Launch EP-2350 FX Tool →</a>
-          <a class="btn" href="${escapeHtml(libraryUrl)}/">Browse Community Packs</a>
-          <a class="btn" href="${escapeHtml(TE_GUIDE_URL)}">Official TE EP-2350 Guide</a>
-        </div>
-      </section>
-
-      <nav class="card" aria-label="Guide sections">
-        <h2>Contents</h2>
-        <ul class="toc-grid">
-          <li><a href="#rules">1. Hardware Rules &amp; Limits</a></li>
-          <li><a href="#example">2. Complete config.json Example</a></li>
-          <li><a href="#scales">3. Parameter Scales &amp; Buses</a></li>
-          <li><a href="#modulations">4. Handle, Shake, LFO &amp; Trigger</a></li>
-          <li><a href="#effects">5. All ${effects.length} Hardware Effects</a></li>
-          <li><a href="#usb-c">6. Loading Presets via USB-C</a></li>
-          <li><a href="#mcp">7. AI Preset Design via MCP</a></li>
-          <li><a href="#faq">8. Frequently Asked Questions</a></li>
-        </ul>
-        <div class="pill-row" aria-label="Jump to effect">
-          ${effects
-            .map(
-              (e) =>
-                `<a class="pill" href="#fx-${escapeHtml(e.type.toLowerCase())}">${escapeHtml(e.type)}</a>`
-            )
-            .join('\n')}
-        </div>
-      </nav>
-
-      <section class="card" id="rules">
-        <h2>1. Hardware Rules &amp; Validation Limits</h2>
-        <ol>
-          <li><strong>Strict JSON only:</strong> double quotes around every key and string, no comments, and no trailing commas. Invalid JSON prevents the mic from starting.</li>
-          <li><strong>Exact case-sensitive names:</strong> effect types are uppercase (<code>DELAY</code>, <code>REVERB</code>, <code>EQUALISER</code> spelled with an <strong>S</strong>). Parameter names are lowercase with hyphens (<code>wet-level</code>, <code>lowpass-cutoff</code>), except <code>EQUALISER</code> parameters which are uppercase: <code>CUTOFF</code>, <code>Q</code>, <code>GAIN</code>.</li>
-          <li><strong>Required <code>SAMPLE</code> row:</strong> every preset includes one <code>{ "effect": "SAMPLE" }</code> row marking where trigger-button samples enter the chain. Effects above it process voice only; effects below it process voice and sample together.</li>
-          <li><strong>Match <code>trigger.row</code>:</strong> point <code>trigger.row</code> at the zero-based index of the <code>SAMPLE</code> row so the trigger button plays audio.</li>
-          <li><strong><code>SAMPLE</code> stays off <code>BUS 2</code>:</strong> omit <code>BUS</code> on the <code>SAMPLE</code> row or set it to <code>1</code>.</li>
-          <li><strong>Single-instance effects:</strong> <code>${escapeHtml(singleInstance.join(', '))}</code> can each appear at most once per preset. Other effects may repeat.</li>
-          <li><strong>Maximum ${MAX_EFFECTS_PER_PRESET} rows per preset:</strong> the <code>list</code> array cannot exceed ${MAX_EFFECTS_PER_PRESET} entries, <code>SAMPLE</code> included.</li>
-          <li><strong>Zero-based row indices:</strong> <code>handle</code>, <code>shake</code>, <code>lfo</code>, and <code>trigger</code> reference rows starting at <code>0</code>.</li>
-          <li><strong>Normalized 0..1 knob values:</strong> percentage parameters are stored as fractions (<code>0.5</code> for 50%). Non-percent fields use native units (seconds, Hz, semitones, ratios).</li>
-          <li><strong>Up to 4 preset slots:</strong> each preset takes a unique <code>pos</code> from <code>0</code> to <code>3</code>. Omitted slots remain empty (sample playback only).</li>
-        </ol>
-      </section>
-
-      <section class="card" id="example">
-        <h2>2. Complete 4-Preset <code>config.json</code> Example</h2>
-        <p>
-          A valid pack illustrating distortion/filter chains, dub delay + spring reverb, resonant EQ with LFO modulation, and parallel <code>BUS 1</code> / <code>BUS 2</code> dual-mono routing:
-        </p>
-        <pre><code>${escapeHtml(EXAMPLE_PACK_JSON)}</code></pre>
-      </section>
-
-      <section class="card" id="scales">
-        <h2>3. Parameter Scales &amp; Dual-Bus Routing</h2>
-        <h3>Cutoff Frequency Mapping</h3>
-        <p>
-          Normalized cutoffs (<code>cutoff</code>, <code>lowpass-cutoff</code>, <code>highpass-cutoff</code>, and <code>EQUALISER</code> <code>CUTOFF</code>) map logarithmically from 20 Hz to 20 kHz using <code>Hz = 20 × 1000^value</code>:
-        </p>
-        <div class="table-wrap">
-          <table>
-            <thead>
-              <tr>
-                <th>config.json value</th>
-                <th>0.00</th>
-                <th>0.25</th>
-                <th>0.40</th>
-                <th>0.50</th>
-                <th>0.60</th>
-                <th>0.70</th>
-                <th>0.75</th>
-                <th>1.00</th>
-              </tr>
-            </thead>
-            <tbody>
-              <tr>
-                <td><strong>Frequency</strong></td>
-                <td>20 Hz</td>
-                <td>~110 Hz</td>
-                <td>~320 Hz</td>
-                <td>~630 Hz</td>
-                <td>~1.3 kHz</td>
-                <td>~2.5 kHz</td>
-                <td>~3.6 kHz</td>
-                <td>20 kHz</td>
-              </tr>
-            </tbody>
-          </table>
-        </div>
-        <h3 style="margin-top:1rem;">Other Key Scales &amp; Parallel Buses</h3>
-        <ul>
-          <li><strong><code>REVERB.time</code></strong>: <code>0..1</code> maps to 0–6 seconds of decay. <strong><code>DELAY.time</code></strong>: direct seconds up to <code>1.1</code> s.</li>
-          <li><strong><code>EQUALISER.GAIN</code></strong>: <code>-1..1</code> maps to −15 dB to +15 dB. <strong><code>Q</code></strong>: <code>0..1</code> goes from wide to narrow.</li>
-          <li><strong><code>HARMONY.pitch</code></strong>: pitch ratio (<code>2</code> = octave up, <code>1.5</code> = fifth up, <code>0.5</code> = octave down).</li>
-          <li><strong><code>SAMPLE.pitch</code> &amp; <code>speed</code></strong>: tape-style pitch in semitones (<code>-24..24</code>) multiplied by playback rate <code>speed</code>.</li>
-          <li><strong><code>BALANCE</code></strong>: <code>0</code> = left, <code>0.5</code> = center, <code>1</code> = right.</li>
-          <li><strong>Dual Buses (<code>BUS: 1</code> / <code>BUS: 2</code>)</strong>: rows without <code>BUS</code> run in series. Rows tagged with <code>BUS: 1</code> and <code>BUS: 2</code> process the input in parallel and sum at the end; rows without <code>BUS</code> placed afterward process the summed signal.</li>
-        </ul>
-      </section>
-
-      <section class="card" id="modulations">
-        <h2>4. Modulations: Handle, Shake, LFO &amp; Trigger</h2>
-        <p>
-          Each preset may define at most one <code>handle</code>, <code>shake</code>, <code>lfo</code>, and <code>trigger</code> object.
-          <code>depth</code> is added to the target parameter's base value and clamped to its hardware range.
-        </p>
-        <ul>
-          <li><strong><code>handle</code> (Squeeze Lever)</strong>: <code>{ "row", "param", "depth" }</code> shifts the target by <code>depth</code> at full squeeze, or <code>{ "target": "lfo", "param": "speed", "depth" }</code> modulates the LFO speed in Hz.</li>
-          <li><strong><code>shake</code> (Accelerometer Kick)</strong>: <code>{ "row", "param", "depth" }</code> kicks the parameter by <code>depth</code> and decays back over ~0.5 s.</li>
-          <li><strong><code>lfo</code> (Continuous Oscillator)</strong>: <code>{ "row", "param", "depth", "shape", "speed", "phase?" }</code> with shape <code>sine</code>, <code>square</code>, <code>sawtooth</code>, or <code>random</code>, speed in Hz, and optional <code>phase</code> <code>0..1</code>.</li>
-          <li><strong><code>trigger</code> (Sample Button)</strong>: <code>{ "row" }</code> pointing to the preset's <code>SAMPLE</code> row.</li>
-        </ul>
-      </section>
-
-      <section id="effects">
-        <div class="card" style="margin-bottom:1rem;">
-          <h2>5. All ${effects.length} EP-2350 Hardware Effects</h2>
-          <p>
-            Every parameter name, <code>config.json</code> value range, default, and allowed modulation depth supported by the EP-2350 firmware and the <a href="${escapeHtml(base)}/">EP-2350 FX Tool</a> DSP engine:
-          </p>
-        </div>
-        <div class="fx-grid">
-          ${effects.map(renderEffectCard).join('\n')}
-        </div>
-      </section>
-
-      <section class="card" id="usb-c">
-        <h2>6. Loading Presets onto the EP-2350 via USB-C</h2>
-        <ul>
-          <li><strong>Live USB-C Mode (Chrome or Edge on desktop):</strong> Open the <a href="${escapeHtml(base)}/">EP-2350 FX Tool</a>, plug in the mic over USB-C, and click <strong>Connect the mic</strong>. The workbench reads the pack stored on the mic (<strong>ON THE MIC</strong>), tracks slot changes live, and writes updates directly with <strong>SAVE</strong>.</li>
-          <li><strong>USB Disk Export (any browser):</strong> Click <strong>EXPORT</strong> to download <code>config.json</code> (or a ZIP with custom WAVs), mount the <code>fx-mic disk</code> volume over USB-C, copy <code>config.json</code> into the root folder, and eject cleanly.</li>
-          <li><strong>Single Active Tab:</strong> Only one browser tab communicates with the mic and writes local packs at a time to prevent accidental overwrites.</li>
-        </ul>
-      </section>
-
-      <section class="card" id="mcp">
-        <h2>7. Designing EP-2350 Presets with AI (Remote MCP Server)</h2>
-        <p>
-          EP-2350 FX Tool runs a stateless, account-free remote MCP server over Streamable HTTP so AI assistants can design, validate, and deliver ready-to-audition preset links:
-        </p>
-        <pre><code>${escapeHtml(mcpUrl)}</code></pre>
-        <ul>
-          <li><strong>Claude:</strong> Settings › Connectors › Add custom connector.</li>
-          <li><strong>ChatGPT:</strong> Settings › Apps &amp; Connectors › Developer mode › Create.</li>
-          <li><strong>CLI / IDE Agents (Claude Code, Cursor, Gemini CLI):</strong> <code>claude mcp add --transport http ep2350 ${escapeHtml(mcpUrl)}</code></li>
-        </ul>
-        <p style="margin-top:0.75rem;">
-          Exposed tools: <code>get_format_guide</code> (schema &amp; effect tables), <code>validate_pack</code> (hardware validation, plain-language summary, and share URL), and <code>get_example_pack</code> (<code>broken_radio</code>, <code>dub</code>, <code>mysterious</code>).
-        </p>
-      </section>
-
-      <section class="card" id="faq">
-        <h2>8. Frequently Asked Questions</h2>
-        ${FAQ_ITEMS.map(
-          (item) => `<div class="faq-item">
-          <h3>${escapeHtml(item.q)}</h3>
-          <p>${escapeHtml(item.a)}</p>
-        </div>`
-        ).join('\n')}
-      </section>
 
       <footer>
-        <p>
-          <a href="${escapeHtml(base)}/">EP-2350 FX Tool</a> ·
-          <a href="${escapeHtml(libraryUrl)}/">Community Presets Library</a> ·
-          <a href="${escapeHtml(base)}/llms.txt">llms.txt</a> ·
-          <a href="${escapeHtml(base)}/llms-full.txt">llms-full.txt</a> ·
+        <nav aria-label="Footer">
+          <a href="${escapeHtml(base)}/">FX Tool</a>
+          <a href="${escapeHtml(libraryUrl)}/">Presets Library</a>
           <a href="${escapeHtml(githubUrl)}">GitHub</a>
-        </p>
-        <p class="muted">Community companion workbench for the Teenage Engineering EP-2350 (Ting) fx mic.</p>
+          <a class="file" href="${escapeHtml(base)}/llms.txt">llms.txt</a>
+          <a class="file" href="${escapeHtml(base)}/llms-full.txt">llms-full.txt</a>
+          <a href="${escapeHtml(base)}/privacy/">Privacy</a>
+          <a href="${escapeHtml(base)}/terms/">Terms</a>
+        </nav>
+        <p>A community guide to the Teenage Engineering EP-2350. Not made by or affiliated with Teenage Engineering.</p>
       </footer>
-    </main>
+    </div>
+
+    <a class="btn btn-ink btn-sm to-top" href="#top-h" aria-label="Back to top">↑ Top</a>
+
+    <script>
+      (function () {
+        // Copy buttons: hidden until script runs, so the page still reads cleanly without JavaScript.
+        document.querySelectorAll('.copy').forEach(function (btn) {
+          btn.hidden = false;
+          btn.addEventListener('click', function () {
+            var target = document.getElementById(btn.getAttribute('data-target'));
+            if (!target || !navigator.clipboard) return;
+            navigator.clipboard.writeText(target.textContent.trim()).then(function () {
+              btn.setAttribute('data-copied', '');
+              btn.textContent = 'Copied';
+              setTimeout(function () { btn.removeAttribute('data-copied'); btn.textContent = 'Copy'; }, 1600);
+            });
+          });
+        });
+
+        var toc = document.getElementById('toc');
+        var narrow = window.matchMedia('(max-width: 899px)');
+        // Wide screens: contents stay open in the sidebar. Narrow screens: collapsed, and closed again after a jump.
+        function syncToc() { toc.open = !narrow.matches; }
+        syncToc();
+        narrow.addEventListener('change', syncToc);
+        toc.addEventListener('click', function (e) {
+          if (!narrow.matches && e.target.closest('summary')) e.preventDefault();
+          if (narrow.matches && e.target.closest('a')) toc.open = false;
+        });
+
+        // Highlight the section being read: the last one whose top has passed the upper third of the screen.
+        var links = Array.prototype.slice.call(toc.querySelectorAll('.toc-list a'));
+        var sections = links.map(function (a) { return document.getElementById(a.getAttribute('href').slice(1)); });
+        var toTop = document.querySelector('.to-top');
+        var ticking = false;
+        function markActive() {
+          ticking = false;
+          var line = window.innerHeight / 3;
+          var atEnd = window.innerHeight + window.scrollY >= document.documentElement.scrollHeight - 2;
+          var current = -1;
+          sections.forEach(function (el, i) { if (el && el.getBoundingClientRect().top <= line) current = i; });
+          if (atEnd) current = sections.length - 1;
+          links.forEach(function (a, i) { a.classList.toggle('is-active', i === current); });
+          toTop.classList.toggle('is-hidden', window.scrollY < 600);
+        }
+        window.addEventListener('scroll', function () { if (!ticking) { ticking = true; requestAnimationFrame(markActive); } }, { passive: true });
+        markActive();
+      })();
+    </script>
   </body>
 </html>
 `;
