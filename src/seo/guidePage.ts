@@ -181,7 +181,7 @@ const FAQ_ITEMS = [
   },
   {
     q: 'How can I ask Claude, ChatGPT, or Cursor to design EP-2350 presets for me?',
-    a: 'Add https://ep-2350-fx-tool.xam-vz.workers.dev/mcp as a remote MCP server in your AI client. Describe the vocal effect you want; the assistant reads the live format guide, checks your pack with validate_pack, and returns a clickable share URL that opens directly in the web workbench.'
+    a: 'Add https://ep2350.fans/mcp as a remote MCP server in your AI client. Describe the vocal effect you want; the assistant reads the live format guide, checks your pack with validate_pack, and returns a clickable share URL that opens directly in the web workbench.'
   }
 ];
 

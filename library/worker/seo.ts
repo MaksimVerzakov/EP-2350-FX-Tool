@@ -11,8 +11,8 @@ import { buildFxToolLink, type LibraryEntryType } from './presetMetadata';
  *                   read real pack details.
  */
 
-export const DEFAULT_LIBRARY_URL = 'https://ep-2350-presets-library.xam-vz.workers.dev';
-export const DEFAULT_FX_TOOL_URL = 'https://ep-2350-fx-tool.xam-vz.workers.dev';
+export const DEFAULT_LIBRARY_URL = 'https://library.ep2350.fans';
+export const DEFAULT_FX_TOOL_URL = 'https://ep2350.fans';
 const NOSCRIPT_CATALOG_MARKER = '<!-- LIBRARY_NOSCRIPT_CATALOG -->';
 
 interface SeoPackRow {

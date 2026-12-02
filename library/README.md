@@ -1,6 +1,6 @@
 # EP-2350 Presets Library
 
-Standalone community library of EP-2350 packs (one `config.json` each, the file the mic loads) for the [EP-2350 FX Tool](https://ep-2350-fx-tool.xam-vz.workers.dev/), built to run 100% on the **Cloudflare Free Tier** (Workers Static Assets + D1 + Turnstile, no credit card / R2 required).
+Standalone community library of EP-2350 packs (one `config.json` each, the file the mic loads) for the [EP-2350 FX Tool](https://ep2350.fans/), built to run 100% on the **Cloudflare Free Tier** (Workers Static Assets + D1 + Turnstile, no credit card / R2 required).
 
 ## Local Development
 
@@ -32,7 +32,7 @@ npx wrangler d1 execute ep-2350-presets-library --config library/wrangler.jsonc 
 2. Add the public **Site Key** under `"vars"` in `library/wrangler.jsonc`:
    ```jsonc
    "vars": {
-     "FX_TOOL_URL": "https://ep-2350-fx-tool.xam-vz.workers.dev",
+     "FX_TOOL_URL": "https://ep2350.fans",
      "TURNSTILE_SITE_KEY": "<your-site-key>"
    }
    ```

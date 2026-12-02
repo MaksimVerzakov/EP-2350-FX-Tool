@@ -17,13 +17,13 @@ test.describe('EP-2350 FX Tool Smoke Tests', () => {
   test('serves SEO and GEO discovery endpoints', async ({ request, page }) => {
     const robots = await request.get('/robots.txt');
     expect(robots.status()).toBe(200);
-    expect(await robots.text()).toContain('Sitemap: https://ep-2350-fx-tool.xam-vz.workers.dev/sitemap.xml');
+    expect(await robots.text()).toContain('Sitemap: https://ep2350.fans/sitemap.xml');
 
     const sitemap = await request.get('/sitemap.xml');
     expect(sitemap.status()).toBe(200);
     const sitemapText = await sitemap.text();
-    expect(sitemapText).toContain('<loc>https://ep-2350-fx-tool.xam-vz.workers.dev/</loc>');
-    expect(sitemapText).toContain('<loc>https://ep-2350-fx-tool.xam-vz.workers.dev/guide.html</loc>');
+    expect(sitemapText).toContain('<loc>https://ep2350.fans/</loc>');
+    expect(sitemapText).toContain('<loc>https://ep2350.fans/guide.html</loc>');
 
     const llms = await request.get('/llms.txt');
     expect(llms.status()).toBe(200);

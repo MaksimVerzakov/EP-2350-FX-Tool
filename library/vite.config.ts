@@ -80,7 +80,7 @@ function localLibraryApiPlugin(): Plugin {
 
       const devEnv = {
         DB: db,
-        FX_TOOL_URL: 'https://ep-2350-fx-tool.xam-vz.workers.dev',
+        FX_TOOL_URL: 'https://ep2350.fans',
         ALLOW_UNVERIFIED_UPLOADS: 'true',
         USE_HASH_SALT: 'local-dev-salt'
       };

@@ -16,7 +16,7 @@ import { PresetDetailModal } from './components/PresetDetailModal';
 import { SubmitPresetModal } from './components/SubmitPresetModal';
 
 const PAGE_SIZE = 24;
-const DEFAULT_FX_TOOL_URL = 'https://ep-2350-fx-tool.xam-vz.workers.dev';
+const DEFAULT_FX_TOOL_URL = 'https://ep2350.fans';
 
 function readInitialQuery() {
   const params = new URLSearchParams(window.location.search);

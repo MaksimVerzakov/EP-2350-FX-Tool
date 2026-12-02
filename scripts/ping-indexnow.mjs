@@ -12,16 +12,16 @@ export const INDEXNOW_KEY = 'e2350f7a9c4b1d8e6f3a2c9b4d7e1f08';
 const SITES = [
   {
     name: 'EP-2350 FX Tool',
-    host: 'ep-2350-fx-tool.xam-vz.workers.dev',
+    host: 'ep2350.fans',
     fallbackUrls: [
-      'https://ep-2350-fx-tool.xam-vz.workers.dev/',
-      'https://ep-2350-fx-tool.xam-vz.workers.dev/guide.html'
+      'https://ep2350.fans/',
+      'https://ep2350.fans/guide.html'
     ]
   },
   {
     name: 'EP-2350 Presets Library',
-    host: 'ep-2350-presets-library.xam-vz.workers.dev',
-    fallbackUrls: ['https://ep-2350-presets-library.xam-vz.workers.dev/']
+    host: 'library.ep2350.fans',
+    fallbackUrls: ['https://library.ep2350.fans/']
   }
 ];
 
