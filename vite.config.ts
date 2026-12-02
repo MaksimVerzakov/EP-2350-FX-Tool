@@ -3,7 +3,7 @@ import react from '@vitejs/plugin-react';
 import path from 'node:path';
 import { resolveAppVersion } from './scripts/app-version.mjs';
 
-const GEO_ASSET_PATHS = new Set(['/robots.txt', '/sitemap.xml', '/llms.txt', '/llms-full.txt']);
+const GEO_ASSET_PATHS = new Set(['/robots.txt', '/sitemap.xml', '/llms.txt', '/llms-full.txt', '/guide.html']);
 
 /**
  * Serves SEO/GEO discovery files (robots.txt, sitemap.xml, llms.txt, llms-full.txt) in `vite dev`

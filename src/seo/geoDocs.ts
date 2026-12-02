@@ -1,5 +1,6 @@
 import { EFFECTS_REGISTRY, MAX_EFFECTS_PER_PRESET } from '../constants/effectsRegistry';
 import { renderFormatGuide, TE_GUIDE_URL } from '../mcp/formatGuide';
+import { renderGuideHtml } from './guidePage';
 
 /**
  * Generates crawlable SEO and GEO (Generative Engine Optimization) files for the FX Tool:
@@ -7,12 +8,14 @@ import { renderFormatGuide, TE_GUIDE_URL } from '../mcp/formatGuide';
  *   - sitemap.xml
  *   - llms.txt       (concise index following llmstxt.org)
  *   - llms-full.txt  (complete EP-2350 config.json specification from renderFormatGuide)
+ *   - guide.html     (static crawlable HTML reference & FAQ page)
  *
  * All effect metadata and config rules are derived directly from EFFECTS_REGISTRY and
- * src/mcp/formatGuide.ts so published LLM documentation can never drift from the editor.
+ * src/mcp/formatGuide.ts so published documentation can never drift from the editor.
  */
 
 export const CANONICAL_APP_URL = 'https://ep-2350-fx-tool.xam-vz.workers.dev';
+export const CANONICAL_GUIDE_URL = `${CANONICAL_APP_URL}/guide.html`;
 export const CANONICAL_MCP_URL = `${CANONICAL_APP_URL}/mcp`;
 export const PRESETS_LIBRARY_URL = 'https://ep-2350-presets-library.xam-vz.workers.dev';
 export const GITHUB_REPO_URL = 'https://github.com/MaksimVerzakov/EP-2350-FX-Tool';
@@ -72,6 +75,11 @@ export function renderSitemapXml(canonicalUrl: string = CANONICAL_APP_URL): stri
     '    <changefreq>weekly</changefreq>',
     '    <priority>1.0</priority>',
     '  </url>',
+    '  <url>',
+    `    <loc>${base}/guide.html</loc>`,
+    '    <changefreq>weekly</changefreq>',
+    '    <priority>0.9</priority>',
+    '  </url>',
     ...['privacy', 'terms'].flatMap((page) => [
       '  <url>',
       `    <loc>${base}/${page}/</loc>`,
@@ -98,6 +106,7 @@ export function renderLlmsTxt(canonicalUrl: string = CANONICAL_APP_URL): string 
     '## Key Links',
     '',
     `- [EP-2350 FX Tool Web Workbench](${base}/): Build, audition, validate, share, and upload 4-slot effect packs to the EP-2350 fx mic.`,
+    `- [EP-2350 Reference & FAQ Guide (HTML)](${base}/guide.html): Human- and crawler-readable config.json reference, all ${effects.length} effect tables, USB-C setup, MCP guide, and FAQ.`,
     `- [Complete EP-2350 config.json Reference](${base}/llms-full.txt): Full technical specification of every effect, parameter range, modulation depth, bus routing rule, and JSON example.`,
     `- [Remote MCP Server](${base}/mcp): Stateless Streamable HTTP MCP endpoint for Claude, ChatGPT, Claude Code, Cursor, and Gemini CLI.`,
     `- [EP-2350 Community Presets Library](${PRESETS_LIBRARY_URL}/): Browse, search, open, and publish community 4-slot EP-2350 preset packs.`,
@@ -144,6 +153,16 @@ export function renderLlmsFullTxt(canonicalUrl: string = CANONICAL_APP_URL): str
   ].join('\n');
 }
 
+export function renderGuidePage(canonicalUrl: string = CANONICAL_APP_URL): string {
+  const base = canonicalUrl.replace(/\/+$/, '');
+  return renderGuideHtml({
+    canonicalAppUrl: base,
+    mcpUrl: `${base}/mcp`,
+    libraryUrl: PRESETS_LIBRARY_URL,
+    githubUrl: GITHUB_REPO_URL
+  });
+}
+
 export function buildGeoAssets(canonicalUrl: string = CANONICAL_APP_URL): GeoAsset[] {
   return [
     {
@@ -165,6 +184,11 @@ export function buildGeoAssets(canonicalUrl: string = CANONICAL_APP_URL): GeoAss
       fileName: 'llms-full.txt',
       contentType: 'text/plain; charset=utf-8',
       source: renderLlmsFullTxt(canonicalUrl)
+    },
+    {
+      fileName: 'guide.html',
+      contentType: 'text/html; charset=utf-8',
+      source: renderGuidePage(canonicalUrl)
     }
   ];
 }
