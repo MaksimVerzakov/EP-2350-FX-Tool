@@ -4,7 +4,7 @@ A companion web workbench, DSP audio engine, hardware validator, community prese
 
 - **Web App (Canonical)**: [ep2350.fans](https://ep2350.fans/) (GitHub Pages mirror: [maksimverzakov.github.io/EP-2350-FX-Tool](https://maksimverzakov.github.io/EP-2350-FX-Tool/))
 - **Community Presets Library**: [library.ep2350.fans](https://library.ep2350.fans/)
-- **EP-2350 `config.json` Reference & FAQ**: [ep2350.fans/guide.html](https://ep2350.fans/guide.html)
+- **EP-2350 `config.json` Reference & FAQ**: [ep2350.fans/guide](https://ep2350.fans/guide)
 - **MCP Server**: `https://ep2350.fans/mcp`
 - **LLM Documentation**: [`llms.txt`](https://ep2350.fans/llms.txt) · [`llms-full.txt`](https://ep2350.fans/llms-full.txt) · [Library `llms.txt`](https://library.ep2350.fans/llms.txt)
 

@@ -23,7 +23,7 @@ test.describe('EP-2350 FX Tool Smoke Tests', () => {
     expect(sitemap.status()).toBe(200);
     const sitemapText = await sitemap.text();
     expect(sitemapText).toContain('<loc>https://ep2350.fans/</loc>');
-    expect(sitemapText).toContain('<loc>https://ep2350.fans/guide.html</loc>');
+    expect(sitemapText).toContain('<loc>https://ep2350.fans/guide</loc>');
 
     const llms = await request.get('/llms.txt');
     expect(llms.status()).toBe(200);
@@ -37,7 +37,7 @@ test.describe('EP-2350 FX Tool Smoke Tests', () => {
     expect(ogImage.status()).toBe(200);
     expect(ogImage.headers()['content-type']).toContain('image/png');
 
-    await page.goto('/guide.html');
+    await page.goto('/guide');
     await expect(page).toHaveTitle(/EP-2350 config\.json Format Guide/i);
     await expect(page.getByRole('heading', { level: 1 })).toContainText('EP-2350');
     await expect(page.locator('#fx-delay')).toBeVisible();
