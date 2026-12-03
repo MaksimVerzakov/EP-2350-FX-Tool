@@ -3313,7 +3313,12 @@ console.log('✓ Suite 28: Mic opens only while the handle is squeezed; samples 
   const guideLd = JSON.parse(guideLdMatch[1]);
   assert.ok(guideLd['@graph'].some((n) => n['@type'] === 'TechArticle'), 'guide.html JSON-LD must include TechArticle');
   assert.ok(guideLd['@graph'].some((n) => n['@type'] === 'BreadcrumbList'), 'guide.html JSON-LD must include BreadcrumbList');
-  assert.ok(guideLd['@graph'].some((n) => n['@type'] === 'FAQPage'), 'guide.html JSON-LD must include FAQPage');
+  // FAQPage needs its questions visible on the page; the guide has no FAQ section, so it must not claim one.
+  assert.ok(!guideLd['@graph'].some((n) => n['@type'] === 'FAQPage'), 'guide.html must not declare FAQPage JSON-LD');
+  for (const id of ['effects', 'bus', 'limits', 'import-export', 'connect', 'mcp']) {
+    assert.ok(guideHtml.includes(`id="${id}"`), `guide.html must have the ${id} section`);
+  }
+  assert.ok(!/id="(rules|example|scales|modulations|faq)"/.test(guideHtml), 'guide.html must not bring back the config.json format sections');
   for (const fxName of Object.keys(EFFECTS_REGISTRY)) {
     assert.ok(guideHtml.includes(`id="fx-${fxName.toLowerCase()}"`), `guide.html must render effect section for ${fxName}`);
   }

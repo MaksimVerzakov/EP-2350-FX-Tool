@@ -8,7 +8,7 @@ import { renderGuideHtml } from './guidePage';
  *   - sitemap.xml
  *   - llms.txt       (concise index following llmstxt.org)
  *   - llms-full.txt  (complete EP-2350 config.json specification from renderFormatGuide)
- *   - guide.html     (static crawlable HTML reference & FAQ page)
+ *   - guide.html     (static crawlable guide: effects, BUS, limits, import/export, connecting, MCP)
  *
  * All effect metadata and config rules are derived directly from EFFECTS_REGISTRY and
  * src/mcp/formatGuide.ts so published documentation can never drift from the editor.
@@ -106,7 +106,7 @@ export function renderLlmsTxt(canonicalUrl: string = CANONICAL_APP_URL): string 
     '## Key Links',
     '',
     `- [EP-2350 FX Tool Web Workbench](${base}/): Build, audition, validate, share, and upload 4-slot effect packs to the EP-2350 fx mic.`,
-    `- [EP-2350 Reference & FAQ Guide (HTML)](${base}/guide): Human- and crawler-readable config.json reference, all ${effects.length} effect tables, USB-C setup, MCP guide, and FAQ.`,
+    `- [EP-2350 FX Tool Guide (HTML)](${base}/guide): How to use the FX Tool: all ${effects.length} effects and their controls, BUS routing, limits, import/export, saving to the mic over USB-C, and MCP setup.`,
     `- [Complete EP-2350 config.json Reference](${base}/llms-full.txt): Full technical specification of every effect, parameter range, modulation depth, bus routing rule, and JSON example.`,
     `- [Remote MCP Server](${base}/mcp): Stateless Streamable HTTP MCP endpoint for Claude, ChatGPT, Claude Code, Cursor, and Gemini CLI.`,
     `- [EP-2350 Community Presets Library](${PRESETS_LIBRARY_URL}/): Browse, search, open, and publish community 4-slot EP-2350 preset packs.`,

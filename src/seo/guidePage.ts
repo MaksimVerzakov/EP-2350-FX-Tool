@@ -1,15 +1,15 @@
-import { EFFECTS_REGISTRY, MAX_EFFECTS_PER_PRESET, getModDepthConfig } from '../constants/effectsRegistry';
+import { EFFECTS_REGISTRY, MAX_EFFECTS_PER_PRESET } from '../constants/effectsRegistry';
 import { TE_GUIDE_URL } from '../mcp/formatGuide';
 import type { EffectMeta } from '../types/config';
 
 /**
- * Renders the standalone, crawlable HTML reference & FAQ page (`guide.html`) for the Teenage
- * Engineering EP-2350 (Ting) fx mic, in the FX tool's and library's visual system. A small inline
- * script only adds copy buttons and contents highlighting; the page reads fully without it.
+ * Renders the standalone, crawlable guide page (`guide.html`, served at /guide) for the EP-2350 FX
+ * Tool, in the tool's and library's visual system: effects and their controls, BUS routing, limits,
+ * import/export, connecting the mic, and MCP. A small inline script only adds copy buttons and
+ * contents highlighting; the page reads fully without it.
  *
- * All effect parameter tables, ranges, defaults, modulation depths, and hardware single-instance
- * constraints are generated directly from EFFECTS_REGISTRY so the guide never drifts from the
- * editor, validator, or MCP server.
+ * Effect controls, ranges and defaults come from EFFECTS_REGISTRY and are shown as the editor's
+ * knobs display them, so the guide never drifts from the editor.
  */
 
 export interface GuidePageOptions {
@@ -30,60 +30,42 @@ function escapeHtml(text: string): string {
     .replace(/'/g, '&#39;');
 }
 
-function configRange(p: EffectMeta['params'][number]) {
-  const k = p.unit === '%' ? 0.01 : 1;
-  return { min: num(p.min * k), max: num(p.max * k), def: num(p.defaultVal * k) };
-}
-
-function configDepth(effect: string, param: string): string {
-  const d = getModDepthConfig(effect, param);
-  const k = d.isNormalizedPercent ? 0.01 : 1;
-  const unit = d.isNormalizedPercent ? '' : ` ${d.unit}`;
-  return `${num(d.min * k)} .. ${num(d.max * k)}${unit}`;
+/** A control's value as the FX Tool's knob shows it. */
+function shown(p: EffectMeta['params'][number], v: number): string {
+  if (p.displayScale) return p.displayScale(v);
+  const n = num(v);
+  return p.unit === '%' ? `${n}%` : p.unit ? `${n} ${p.unit}` : n;
 }
 
 const pad2 = (n: number) => String(n).padStart(2, '0');
 
-/** One effect, drawn like an effect block in the FX tool's chain editor. */
+/** One effect, drawn like an effect block in the FX tool's chain editor, with its knobs as the editor shows them. */
 function renderEffectCard(meta: EffectMeta, index: number): string {
   const id = `fx-${meta.type.toLowerCase()}`;
   const tag = meta.singleInstance
-    ? '<span class="tag tag-accent" title="Single-instance effect">Max 1 per preset</span>'
+    ? '<span class="tag tag-accent" title="Only one per preset">One per preset</span>'
     : '<span class="tag">Repeatable</span>';
 
   const body =
     meta.params.length === 0
-      ? '<p class="muted fx-empty">No parameters. Place the row where the trigger sample should enter the chain.</p>'
+      ? '<p class="muted fx-empty">No controls. It marks where the trigger-button sample joins the chain: effects above it shape only your voice, effects below it shape your voice and the sample together. A preset without one gets it added at the end when you save or export.</p>'
       : `<div class="table-wrap">
           <table class="param-table">
             <thead>
               <tr>
-                <th scope="col">Parameter</th>
-                <th scope="col">What it does</th>
+                <th scope="col">Control</th>
                 <th scope="col">Range</th>
                 <th scope="col">Default</th>
-                <th scope="col">Mod depth</th>
               </tr>
             </thead>
             <tbody>
               ${meta.params
                 .map((p) => {
-                  const r = configRange(p);
-                  const normalized = p.unit !== '%' && p.unit !== '' && Math.abs(p.max) <= 1 && Math.abs(p.min) <= 1;
-                  const unit = p.unit === '%' || normalized ? '' : p.unit ? ` ${p.unit}` : '';
-                  const ends =
-                    normalized && p.displayScale
-                      ? `<span class="cell-note">${escapeHtml(p.displayScale(p.min))} to ${escapeHtml(p.displayScale(p.max))}</span>`
-                      : '';
-                  const optionalNote = p.optional
-                    ? '<span class="cell-note">Optional: omit to keep the mic default.</span>'
-                    : '';
+                  const optionalNote = p.optional ? '<span class="cell-note">Optional: the mic uses its own default until you set it.</span>' : '';
                   return `<tr>
-                    <th scope="row" data-label="Parameter"><code>${escapeHtml(p.name)}</code></th>
-                    <td data-label="What it does">${escapeHtml(p.label.charAt(0) + p.label.slice(1).toLowerCase())}${optionalNote}</td>
-                    <td data-label="Range"><span class="num">${escapeHtml(r.min)} .. ${escapeHtml(r.max)}${escapeHtml(unit)}</span>${ends}</td>
-                    <td data-label="Default"><span class="num">${escapeHtml(r.def)}</span></td>
-                    <td data-label="Mod depth"><span class="num">${escapeHtml(configDepth(meta.type, p.name))}</span></td>
+                    <th scope="row" data-label="Control">${escapeHtml(p.label)}${optionalNote}</th>
+                    <td data-label="Range"><span class="num">${escapeHtml(shown(p, p.min))} to ${escapeHtml(shown(p, p.max))}</span></td>
+                    <td data-label="Default"><span class="num">${escapeHtml(shown(p, p.defaultVal))}</span></td>
                   </tr>`;
                 })
                 .join('\n')}
@@ -94,7 +76,6 @@ function renderEffectCard(meta: EffectMeta, index: number): string {
   return `<article class="fx" id="${id}" aria-labelledby="${id}-h">
     <header class="fx-head">
       <h3 id="${id}-h"><span class="fx-num">${pad2(index + 1)}.</span>${escapeHtml(meta.displayName)}</h3>
-      <code class="fx-type">"effect": "${escapeHtml(meta.type)}"</code>
       ${tag}
     </header>
     <p class="fx-desc">${escapeHtml(meta.description)}</p>
@@ -102,104 +83,14 @@ function renderEffectCard(meta: EffectMeta, index: number): string {
   </article>`;
 }
 
-const EXAMPLE_PACK_JSON = `{
-  "name": "EXAMPLE PACK",
-  "presets": [
-    {
-      "pos": 0,
-      "name": "BAD RECEPTION",
-      "comment": "broken radio. handle opens the filter, shake adds grit.",
-      "list": [
-        { "effect": "DIST", "amount": 10.0, "mix": 0.5 },
-        { "effect": "LOWPASS", "cutoff": 0.2 },
-        { "effect": "SAMPLE" }
-      ],
-      "handle": { "row": 1, "param": "cutoff", "depth": 0.8 },
-      "shake": { "row": 0, "param": "mix", "depth": 0.5 },
-      "trigger": { "row": 2 }
-    },
-    {
-      "pos": 1,
-      "name": "SPACE ECHO",
-      "comment": "dub delay into a spring. handle raises the feedback.",
-      "list": [
-        { "effect": "DELAY", "time": 0.45, "echo": 0.6, "wet-level": 0.5, "highpass-cutoff": 0.3 },
-        { "effect": "REVERB", "time": 0.5, "spring-mix": 0.7, "wet-level": 0.4 },
-        { "effect": "SAMPLE" }
-      ],
-      "handle": { "row": 0, "param": "echo", "depth": 0.3 },
-      "shake": { "row": 1, "param": "wet-level", "depth": 0.5 },
-      "trigger": { "row": 2 }
-    },
-    {
-      "pos": 2,
-      "name": "PRESENCE",
-      "comment": "telephone band with an EQ boost that breathes.",
-      "list": [
-        { "effect": "HIGHPASS", "cutoff": 0.4 },
-        { "effect": "EQUALISER", "CUTOFF": 0.62, "Q": 0.6, "GAIN": 0.5 },
-        { "effect": "LOWPASS", "cutoff": 0.72 },
-        { "effect": "SAMPLE" }
-      ],
-      "handle": { "row": 1, "param": "CUTOFF", "depth": 0.15 },
-      "lfo": { "row": 1, "param": "GAIN", "depth": 0.3, "shape": "sine", "speed": 0.5 },
-      "trigger": { "row": 3 }
-    },
-    {
-      "pos": 3,
-      "name": "DUAL MONO",
-      "comment": "dry voice on the right output, effects on the left. handle adds more effect.",
-      "list": [
-        { "effect": "BALANCE", "balance": 1.0, "BUS": 2 },
-        { "effect": "SAMPLE", "BUS": 1 },
-        { "effect": "DELAY", "time": 0.35, "echo": 0.4, "BUS": 1 },
-        { "effect": "REVERB", "time": 0.6, "wet-level": 0.5, "BUS": 1 },
-        { "effect": "BALANCE", "balance": 0.0, "BUS": 1 },
-        { "effect": "BALANCE", "balance": 0.8 }
-      ],
-      "handle": { "row": 5, "param": "balance", "depth": -0.2 },
-      "trigger": { "row": 1 }
-    }
-  ]
-}`;
-
-const FAQ_ITEMS = [
-  {
-    q: 'Why will my EP-2350 (Ting) not boot after I edit config.json by hand?',
-    a: 'The EP-2350 requires strict JSON: double quotes around every key and string, no comments, and no trailing commas. A single syntax mistake or misspelled effect name (such as EQUALIZER instead of EQUALISER) prevents the pack from loading. Paste or import your file into the EP-2350 FX Tool to validate every field before saving.'
-  },
-  {
-    q: 'How do I connect the Teenage Engineering EP-2350 to my browser over USB-C?',
-    a: 'Open the EP-2350 FX Tool in Chrome or Edge on desktop, connect the mic via a data-capable USB-C cable, and click Connect the mic. The browser reads the active pack over Web Serial, follows your preset and sample slots live, and lets you write changes directly with SAVE.'
-  },
-  {
-    q: 'Can I stack multiple DELAY, REVERB, HARMONY, or SAMPLE blocks in one preset?',
-    a: 'No. DELAY, HARMONY, REVERB, RING, SAMPLE, and SSB are single-instance hardware effects and may appear at most once per preset. Filters (LOWPASS, HIGHPASS), EQUALISER, DIST, and BALANCE can be repeated up to the 16-row hardware limit.'
-  },
-  {
-    q: 'Why does the sample trigger button play nothing in my custom preset?',
-    a: 'Every preset needs one { "effect": "SAMPLE" } row on BUS 1 (or with BUS omitted) and a matching "trigger": { "row": <index> } pointing at that zero-based row index. Without trigger.row, pressing the mic trigger button plays no sound.'
-  },
-  {
-    q: 'How do I load my own custom WAV samples onto the EP-2350?',
-    a: 'Switch to the SAMPLES tab in the EP-2350 FX Tool to drop WAV files into the four sample slots. The tool inspects sample rate, bit depth, and mono/stereo channels, fits audio into the hardware disk budget, and writes both WAVs and config.json over USB-C or exports a ready-to-copy ZIP.'
-  },
-  {
-    q: 'How can I ask Claude, ChatGPT, or Cursor to design EP-2350 presets for me?',
-    a: 'Add https://ep2350.fans/mcp as a remote MCP server in your AI client. Describe the vocal effect you want; the assistant reads the live format guide, checks your pack with validate_pack, and returns a clickable share URL that opens directly in the web workbench.'
-  }
-];
-
 /** Guide sections, in order: drives the contents list and each block's numbered header plate. */
 const SECTIONS = [
-  { id: 'rules', short: 'Rules & limits', title: 'Hardware rules & limits' },
-  { id: 'example', short: 'Example pack', title: 'Complete config.json example' },
-  { id: 'scales', short: 'Scales & buses', title: 'Parameter scales & buses' },
-  { id: 'modulations', short: 'Modulation', title: 'Handle, shake, LFO & trigger' },
-  { id: 'effects', short: 'Effects', title: 'All hardware effects' },
-  { id: 'usb-c', short: 'Load via USB-C', title: 'Loading presets via USB-C' },
-  { id: 'mcp', short: 'AI design (MCP)', title: 'Designing presets with AI (MCP)' },
-  { id: 'faq', short: 'FAQ', title: 'Frequently asked questions' }
+  { id: 'effects', short: 'Effects', title: 'Effects & their controls' },
+  { id: 'bus', short: 'BUS 1 & BUS 2', title: 'How BUS 1 and BUS 2 work' },
+  { id: 'limits', short: 'Limits', title: 'Limits' },
+  { id: 'import-export', short: 'Import & export', title: 'Import, export & share' },
+  { id: 'connect', short: 'Connect the mic', title: 'Connect the mic: save & eject' },
+  { id: 'mcp', short: 'AI design (MCP)', title: 'Design presets with AI (MCP)' }
 ] as const;
 
 type SectionId = (typeof SECTIONS)[number]['id'];
@@ -225,18 +116,6 @@ const copyButton = (targetId: string) =>
 const EXT_ICON =
   '<svg class="ext" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M5 2H2v8h8V7M7 2h3v3M10 2 5.5 6.5"/></svg>';
 
-/** Normalized cutoff value → frequency, Hz = 20 × 1000^value. */
-const CUTOFF_STEPS: ReadonlyArray<readonly [string, string]> = [
-  ['0.00', '20 Hz'],
-  ['0.25', '~110 Hz'],
-  ['0.40', '~320 Hz'],
-  ['0.50', '~630 Hz'],
-  ['0.60', '~1.3 kHz'],
-  ['0.70', '~2.5 kHz'],
-  ['0.75', '~3.6 kHz'],
-  ['1.00', '20 kHz']
-];
-
 export function renderGuideHtml(opts: GuidePageOptions): string {
   const base = opts.canonicalAppUrl.replace(/\/+$/, '');
   const guideUrl = `${base}/guide`;
@@ -253,9 +132,9 @@ export function renderGuideHtml(opts: GuidePageOptions): string {
     '@graph': [
       {
         '@type': 'TechArticle',
-        headline: 'Teenage Engineering EP-2350 (Ting) config.json Format Guide & Effects Reference',
+        headline: 'EP-2350 FX Tool Guide: Effects, BUS Routing, Import/Export, Connecting the Mic & MCP',
         description:
-          'Complete reference for designing, validating, and loading Teenage Engineering EP-2350 Ting fx mic preset packs: all 11 hardware effects, parameter ranges, modulation depths, dual-bus routing, USB-C Web Serial workflow, and MCP AI setup.',
+          `How to use the EP-2350 FX Tool with the Teenage Engineering EP-2350 (Ting) fx mic: all ${effects.length} effects and their controls, BUS 1 / BUS 2 routing, limits, config.json import and export, saving to the mic over USB-C, and designing presets with AI over MCP.`,
         url: guideUrl,
         image: ogImageUrl,
         inLanguage: 'en',
@@ -283,21 +162,10 @@ export function renderGuideHtml(opts: GuidePageOptions): string {
           {
             '@type': 'ListItem',
             position: 2,
-            name: 'EP-2350 Reference & FAQ Guide',
+            name: 'EP-2350 FX Tool Guide',
             item: guideUrl
           }
         ]
-      },
-      {
-        '@type': 'FAQPage',
-        mainEntity: FAQ_ITEMS.map((item) => ({
-          '@type': 'Question',
-          name: item.q,
-          acceptedAnswer: {
-            '@type': 'Answer',
-            text: item.a
-          }
-        }))
       }
     ]
   };
@@ -307,10 +175,10 @@ export function renderGuideHtml(opts: GuidePageOptions): string {
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>EP-2350 config.json Format Guide, Effects List &amp; USB-C Manual — EP-2350 FX Tool</title>
+    <title>EP-2350 FX Tool Guide: Effects, BUS, Import/Export &amp; MCP</title>
     <meta
       name="description"
-      content="Complete Teenage Engineering EP-2350 Ting config.json reference: all 11 hardware effects, parameter ranges, modulation depths, dual-bus routing, USB-C Web Serial loading, MCP AI setup, and FAQ."
+      content="How to use the EP-2350 FX Tool: all ${effects.length} Teenage Engineering EP-2350 (Ting) effects and their controls, BUS 1 / BUS 2 routing, limits, config.json import and export, saving to the mic over USB-C, and AI preset design over MCP."
     />
     <meta
       name="keywords"
@@ -328,10 +196,10 @@ export function renderGuideHtml(opts: GuidePageOptions): string {
     <meta property="og:type" content="article" />
     <meta property="og:site_name" content="EP-2350 FX Tool" />
     <meta property="og:url" content="${escapeHtml(guideUrl)}" />
-    <meta property="og:title" content="EP-2350 config.json Format Guide &amp; Effects Reference" />
+    <meta property="og:title" content="EP-2350 FX Tool Guide: Effects, BUS, Import/Export &amp; MCP" />
     <meta
       property="og:description"
-      content="All 11 Teenage Engineering EP-2350 Ting effects, parameter scales, modulation depths, dual-bus routing, USB-C loading, and MCP setup."
+      content="All ${effects.length} EP-2350 (Ting) effects and their controls, BUS routing, limits, import and export, saving to the mic, and MCP setup."
     />
     <meta property="og:image" content="${escapeHtml(ogImageUrl)}" />
     <meta property="og:image:width" content="1200" />
@@ -339,10 +207,10 @@ export function renderGuideHtml(opts: GuidePageOptions): string {
 
     <!-- Twitter / X -->
     <meta name="twitter:card" content="summary_large_image" />
-    <meta name="twitter:title" content="EP-2350 config.json Format Guide &amp; Effects Reference" />
+    <meta name="twitter:title" content="EP-2350 FX Tool Guide: Effects, BUS, Import/Export &amp; MCP" />
     <meta
       name="twitter:description"
-      content="All 11 Teenage Engineering EP-2350 Ting effects, parameter scales, modulation depths, USB-C loading, and MCP AI setup."
+      content="All ${effects.length} EP-2350 (Ting) effects and their controls, BUS routing, limits, import and export, saving to the mic, and MCP setup."
     />
     <meta name="twitter:image" content="${escapeHtml(ogImageUrl)}" />
 
@@ -609,12 +477,9 @@ export function renderGuideHtml(opts: GuidePageOptions): string {
       .copy[data-copied] { background: var(--accent); color: #fff; }
 
       /* Cutoff readouts */
-      .scale { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; margin: 4px 0 8px; }
       /* Units keep their case: Hz, kHz. */
-      .scale .readout { height: 26px; text-transform: none; }
-      .formula { font-size: 12px; white-space: nowrap; }
 
-      /* Definition rows (scales, modulations, clients) */
+      /* Definition rows */
       .defs { margin: 0; border-top: 1px solid var(--rule); }
       .defs > div { display: grid; grid-template-columns: 168px minmax(0, 1fr); gap: 4px 20px; padding: 10px 0; border-bottom: 1px solid var(--rule); }
       .defs dt { margin: 0; }
@@ -632,7 +497,6 @@ export function renderGuideHtml(opts: GuidePageOptions): string {
       }
       .fx-head h3 { margin: 0; flex: 1 1 auto; font: 12px/1.3 var(--label); letter-spacing: 0.08em; text-transform: uppercase; }
       .fx-num { color: var(--accent); margin-right: 8px; }
-      .fx-type { font-size: 11px; background: var(--surface); }
       .fx-desc { padding: 12px 12px 0; margin: 0 0 10px; }
       .fx-empty { padding: 0 12px 12px; margin: 0; }
       .table-wrap { overflow-x: auto; }
@@ -645,23 +509,13 @@ export function renderGuideHtml(opts: GuidePageOptions): string {
       tbody tr:last-child > * { border-bottom: 0; }
       tbody tr:hover { background: var(--field); }
       .num { white-space: nowrap; font-variant-numeric: tabular-nums; }
-      .cell-note { display: block; font-size: 11px; color: var(--muted); }
+      .cell-note { display: block; font-size: 11px; color: var(--muted); font-family: var(--mono); letter-spacing: 0; text-transform: none; }
+      .param-table tbody th { width: 44%; font: 11px/1.5 var(--label); letter-spacing: 0.06em; text-transform: uppercase; }
+      .param-table thead th:nth-child(2) { width: 34%; }
+      .steps { margin: 0; padding-left: 22px; }
+      .steps li { padding: 4px 0; }
+      .steps li::marker { color: var(--accent); font: 700 12px var(--mono); }
 
-      /* FAQ */
-      .faq { border-top: 1px solid var(--rule); }
-      .faq:first-child { border-top: 0; }
-      .faq summary {
-        display: flex; gap: 12px; align-items: flex-start; padding: 12px 0; cursor: pointer; list-style: none;
-        font: 11.5px/1.45 var(--label); letter-spacing: 0.05em; text-transform: uppercase;
-      }
-      .faq summary::-webkit-details-marker { display: none; }
-      .faq summary::before {
-        content: '+'; flex: none; width: 19px; height: 19px; display: flex; align-items: center; justify-content: center;
-        border: 1px solid var(--edge); font: 700 13px/1 var(--mono); margin-top: -1px;
-      }
-      .faq[open] summary::before { content: '\\2212'; background: var(--accent); color: #fff; }
-      .faq summary:hover { color: var(--accent-deep); }
-      .faq p { padding: 0 0 14px 31px; }
 
       /* Footer */
       footer { margin-top: 50px; text-align: center; font: 9.5px/2 var(--label); letter-spacing: 0.1em; text-transform: uppercase; color: var(--ink); }
@@ -694,7 +548,6 @@ export function renderGuideHtml(opts: GuidePageOptions): string {
         .fact:nth-child(3) { border-left: 0; }
         .fact:nth-child(n + 3) { border-top: 1px solid var(--line); }
         .defs > div { grid-template-columns: minmax(0, 1fr); }
-        .scale { grid-template-columns: repeat(2, minmax(0, 1fr)); }
         .anchor { opacity: 1; }
         /* Parameter tables become one card per parameter. */
         .param-table thead { display: none; }
@@ -707,9 +560,9 @@ export function renderGuideHtml(opts: GuidePageOptions): string {
         .param-table tbody td > * { justify-self: start; }
         .param-table tbody td > .cell-note { grid-column: 2; margin-top: -8px; }
         /* The parameter name is the card's title. */
-        .param-table tbody th { display: block; padding-bottom: 4px; }
+        .param-table tbody th { display: block; width: 100%; padding-bottom: 4px; }
+        .param-table .num { white-space: normal; }
         .param-table tbody th::before { content: none; }
-        .param-table tbody th code { font-weight: 700; }
         .rules li { padding-left: 36px; }
       }
     </style>
@@ -770,13 +623,12 @@ export function renderGuideHtml(opts: GuidePageOptions): string {
           <section class="intro bevel" aria-labelledby="top-h">
             <div class="face">
               <div class="body">
-                <p class="eyebrow">Teenage Engineering EP-2350 (Ting) reference</p>
-                <h1 id="top-h">EP-2350 config.json guide &amp; effects reference</h1>
+                <p class="eyebrow">Teenage Engineering EP-2350 (Ting)</p>
+                <h1 id="top-h">EP-2350 FX Tool guide</h1>
                 <p class="lead">
-                  The EP-2350 fx mic loads one <code>config.json</code>: up to four presets, each a chain of effect rows with
-                  optional handle, shake and LFO modulation and a trigger sample. This page lists every rule, range and
-                  modulation depth. It is generated from the same effect table the
-                  <a href="${escapeHtml(base)}/">FX Tool</a> editor and validator use, so the two always agree.
+                  How to use the <a href="${escapeHtml(base)}/">FX Tool</a>: what every effect and control does, how the two buses
+                  work, the limits to keep in mind, how to import and export packs, how to save to the mic, and how to design presets
+                  with an AI assistant.
                 </p>
                 <div class="btn-row">
                   <a class="btn btn-accent" href="${escapeHtml(base)}/">Open the FX Tool</a>
@@ -786,117 +638,102 @@ export function renderGuideHtml(opts: GuidePageOptions): string {
               </div>
               <div class="facts" aria-label="Key limits">
                 <div class="fact"><b>4</b><span>Preset slots</span></div>
-                <div class="fact"><b>${MAX_EFFECTS_PER_PRESET}</b><span>Rows per preset</span></div>
+                <div class="fact"><b>${MAX_EFFECTS_PER_PRESET}</b><span>Effects per preset</span></div>
                 <div class="fact"><b>${effects.length}</b><span>Effects</span></div>
-                <div class="fact"><b>2</b><span>Parallel buses</span></div>
+                <div class="fact"><b>2</b><span>Buses</span></div>
               </div>
             </div>
           </section>
 
-          ${sectionOpen('rules')}
-            <ol class="rules">
-              <li><strong>Strict JSON only</strong>Double quotes around every key and string, no comments, no trailing commas. Invalid JSON stops the mic from starting.</li>
-              <li><strong>Exact, case-sensitive names</strong>Effect types are uppercase (<code>DELAY</code>, <code>REVERB</code>, and <code>EQUALISER</code> with an <b>S</b>). Parameter names are lowercase with hyphens (<code>wet-level</code>, <code>lowpass-cutoff</code>), except the <code>EQUALISER</code> parameters, which are uppercase: <code>CUTOFF</code>, <code>Q</code>, <code>GAIN</code>.</li>
-              <li><strong>One <code>SAMPLE</code> row per preset</strong>It marks where trigger-button samples enter the chain. Effects above it process the voice only; effects below it process voice and sample together.</li>
-              <li><strong>Point <code>trigger.row</code> at it</strong>Set <code>trigger.row</code> to the zero-based index of the <code>SAMPLE</code> row, or the trigger button plays nothing.</li>
-              <li><strong>Keep <code>SAMPLE</code> off <code>BUS 2</code></strong>Omit <code>BUS</code> on the <code>SAMPLE</code> row or set it to <code>1</code>.</li>
-              <li><strong>Single-instance effects</strong><code>${escapeHtml(singleInstance.join(', '))}</code> can each appear at most once per preset. The others may repeat.</li>
-              <li><strong>At most ${MAX_EFFECTS_PER_PRESET} rows per preset</strong>The <code>list</code> array holds at most ${MAX_EFFECTS_PER_PRESET} entries, <code>SAMPLE</code> included.</li>
-              <li><strong>Rows count from zero</strong><code>handle</code>, <code>shake</code>, <code>lfo</code> and <code>trigger</code> refer to rows starting at <code>0</code>.</li>
-              <li><strong>Percentages are 0..1</strong>Percentage parameters are stored as fractions (<code>0.5</code> for 50%). Other fields use native units: seconds, Hz, semitones, ratios.</li>
-              <li><strong>Four preset slots</strong>Each preset takes a unique <code>pos</code> from <code>0</code> to <code>3</code>. An omitted slot stays empty and only plays samples.</li>
-            </ol>
-          ${SECTION_CLOSE}
-
-          ${sectionOpen('example')}
-            <p>
-              A valid four-preset pack: a distortion and filter chain, dub delay into spring reverb, a resonant EQ moved by the LFO,
-              and parallel <code>BUS 1</code> / <code>BUS 2</code> dual-mono routing.
-            </p>
-            <div class="code">
-              <div class="code-head"><span>config.json</span>${copyButton('example-json')}</div>
-              <pre id="example-json"><code>${escapeHtml(EXAMPLE_PACK_JSON)}</code></pre>
-            </div>
-          ${SECTION_CLOSE}
-
-          ${sectionOpen('scales')}
-            <h3>Cutoff frequency</h3>
-            <p>
-              Normalized cutoffs (<code>cutoff</code>, <code>lowpass-cutoff</code>, <code>highpass-cutoff</code> and the
-              <code>EQUALISER</code> <code>CUTOFF</code>) map logarithmically from 20 Hz to 20 kHz:
-              <code class="formula">Hz = 20 × 1000^value</code>.
-            </p>
-            <div class="scale" aria-label="Cutoff value to frequency">
-              ${CUTOFF_STEPS.map(
-                ([v, hz]) => `<div class="readout"><span class="dim">${v}</span><span>${hz}</span></div>`
-              ).join('\n              ')}
-            </div>
-            <h3>Other scales</h3>
-            <dl class="defs">
-              <div><dt><code>REVERB.time</code></dt><dd><code>0..1</code> maps to 0–6 seconds of decay.</dd></div>
-              <div><dt><code>DELAY.time</code></dt><dd>Seconds, up to <code>1.1</code>.</dd></div>
-              <div><dt><code>EQUALISER.GAIN</code></dt><dd><code>-1..1</code> maps to −15 dB to +15 dB.</dd></div>
-              <div><dt><code>EQUALISER.Q</code></dt><dd><code>0..1</code> goes from wide to narrow.</dd></div>
-              <div><dt><code>HARMONY.pitch</code></dt><dd>A pitch ratio: <code>2</code> is an octave up, <code>1.5</code> a fifth up, <code>0.5</code> an octave down.</dd></div>
-              <div><dt><code>SAMPLE.pitch</code> / <code>speed</code></dt><dd>Tape-style pitch in semitones (<code>-24..24</code>), multiplied by the playback rate <code>speed</code>.</dd></div>
-              <div><dt><code>BALANCE</code></dt><dd><code>0</code> is left, <code>0.5</code> centre, <code>1</code> right.</dd></div>
-            </dl>
-            <h3>Buses</h3>
-            <p>
-              Rows without <code>BUS</code> run in series. Rows tagged <code>"BUS": 1</code> and <code>"BUS": 2</code> process the
-              input in parallel and are summed at the end; rows without <code>BUS</code> placed after them process the summed signal.
-            </p>
-          ${SECTION_CLOSE}
-
-          ${sectionOpen('modulations')}
-            <p>
-              A preset may have one each of <code>handle</code>, <code>shake</code>, <code>lfo</code> and <code>trigger</code>.
-              <code>depth</code> is added to the target parameter's value and clamped to its range.
-            </p>
-            <dl class="defs">
-              <div>
-                <dt><span class="tag tag-accent">Handle</span><small>Squeeze lever</small></dt>
-                <dd><p><code>{ "row", "param", "depth" }</code> moves the target by <code>depth</code> at full squeeze.</p>
-                <p><code>{ "target": "lfo", "param": "speed", "depth" }</code> changes the LFO speed in Hz instead.</p></dd>
-              </div>
-              <div>
-                <dt><span class="tag tag-accent">Shake</span><small>Accelerometer</small></dt>
-                <dd><code>{ "row", "param", "depth" }</code> kicks the parameter by <code>depth</code>; it falls back over about 0.5 s.</dd>
-              </div>
-              <div>
-                <dt><span class="tag tag-accent">LFO</span><small>Oscillator</small></dt>
-                <dd><code>{ "row", "param", "depth", "shape", "speed", "phase" }</code>. Shape is <code>sine</code>, <code>square</code>, <code>sawtooth</code> or <code>random</code>; speed is in Hz; <code>phase</code> (<code>0..1</code>) is optional.</dd>
-              </div>
-              <div>
-                <dt><span class="tag tag-accent">Trigger</span><small>Sample button</small></dt>
-                <dd><code>{ "row" }</code>: the index of the preset's <code>SAMPLE</code> row.</dd>
-              </div>
-            </dl>
-          ${SECTION_CLOSE}
-
           ${sectionOpen('effects')}
             <p>
-              Every parameter name with its <code>config.json</code> range, default and allowed modulation depth.
-              Values are what you write in the file, not what the mic's display shows.
+              Add effects to a preset with <b>ADD EFFECT</b> under the chain. Controls are listed as the editor's knobs show them.
+              Effects marked <span class="tag tag-accent">One per preset</span> can be used once per preset; the rest can repeat.
             </p>
             <div class="fx-list">
               ${effects.map((e, i) => renderEffectCard(e, i)).join('\n')}
             </div>
           ${SECTION_CLOSE}
 
-          ${sectionOpen('usb-c')}
+          ${sectionOpen('bus')}
+            <p>
+              Each preset has two lanes, switched with the <b>BUS 1</b> and <b>BUS 2</b> tabs above the chain. Effects run top to
+              bottom within a lane, and each effect's bus button moves it to the other lane.
+            </p>
             <dl class="defs">
               <div>
-                <dt><span class="tag tag-accent">Live</span><small>Chrome or Edge, desktop</small></dt>
-                <dd>Open the <a href="${escapeHtml(base)}/">FX Tool</a>, plug in the mic over USB-C and press <b>Connect the mic</b>. The tool reads the pack on the mic, follows preset and sample changes live, and writes your edits back with <b>SAVE</b>.</dd>
+                <dt><span class="tag tag-accent">BUS 1</span><small>Main chain</small></dt>
+                <dd>Where you build a preset. If BUS 2 is empty, BUS 1 is the whole preset: one chain in series.</dd>
               </div>
               <div>
-                <dt><span class="tag">USB disk</span><small>Any browser</small></dt>
-                <dd>Press <b>EXPORT</b> to download <code>config.json</code> (or a ZIP that includes your WAVs). Mount the mic's USB disk, copy the file to its root folder, then eject it before unplugging.</dd>
+                <dt><span class="tag">BUS 2</span><small>Parallel chain</small></dt>
+                <dd>Add effects here and both buses get the mic signal at the same time. Their outputs are mixed back together.</dd>
               </div>
               <div>
-                <dt><span class="tag">One tab</span><small>Safety</small></dt>
-                <dd>Only one browser tab talks to the mic and saves packs at a time, so two tabs can't overwrite each other.</dd>
+                <dt><span class="tag">MIX</span><small>After both buses</small></dt>
+                <dd>Effects with a <b>MIX</b> badge come after both buses and process the mixed signal, for example a final balance.</dd>
+              </div>
+            </dl>
+            <h3 style="margin-top:20px">Example: dry voice on one side, effects on the other</h3>
+            <ol class="steps">
+              <li>On <b>BUS 2</b>, add a <b>BALANCE</b> turned fully right: your dry voice.</li>
+              <li>On <b>BUS 1</b>, add your effects, then a <b>BALANCE</b> turned fully left.</li>
+              <li>The left channel now carries the effect and the right channel your dry voice, so you can mix them separately.</li>
+            </ol>
+          ${SECTION_CLOSE}
+
+          ${sectionOpen('limits')}
+            <ol class="rules">
+              <li><strong>4 presets per pack</strong>One for each preset slot on the mic. An empty slot plays only samples.</li>
+              <li><strong>${MAX_EFFECTS_PER_PRESET} effects per preset</strong>Both buses together, with the <code>SAMPLE</code> row included.</li>
+              <li><strong>One of each: ${escapeHtml(singleInstance.join(', '))}</strong>These can be used once per preset, on either bus. The other effects can repeat.</li>
+              <li><strong>Keep <code>SAMPLE</code> on BUS 1</strong>The trigger-button sample does not play from BUS 2.</li>
+              <li><strong>Samples are WAV only</strong>Files the mic can't play (over 96 kHz, compressed, 32-bit integer, more than two channels) are converted to 16-bit automatically.</li>
+              <li><strong>About 1 MB for samples</strong>All four sample slots and the pack share the mic's small disk. The <b>SAMPLES</b> tab shows how much is used.</li>
+              <li><strong>Connecting needs Chrome or Edge</strong>On a desktop computer. Every other feature, including import and export, works in any browser.</li>
+              <li><strong>One tab at a time</strong>Only one FX Tool tab can be open, so two tabs can't overwrite each other's packs.</li>
+            </ol>
+          ${SECTION_CLOSE}
+
+          ${sectionOpen('import-export')}
+            <dl class="defs">
+              <div>
+                <dt><span class="tag tag-accent">Import</span><small>Load a file</small></dt>
+                <dd>Pick a <code>config.json</code>. The tool checks it and adds it to <b>YOUR PACKS</b>. If you already have a pack with that name, choose <b>REPLACE</b> or <b>SAVE AS COPY</b>.</dd>
+              </div>
+              <div>
+                <dt><span class="tag tag-accent">Export</span><small>Download</small></dt>
+                <dd>Downloads the pack as <code>config.json</code>. If it uses your own samples, you get a ZIP with <code>config.json</code> and the WAV files instead.</dd>
+              </div>
+              <div>
+                <dt><span class="tag">Without USB</span><small>Any browser</small></dt>
+                <dd>Plug in the mic so it shows up as a USB drive, copy the exported files to its top folder, then eject the drive before unplugging.</dd>
+              </div>
+              <div>
+                <dt><span class="tag">Share</span><small>Link</small></dt>
+                <dd>The share button next to the pack name copies a link that opens the pack in the FX Tool. <b>PUBLISH PACK</b> in the pack list sends it to the <a href="${escapeHtml(libraryUrl)}/">Presets Library</a>.</dd>
+              </div>
+              <div>
+                <dt><span class="tag">Your packs</span><small>Kept in this browser</small></dt>
+                <dd>Packs you create, import or open from a link are saved in your browser as you edit. Edits to an official pack are kept only when you export it or save it to the mic; then a copy goes to <b>YOUR PACKS</b>.</dd>
+              </div>
+            </dl>
+          ${SECTION_CLOSE}
+
+          ${sectionOpen('connect')}
+            <ol class="steps">
+              <li>Open the <a href="${escapeHtml(base)}/">FX Tool</a> in Chrome or Edge on a desktop computer.</li>
+              <li>Connect the mic with a USB-C cable that carries data, then press <b>CONNECT THE MIC</b> and pick it in the list.</li>
+              <li>The pack on the mic opens under <b>ON THE MIC</b>. Switching presets on the mic follows along in the tool.</li>
+            </ol>
+            <dl class="defs" style="margin-top:16px">
+              <div>
+                <dt><span class="tag tag-accent">Save</span><small>Write to the mic</small></dt>
+                <dd>Writes the open pack to the mic, along with any of your own samples, and reloads the current preset so you hear it straight away. The tool checks the mic has enough free space first. <b>SAVE</b> is greyed out when the mic already has this pack.</dd>
+              </div>
+              <div>
+                <dt><span class="tag">Eject</span><small>Disconnect</small></dt>
+                <dd>Disconnects the tool from the mic. If the mic also shows up as a USB drive on your computer, eject that drive too before unplugging the cable.</dd>
               </div>
             </dl>
           ${SECTION_CLOSE}
@@ -924,21 +761,6 @@ export function renderGuideHtml(opts: GuidePageOptions): string {
                 </dd>
               </div>
             </dl>
-            <h3 style="margin-top:20px">Tools it offers</h3>
-            <dl class="defs">
-              <div><dt><code>get_format_guide</code></dt><dd>The full schema, rules and effect tables.</dd></div>
-              <div><dt><code>validate_pack</code></dt><dd>Checks a pack against the hardware rules and returns a plain-language summary and a share link.</dd></div>
-              <div><dt><code>get_example_pack</code></dt><dd>The official packs: <code>broken_radio</code>, <code>dub</code>, <code>mysterious</code>.</dd></div>
-            </dl>
-          ${SECTION_CLOSE}
-
-          ${sectionOpen('faq')}
-            ${FAQ_ITEMS.map(
-              (item) => `<details class="faq">
-              <summary>${escapeHtml(item.q)}</summary>
-              <p>${escapeHtml(item.a)}</p>
-            </details>`
-            ).join('\n            ')}
           ${SECTION_CLOSE}
         </main>
       </div>
