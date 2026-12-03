@@ -6,6 +6,8 @@ import { serializeToConfigJson } from './serializer';
 export const DEFAULT_PUBLIC_APP_URL = 'https://maksimverzakov.github.io/EP-2350-FX-Tool';
 /** Public MCP endpoint (Cloudflare Worker, src/mcp/worker.ts). GitHub Pages has no server code. */
 export const DEFAULT_MCP_URL = 'https://ep2350.fans/mcp';
+/** Public Community Presets Library origin (Cloudflare Worker, library/worker/index.ts). */
+export const DEFAULT_LIBRARY_URL = 'https://library.ep2350.fans';
 
 export function encodeBase64Url(input: string): string {
   const bytes = new TextEncoder().encode(input);

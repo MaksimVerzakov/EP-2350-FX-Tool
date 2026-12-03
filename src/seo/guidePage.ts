@@ -928,7 +928,7 @@ export function renderGuideHtml(opts: GuidePageOptions): string {
             <dl class="defs">
               <div><dt><code>get_format_guide</code></dt><dd>The full schema, rules and effect tables.</dd></div>
               <div><dt><code>validate_pack</code></dt><dd>Checks a pack against the hardware rules and returns a plain-language summary and a share link.</dd></div>
-              <div><dt><code>get_example_pack</code></dt><dd>The official packs: <code>broken_radio</code>, <code>dub</code>, <code>mysterious</code>.</dd></div>
+              <div><dt><code>search_packs</code></dt><dd>Searches verified official and approved community packs in the presets library and fetches full <code>config.json</code> examples.</dd></div>
             </dl>
           ${SECTION_CLOSE}
 

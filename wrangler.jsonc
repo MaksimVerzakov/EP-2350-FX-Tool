@@ -4,12 +4,20 @@
   // Built by `npm run build` (scripts/build-worker.mjs from src/mcp/worker.ts).
   "main": "dist/_worker.js",
   "compatibility_date": "2025-03-01",
+  "compatibility_flags": ["global_fetch_strictly_public"],
   // The web app is static assets; only /mcp runs the Worker.
   "assets": {
     "directory": "./dist",
     "binding": "ASSETS",
     "run_worker_first": ["/mcp", "/mcp/*"]
   },
+  // Direct zero-latency binding to the Presets Library Worker for the MCP search_packs tool.
+  "services": [
+    {
+      "binding": "LIBRARY",
+      "service": "ep-2350-presets-library"
+    }
+  ],
   // Workers Logs: keeps the Worker's console output (one JSON line per MCP message) for a few days.
   "observability": {
     "enabled": true,

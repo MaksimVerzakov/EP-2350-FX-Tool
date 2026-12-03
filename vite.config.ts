@@ -68,7 +68,10 @@ function serveDevMcpPlugin(): Plugin {
             body: hasBody ? Buffer.concat(chunks) : undefined
           });
           const { handleMcpRequest } = await server.ssrLoadModule('/src/mcp/mcpServer.ts');
-          const response: Response = await handleMcpRequest(request, { appUrl: origin });
+          const response: Response = await handleMcpRequest(request, {
+            appUrl: origin,
+            ...(process.env.EP2350_LIBRARY_URL ? { libraryUrl: process.env.EP2350_LIBRARY_URL } : {})
+          });
           res.statusCode = response.status;
           response.headers.forEach((value, key) => res.setHeader(key, value));
           res.end(Buffer.from(await response.arrayBuffer()));

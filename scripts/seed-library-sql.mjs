@@ -89,7 +89,7 @@ export function generateOfficialSeedSql(nowMs = Date.now()) {
 
     lines.push(
       `INSERT OR IGNORE INTO presets (` +
-        `id, type, title, description, author_name, config_json, content_hash, effects_json, has_handle, has_shake, has_lfo, use_count, created_at` +
+        `id, type, title, description, author_name, config_json, content_hash, effects_json, has_handle, has_shake, has_lfo, use_count, created_at, verified` +
         `) VALUES (` +
         [
           sqlString(seed.id),
@@ -104,7 +104,8 @@ export function generateOfficialSeedSql(nowMs = Date.now()) {
           signals.hasShake,
           signals.hasLfo,
           0,
-          createdAt
+          createdAt,
+          1
         ].join(', ') +
         `);`
     );

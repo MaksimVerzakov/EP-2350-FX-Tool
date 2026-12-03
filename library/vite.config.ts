@@ -8,7 +8,7 @@ import { buildLibraryWorker } from '../scripts/build-library-worker.mjs';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const ROOT_DIR = path.resolve(__dirname, '..');
-const MIGRATION_PATH = path.resolve(__dirname, 'migrations/0001_init.sql');
+const MIGRATIONS_DIR = path.resolve(__dirname, 'migrations');
 
 /**
  * Local dev middleware that mounts the real Library Worker API on `/api/*`
@@ -33,7 +33,13 @@ function localLibraryApiPlugin(): Plugin {
 
       const sqlite = new DatabaseSync(':memory:');
       sqlite.exec('PRAGMA foreign_keys = ON;');
-      sqlite.exec(fs.readFileSync(MIGRATION_PATH, 'utf8'));
+      const migrationFiles = fs
+        .readdirSync(MIGRATIONS_DIR)
+        .filter((f) => f.endsWith('.sql'))
+        .sort();
+      for (const file of migrationFiles) {
+        sqlite.exec(fs.readFileSync(path.join(MIGRATIONS_DIR, file), 'utf8'));
+      }
 
       const makeStatement = (query: string, boundValues: unknown[] = []) => ({
         bind(...values: unknown[]) {
@@ -196,7 +202,10 @@ function localLibraryApiPlugin(): Plugin {
         );
         if (res.status === 201) {
           const created = (await res.json()) as { id: string };
-          sqlite.prepare('UPDATE presets SET use_count = ? WHERE id = ?').run(seed.uses, created.id);
+          const isOfficial = seed.payload.authorName === 'teenage engineering' ? 1 : 0;
+          sqlite
+            .prepare('UPDATE presets SET use_count = ?, verified = ? WHERE id = ?')
+            .run(seed.uses, isOfficial, created.id);
         }
       }
 

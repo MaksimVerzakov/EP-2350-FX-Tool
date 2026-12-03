@@ -27,6 +27,12 @@ npm run seed:library:sql
 npx wrangler d1 execute ep-2350-presets-library --config library/wrangler.jsonc --remote --file=library/seed-official.sql
 ```
 
+### 2b. Approving Community Packs for AI / MCP Search
+The website lists all uploaded packs immediately (`verified = 0` by default), while the MCP `search_packs` tool only returns `verified = 1` packs (the 3 official TE packs are verified automatically by migration `0002_add_verified.sql` and the seed script). To approve a community pack after review:
+```bash
+npx wrangler d1 execute ep-2350-presets-library --config library/wrangler.jsonc --remote --command "UPDATE presets SET verified = 1 WHERE id = '<pack-id>'"
+```
+
 ### 3. Enable Cloudflare Turnstile (Free Bot Protection)
 1. In the Cloudflare Dashboard → **Turnstile** → **Add widget** (Managed mode) for your library domain (e.g. `ep-2350-presets-library.<subdomain>.workers.dev`).
 2. Add the public **Site Key** under `"vars"` in `library/wrangler.jsonc`:

@@ -41,6 +41,7 @@ interface PresetRow {
   has_lfo: number;
   use_count: number;
   created_at: number;
+  verified: number;
 }
 
 export interface LibraryApiOptions {
@@ -101,6 +102,7 @@ function formatPresetSummary(row: PresetRow, fxToolBaseUrl: string) {
     hasLfo: row.has_lfo === 1,
     useCount: row.use_count,
     createdAt: row.created_at,
+    verified: row.verified === 1,
     shareHash: links.shareHash,
     fxToolUrl: links.fxToolUrl
   };
@@ -170,12 +172,18 @@ async function readBoundedJsonBody(
   }
 }
 
+function isVerifiedOnlyParam(url: URL): boolean {
+  const raw = (url.searchParams.get('verified') || '').trim().toLowerCase();
+  return raw === '1' || raw === 'true';
+}
+
 async function handleListPresets(url: URL, db: D1Database, fxToolBaseUrl: string): Promise<Response> {
   const q = sanitizeText(url.searchParams.get('q'), 80);
   const typeParam = url.searchParams.get('type');
   const effectParam = (url.searchParams.get('effect') || '').trim().toUpperCase();
   const modParam = (url.searchParams.get('mod') || '').trim().toLowerCase();
   const sortParam = url.searchParams.get('sort') === 'newest' ? 'newest' : 'popular';
+  const verifiedOnly = isVerifiedOnlyParam(url);
 
   const rawLimit = Number(url.searchParams.get('limit') ?? 24);
   const limit = Number.isFinite(rawLimit) ? Math.max(1, Math.min(50, Math.trunc(rawLimit))) : 24;
@@ -184,6 +192,10 @@ async function handleListPresets(url: URL, db: D1Database, fxToolBaseUrl: string
 
   const whereClauses: string[] = [];
   const params: unknown[] = [];
+
+  if (verifiedOnly) {
+    whereClauses.push('verified = 1');
+  }
 
   if (typeParam === 'preset' || typeParam === 'pack') {
     whereClauses.push('type = ?');
@@ -227,7 +239,7 @@ async function handleListPresets(url: URL, db: D1Database, fxToolBaseUrl: string
   const rowsResult = await db
     .prepare(
       `SELECT id, type, title, description, author_name, config_json, content_hash, effects_json,
-              has_handle, has_shake, has_lfo, use_count, created_at
+              has_handle, has_shake, has_lfo, use_count, created_at, verified
        FROM presets
        ${whereSql}
        ${orderSql}
@@ -239,11 +251,14 @@ async function handleListPresets(url: URL, db: D1Database, fxToolBaseUrl: string
   const items = (rowsResult.results || []).map((row) => formatPresetSummary(row, fxToolBaseUrl));
   const total = Number(countRow?.total ?? items.length);
 
-  // Size of the whole library, regardless of filters (shown in the header).
-  const libraryTotal =
-    whereClauses.length === 0
-      ? total
-      : Number((await db.prepare('SELECT COUNT(*) AS total FROM presets').first<{ total: number }>())?.total ?? total);
+  // Size of the whole library (scoped to verified packs when verified=1 is requested).
+  const baseOnly = whereClauses.length === (verifiedOnly ? 1 : 0);
+  const libraryTotalSql = verifiedOnly
+    ? 'SELECT COUNT(*) AS total FROM presets WHERE verified = 1'
+    : 'SELECT COUNT(*) AS total FROM presets';
+  const libraryTotal = baseOnly
+    ? total
+    : Number((await db.prepare(libraryTotalSql).first<{ total: number }>())?.total ?? total);
 
   return jsonResponse(
     {
@@ -259,13 +274,19 @@ async function handleListPresets(url: URL, db: D1Database, fxToolBaseUrl: string
   );
 }
 
-async function handleGetPreset(id: string, db: D1Database, fxToolBaseUrl: string): Promise<Response> {
+async function handleGetPreset(
+  id: string,
+  url: URL,
+  db: D1Database,
+  fxToolBaseUrl: string
+): Promise<Response> {
+  const verifiedOnly = isVerifiedOnlyParam(url);
   const row = await db
     .prepare(
       `SELECT id, type, title, description, author_name, config_json, content_hash, effects_json,
-              has_handle, has_shake, has_lfo, use_count, created_at
+              has_handle, has_shake, has_lfo, use_count, created_at, verified
        FROM presets
-       WHERE id = ?`
+       WHERE id = ?${verifiedOnly ? ' AND verified = 1' : ''}`
     )
     .bind(id)
     .first<PresetRow>();
@@ -363,8 +384,8 @@ async function handleCreatePreset(
     .prepare(
       `INSERT INTO presets (
         id, type, title, description, author_name, config_json, content_hash,
-        effects_json, has_handle, has_shake, has_lfo, use_count, created_at
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?)`
+        effects_json, has_handle, has_shake, has_lfo, use_count, created_at, verified
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?, 0)`
     )
     .bind(
       id,
@@ -402,6 +423,7 @@ async function handleCreatePreset(
       hasLfo: submission.hasLfo,
       useCount: 0,
       createdAt,
+      verified: false,
       config: submission.configObject,
       configJson: submission.configJson,
       shareHash: submission.shareHash,
@@ -520,7 +542,7 @@ export async function handleLibraryRequest(
     const itemMatch = pathname.match(/^\/api\/presets\/([a-zA-Z0-9_-]+)$/);
     if (itemMatch) {
       if (request.method === 'GET') {
-        return await handleGetPreset(itemMatch[1], env.DB, fxToolBaseUrl);
+        return await handleGetPreset(itemMatch[1], url, env.DB, fxToolBaseUrl);
       }
       return jsonResponse({ error: 'Method not allowed.' }, 405);
     }
