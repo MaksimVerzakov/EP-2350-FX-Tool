@@ -134,7 +134,7 @@ export function renderGuideHtml(opts: GuidePageOptions): string {
         '@type': 'TechArticle',
         headline: 'EP-2350 FX Tool Guide: Effects, BUS Routing, Import/Export, Connecting the Mic & MCP',
         description:
-          `How to use the EP-2350 FX Tool with the Teenage Engineering EP-2350 (Ting) fx mic: all ${effects.length} effects and their controls, BUS 1 / BUS 2 routing, limits, config.json import and export, saving to the mic over USB-C, and designing presets with AI over MCP.`,
+          `Unofficial guide to the EP-2350 FX Tool, a fan-made editor for the Teenage Engineering EP-2350 (Ting) fx mic (not affiliated with Teenage Engineering): all ${effects.length} effects and their controls, BUS 1 / BUS 2 routing, limits, config.json import and export, saving to the mic over USB-C, and designing presets with AI over MCP.`,
         url: guideUrl,
         image: ogImageUrl,
         inLanguage: 'en',
@@ -178,7 +178,7 @@ export function renderGuideHtml(opts: GuidePageOptions): string {
     <title>EP-2350 FX Tool Guide: Effects, BUS, Import/Export &amp; MCP</title>
     <meta
       name="description"
-      content="How to use the EP-2350 FX Tool: all ${effects.length} Teenage Engineering EP-2350 (Ting) effects and their controls, BUS 1 / BUS 2 routing, limits, config.json import and export, saving to the mic over USB-C, and AI preset design over MCP."
+      content="Unofficial guide to the EP-2350 FX Tool, a fan-made editor: all ${effects.length} Teenage Engineering EP-2350 (Ting) effects and their controls, BUS 1 / BUS 2 routing, limits, config.json import and export, saving to the mic over USB-C, and AI preset design over MCP."
     />
     <meta
       name="keywords"
@@ -443,6 +443,7 @@ export function renderGuideHtml(opts: GuidePageOptions): string {
         margin: 0 0 14px; font: 30px/1.1 var(--display); letter-spacing: -0.01em; text-transform: uppercase; max-width: 22ch;
       }
       .lead { font-size: 13.5px; }
+      .note { margin: 12px 0 0; padding: 6px 0 6px 12px; border-left: 3px solid var(--accent); font-size: 12px; color: var(--muted); }
       .facts { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); border-top: 1px solid var(--edge); background: var(--canvas); }
       .fact { padding: 10px 14px; }
       .fact + .fact { border-left: 1px solid var(--line); }
@@ -623,12 +624,16 @@ export function renderGuideHtml(opts: GuidePageOptions): string {
           <section class="intro bevel" aria-labelledby="top-h">
             <div class="face">
               <div class="body">
-                <p class="eyebrow">Teenage Engineering EP-2350 (Ting)</p>
+                <p class="eyebrow">Unofficial · for the Teenage Engineering EP-2350 (Ting)</p>
                 <h1 id="top-h">EP-2350 FX Tool guide</h1>
                 <p class="lead">
                   How to use the <a href="${escapeHtml(base)}/">FX Tool</a>: what every effect and control does, how the two buses
                   work, the limits to keep in mind, how to import and export packs, how to save to the mic, and how to design presets
                   with an AI assistant.
+                </p>
+                <p class="note">
+                  The FX Tool and this guide are a free, independent fan project. They are not made by, affiliated with or
+                  endorsed by Teenage Engineering. For the mic itself, see the official guide.
                 </p>
                 <div class="btn-row">
                   <a class="btn btn-accent" href="${escapeHtml(base)}/">Open the FX Tool</a>
@@ -775,7 +780,7 @@ export function renderGuideHtml(opts: GuidePageOptions): string {
           <a href="${escapeHtml(base)}/privacy/">Privacy</a>
           <a href="${escapeHtml(base)}/terms/">Terms</a>
         </nav>
-        <p>A community guide to the Teenage Engineering EP-2350. Not made by or affiliated with Teenage Engineering.</p>
+        <p>Unofficial fan project. Not made by, affiliated with or endorsed by Teenage Engineering. Teenage Engineering, EP-2350 and Ting are trademarks of Teenage Engineering, used here only to say which product the tool works with.</p>
       </footer>
     </div>
 
