@@ -297,6 +297,9 @@ export const App: React.FC = () => {
           >
             EP–2350 FX tool
           </a>
+          <span className="block mt-1">
+            Unofficial fan project. Not made by, affiliated with or endorsed by Teenage Engineering.
+          </span>
         </footer>
       </div>
 
