@@ -239,7 +239,7 @@ export async function handleLibraryLlmsTxt(
   const lines: string[] = [
     '# EP-2350 Presets Library',
     '',
-    '> Open community catalog of hardware-validated 4-slot `config.json` vocal effect packs for the Teenage Engineering EP-2350 (Ting) fx microphone. Every pack opens in one click in the EP-2350 FX Tool for live DSP auditioning and USB-C hardware upload.',
+    '> Open community catalog of hardware-validated 4-slot `config.json` vocal effect packs for the Teenage Engineering EP-2350 (Ting) fx microphone. Every pack opens in one click in the EP-2350 FX Tool for live DSP auditioning and USB-C hardware upload. An unofficial fan project: not made by, affiliated with or endorsed by Teenage Engineering.',
     '',
     '## Key Links',
     '',
