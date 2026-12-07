@@ -38,11 +38,12 @@ test.describe('EP-2350 FX Tool Smoke Tests', () => {
     expect(ogImage.headers()['content-type']).toContain('image/png');
 
     await page.goto('/guide');
-    await expect(page).toHaveTitle(/EP-2350 config\.json Format Guide/i);
+    await expect(page).toHaveTitle(/EP-2350 FX Tool Guide/i);
     await expect(page.getByRole('heading', { level: 1 })).toContainText('EP-2350');
     await expect(page.locator('#fx-delay')).toBeVisible();
     await expect(page.locator('#fx-equaliser')).toBeVisible();
-    await expect(page.locator('#faq')).toBeVisible();
+    await expect(page.locator('#bus')).toBeVisible();
+    await expect(page.locator('#connect')).toBeVisible();
   });
 
   test('can switch between official Teenage Engineering packs', async ({ page }) => {
