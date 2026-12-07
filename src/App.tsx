@@ -1069,6 +1069,22 @@ export const App: React.FC = () => {
       </div>
       </div>
 
+      <footer
+        className="w-full max-w-[1056px] mt-[25px] text-center font-mono text-te-xs leading-relaxed tracking-wider uppercase text-te-ink/70"
+        data-testid="app-disclaimer"
+      >
+        <p>
+          Unofficial fan project. Not made by, affiliated with or endorsed by Teenage Engineering.
+        </p>
+        <p>
+          <a href="guide" className="underline underline-offset-2 hover:text-te-accent">Guide</a>
+          {' · '}
+          <a href="privacy/" className="underline underline-offset-2 hover:text-te-accent">Privacy</a>
+          {' · '}
+          <a href="terms/" className="underline underline-offset-2 hover:text-te-accent">Terms</a>
+        </p>
+      </footer>
+
       <Toast toast={toast} onDismiss={dismissToast} />
       {isMultiTabBlocked && <MultiTabBanner theme={theme} />}
       {pendingIncoming && !isMultiTabBlocked && (

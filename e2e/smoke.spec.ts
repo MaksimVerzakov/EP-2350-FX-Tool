@@ -5,7 +5,9 @@ test.describe('EP-2350 FX Tool Smoke Tests', () => {
     await page.goto('/');
 
     // Check title and top banner branding
-    await expect(page).toHaveTitle(/EP-2350 FX Tool/i);
+    await expect(page).toHaveTitle(/EP-2350 FX Tool — Unofficial/i);
+    // Teenage Engineering's terms: never look like their product
+    await expect(page.getByTestId('app-disclaimer')).toContainText('Not made by, affiliated with or endorsed by Teenage Engineering');
     await expect(page.getByText('EP', { exact: true })).toBeVisible();
     await expect(page.getByText('TOOL', { exact: true })).toBeVisible();
 

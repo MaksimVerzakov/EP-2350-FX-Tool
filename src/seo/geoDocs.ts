@@ -101,7 +101,7 @@ export function renderLlmsTxt(canonicalUrl: string = CANONICAL_APP_URL): string 
   return [
     '# EP-2350 FX Tool',
     '',
-    '> Free browser preset editor, real-time Web Audio DSP engine, hardware `config.json` validator, USB-C Web Serial loader, and remote MCP server for the Teenage Engineering EP-2350 (Ting) fx microphone.',
+    '> Free browser preset editor, real-time Web Audio DSP engine, hardware `config.json` validator, USB-C Web Serial loader, and remote MCP server for the Teenage Engineering EP-2350 (Ting) fx microphone. An unofficial fan project: not made by, affiliated with or endorsed by Teenage Engineering.',
     '',
     '## Key Links',
     '',
