@@ -1,14 +1,23 @@
 import React, { useRef, useState } from 'react';
-import { Download, ExternalLink, Plus, Trash2, Upload } from 'lucide-react';
+import { Download, ExternalLink, Plus, Search, Trash2, Upload } from 'lucide-react';
 import type { PackConfig } from '../types/config';
 import type { PackSelection } from '../utils/userPacks';
+import type { CommunityPack, CommunitySort } from '../utils/communityLibrary';
+import { useCommunityPacks } from '../utils/useCommunityPacks';
+
+/** Where a card's pack comes from: this browser, TE, the mic, or the community library. */
+export type LibraryCardRef = PackSelection | { kind: 'community'; id: string };
 
 /** One pack shown as a card in the Library. */
 export interface LibraryCard {
   /** Stable key, also used in test ids. */
   key: string;
-  ref: PackSelection;
+  ref: LibraryCardRef;
   pack: PackConfig;
+  /** Card title when it differs from the pack's name (library entries have their own title). */
+  title?: string;
+  /** A sentence about the pack, shown under the meta line. */
+  description?: string;
   /** Line under the title, e.g. "BY TEENAGE ENGINEERING". */
   meta: string;
   /** Tag next to the title, e.g. "ON THE MIC". */
@@ -23,7 +32,9 @@ interface LibraryViewProps {
   yours: LibraryCard[];
   official: LibraryCard[];
   isDeviceConnected: boolean;
-  libraryUrl?: string;
+  libraryUrl: string;
+  /** Builds a card for a community pack (the app knows how to label it). */
+  toCommunityCard: (entry: CommunityPack) => LibraryCard;
   onOpen: (card: LibraryCard) => void;
   onSaveToMic: (card: LibraryCard) => void;
   onDownload: (card: LibraryCard) => void;
@@ -48,7 +59,7 @@ const PackCard: React.FC<{
   onDelete: () => void;
 }> = ({ card, isDeviceConnected, onOpen, onSaveToMic, onDownload, onDelete }) => {
   const [confirmDelete, setConfirmDelete] = useState(false);
-  const name = card.pack.name || 'UNTITLED PACK';
+  const name = card.title || card.pack.name || 'UNTITLED PACK';
   const presets = [...card.pack.presets].sort((a, b) => a.pos - b.pos);
   return (
     <article
@@ -65,6 +76,7 @@ const PackCard: React.FC<{
           )}
         </div>
         <span className="font-mono text-te-xs uppercase tracking-wide text-te-muted">{card.meta}</span>
+        {card.description && <p className="mt-1 text-te-md leading-snug text-te-ink line-clamp-2">{card.description}</p>}
       </div>
 
       <ol className="flex flex-col border-t border-te-rule" aria-label={`Presets in ${name}`}>
@@ -134,11 +146,102 @@ const PackCard: React.FC<{
   );
 };
 
+const SORTS: Array<{ id: CommunitySort; label: string }> = [
+  { id: 'popular', label: 'Popular' },
+  { id: 'newest', label: 'Newest' }
+];
+
+const CommunitySection: React.FC<{
+  libraryUrl: string;
+  toCard: LibraryViewProps['toCommunityCard'];
+  renderGrid: (cards: LibraryCard[]) => React.ReactNode;
+}> = ({ libraryUrl, toCard, renderGrid }) => {
+  const c = useCommunityPacks(libraryUrl);
+  const message = (text: string) => <p className="font-mono text-te-sm uppercase text-te-muted">{text}</p>;
+  return (
+    <section className="flex flex-col gap-3" data-testid="community-packs">
+      <div className="flex flex-wrap items-center gap-2">
+        <div className="mr-auto">
+          <SectionTitle title="Community packs" note="from the Presets Library" />
+        </div>
+        <label className="h-8 w-full sm:w-[220px] flex items-center gap-1.5 px-2 border border-te-edge bg-te-field">
+          <Search className="w-3.5 h-3.5 text-te-muted shrink-0" />
+          <input
+            type="search"
+            value={c.query}
+            onChange={(e) => c.setQuery(e.target.value)}
+            placeholder="Search packs, effects, authors"
+            aria-label="Search community packs"
+            className="flex-1 min-w-0 bg-transparent font-mono text-te-sm text-te-ink placeholder:text-te-muted focus:outline-none"
+          />
+        </label>
+        <div className="flex" role="group" aria-label="Sort community packs">
+          {SORTS.map((s) => (
+            <button
+              key={s.id}
+              type="button"
+              onClick={() => c.setSort(s.id)}
+              aria-pressed={c.sort === s.id}
+              className={`h-8 px-3 border border-te-edge -ml-px first:ml-0 font-mono text-te-sm font-bold uppercase tracking-wider cursor-pointer ${
+                c.sort === s.id ? 'bg-te-ink text-white' : 'bg-te-surface text-te-ink hover:bg-te-face'
+              }`}
+            >
+              {s.label}
+            </button>
+          ))}
+        </div>
+        <a
+          href={libraryUrl}
+          target="_blank"
+          rel="noopener noreferrer"
+          title="Open the Presets Library website"
+          className="h-8 px-2 flex items-center gap-1 font-mono text-te-sm font-bold uppercase tracking-wider text-te-ink underline underline-offset-2 hover:text-te-accent"
+        >
+          Website <ExternalLink className="w-3 h-3" />
+        </a>
+      </div>
+
+      {c.status === 'loading' && message('Loading community packs…')}
+      {c.status === 'error' && (
+        <div className="flex flex-wrap items-center gap-3">
+          {message(c.error || 'Could not load the library.')}
+          <button
+            type="button"
+            onClick={c.retry}
+            className="h-8 px-3 border border-te-edge bg-te-surface text-te-ink font-mono text-te-sm font-bold uppercase tracking-wider hover:bg-te-face cursor-pointer"
+          >
+            Try again
+          </button>
+        </div>
+      )}
+      {c.status === 'ready' &&
+        (c.items.length === 0
+          ? message(
+              c.query.trim()
+                ? 'No community packs match this search.'
+                : 'No community packs yet. Open a pack in the editor and press SUBMIT TO LIBRARY to share the first one.'
+            )
+          : renderGrid(c.items.map(toCard)))}
+      {c.hasMore && (
+        <button
+          type="button"
+          onClick={() => void c.loadMore()}
+          disabled={c.loadingMore}
+          className="self-center h-8 px-4 border border-te-edge bg-te-surface text-te-ink font-mono text-te-sm font-bold uppercase tracking-wider hover:bg-te-face cursor-pointer disabled:cursor-wait disabled:text-te-muted"
+        >
+          {c.loadingMore ? 'Loading…' : `Show more (${c.total - c.items.length})`}
+        </button>
+      )}
+    </section>
+  );
+};
+
 export const LibraryView: React.FC<LibraryViewProps> = ({
   yours,
   official,
   isDeviceConnected,
   libraryUrl,
+  toCommunityCard,
   onOpen,
   onSaveToMic,
   onDownload,
@@ -213,21 +316,11 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
           </section>
 
           <section className="flex flex-col gap-3" data-testid="official-packs">
-            <div className="flex flex-wrap items-baseline justify-between gap-2">
-              <SectionTitle title="Official packs" note="by Teenage Engineering" />
-              {libraryUrl && (
-                <a
-                  href={libraryUrl}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="font-mono text-te-sm font-bold uppercase tracking-wider text-te-ink underline underline-offset-2 hover:text-te-accent flex items-center gap-1"
-                >
-                  Community packs <ExternalLink className="w-3 h-3" />
-                </a>
-              )}
-            </div>
+            <SectionTitle title="Official packs" note="by Teenage Engineering" />
             {renderGrid(official)}
           </section>
+
+          <CommunitySection libraryUrl={libraryUrl} toCard={toCommunityCard} renderGrid={renderGrid} />
         </div>
       </div>
     </div>

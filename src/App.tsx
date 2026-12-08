@@ -4,7 +4,7 @@ import { PackConfig, PlayMode, PresetConfig, ThemeMode } from './types/config';
 import { audioEngine } from './dsp/AudioEngine';
 import { serializeToConfigJson } from './utils/serializer';
 import { parseConfigJson } from './utils/parser';
-import { buildPackShareUrl, decodeHashPayload } from './utils/presetUrl';
+import { decodeHashPayload } from './utils/presetUrl';
 import { Ep2350SerialClient, ep2350Serial } from './utils/webSerial';
 import { createMultiTabGuard } from './utils/tabGuard';
 import {
@@ -51,6 +51,8 @@ import {
 
 import { TopBanner, type AppView } from './components/TopBanner';
 import { LibraryView, type LibraryCard } from './components/LibraryView';
+import { SubmitPackDialog } from './components/SubmitPackDialog';
+import { recordCommunityUse, type CommunityPack } from './utils/communityLibrary';
 import { PackHeader } from './components/PackHeader';
 import { MicDevice } from './components/MicDevice';
 import { AudioPlayerCompact } from './components/AudioPlayerCompact';
@@ -872,10 +874,8 @@ export const App: React.FC = () => {
     'https://library.ep2350.fans'
   ).replace(/\/+$/, '');
 
-  const handlePublishPack = () => {
-    const url = buildPackShareUrl(libraryUrl, pack);
-    window.open(url, '_blank', 'noopener,noreferrer');
-  };
+  const [isSubmitOpen, setIsSubmitOpen] = useState(false);
+  const handlePublishPack = () => setIsSubmitOpen(true);
 
   /** Download a pack's config.json (a zip with its WAVs when it has loaded samples). */
   const handleExportJson = (target: PackConfig = pack) => {
@@ -947,7 +947,25 @@ export const App: React.FC = () => {
     []
   );
 
+  const toCommunityCard = useCallback(
+    (entry: CommunityPack): LibraryCard => ({
+      key: `community-${entry.id}`,
+      ref: { kind: 'community', id: entry.id },
+      pack: entry.pack,
+      title: entry.title,
+      description: entry.description || undefined,
+      meta: `By ${entry.authorName || 'Anonymous'} · ${entry.useCount} ${entry.useCount === 1 ? 'use' : 'uses'}`
+    }),
+    []
+  );
+
   const handleOpenCard = (card: LibraryCard) => {
+    if (card.ref.kind === 'community') {
+      // Like a pack link: it lands in YOUR PACKS (asking first if one has the same name) and opens
+      recordCommunityUse(libraryUrl, card.ref.id);
+      receivePack(card.pack);
+      return;
+    }
     if (card.ref.kind === 'user') {
       selectUserPack(card.ref.id);
     } else if (card.ref.kind === 'device') {
@@ -1013,6 +1031,7 @@ export const App: React.FC = () => {
             official={libraryOfficial}
             isDeviceConnected={isDeviceConnected}
             libraryUrl={libraryUrl}
+            toCommunityCard={toCommunityCard}
             onOpen={handleOpenCard}
             onSaveToMic={(card) => void handleSaveToDevice(card.pack)}
             onDownload={(card) => handleExportJson(card.pack)}
@@ -1094,6 +1113,21 @@ export const App: React.FC = () => {
 
       <Toast toast={toast} onDismiss={dismissToast} />
       {isMultiTabBlocked && <MultiTabBanner theme={theme} />}
+      {isSubmitOpen && (
+        <SubmitPackDialog
+          libraryUrl={libraryUrl}
+          packName={pack.name}
+          presetCount={pack.presets.length}
+          configJson={serializeToConfigJson(pack)}
+          hasOwnSamples={customSampleSlots(pack).length > 0}
+          onClose={() => setIsSubmitOpen(false)}
+          onSubmitted={(title) => {
+            setIsSubmitOpen(false);
+            showToast('success', 'Submitted to the library', `${title} is now in the community packs.`);
+          }}
+        />
+      )}
+
       {pendingIncoming && !isMultiTabBlocked && (
         <PackConflictDialog
           packName={pendingIncoming.pack.name}
