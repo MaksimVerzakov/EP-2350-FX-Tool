@@ -653,8 +653,8 @@ export function renderGuideHtml(opts: GuidePageOptions): string {
 
           ${sectionOpen('views')}
             <p>
-              The top bar of the <a href="${escapeHtml(base)}/">FX Tool</a> has three views. <b>HELP</b> next to them explains the
-              tool in short and links back to this guide.
+              The top bar of the <a href="${escapeHtml(base)}/">FX Tool</a> has three views. <b>HELP</b> next to them opens this
+              guide.
             </p>
             <dl class="defs">
               <div>
