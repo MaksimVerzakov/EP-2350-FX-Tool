@@ -4,7 +4,9 @@ import { PackConfig, PlayMode, PresetConfig, ThemeMode } from './types/config';
 import { audioEngine } from './dsp/AudioEngine';
 import { serializeToConfigJson } from './utils/serializer';
 import { parseConfigJson } from './utils/parser';
-import { buildPackShareUrl, decodeHashPayload } from './utils/presetUrl';
+import { decodeHashPayload } from './utils/presetUrl';
+import { hashForView, isSharePayloadHash, viewFromHash } from './utils/viewRoute';
+import { HelpView } from './components/HelpView';
 import { Ep2350SerialClient, ep2350Serial } from './utils/webSerial';
 import { createMultiTabGuard } from './utils/tabGuard';
 import {
@@ -49,11 +51,14 @@ import {
   updateUserPack
 } from './utils/userPacks';
 
-import { TopBanner } from './components/TopBanner';
+import { TopBanner, type AppView } from './components/TopBanner';
+import { LibraryView, type LibraryCard } from './components/LibraryView';
+import { SubmitPackDialog } from './components/SubmitPackDialog';
+import { recordCommunityUse, type CommunityPack } from './utils/communityLibrary';
+import { PackHeader } from './components/PackHeader';
 import { MicDevice } from './components/MicDevice';
 import { AudioPlayerCompact } from './components/AudioPlayerCompact';
 import { PresetLedger } from './components/PresetLedger';
-import { McpPanel } from './components/McpPanel';
 import { SamplesPanel, type LoadedSample } from './components/SamplesPanel';
 import { DeviceConnector } from './components/DeviceConnector';
 import { MultiTabBanner } from './components/MultiTabBanner';
@@ -148,7 +153,7 @@ export const App: React.FC = () => {
     setPack(found.pack);
     setActiveSlot(slot);
     setIsDevicePack(false);
-    setRightPanelMode('fx');
+    setView('editor');
   }, []);
 
   /**
@@ -209,7 +214,41 @@ export const App: React.FC = () => {
   const [activeSlot, setActiveSlot] = useState<number>(0);
   const [activeSampleSlot, setActiveSampleSlot] = useState<number>(0);
   const [handlePos, setHandlePos] = useState<number>(1.0);
-  const [rightPanelMode, setRightPanelMode] = useState<'fx' | 'samples' | 'mcp'>('fx');
+  /** Top-level view, kept in the hash (#/editor). A pack link (#pack= / #preset=) opens straight in the editor. */
+  const [view, setView] = useState<AppView>(() =>
+    (typeof window !== 'undefined' && viewFromHash(window.location.hash)) || 'library'
+  );
+
+  // The view is the URL: tabs add history entries, so Back returns to the previous view
+  useEffect(() => {
+    const { hash, pathname, search } = window.location;
+    const target = hashForView(view);
+    if (hash === target || isSharePayloadHash(hash)) return;
+    const url = `${pathname}${search}${target}`;
+    if (viewFromHash(hash)) window.history.pushState(null, '', url);
+    else window.history.replaceState(null, '', url);
+  }, [view]);
+
+  // Back/Forward and typed addresses. popstate and hashchange both fire for one change, so the
+  // mic check lives here too: SAMPLES without a mic goes to the Library
+  useEffect(() => {
+    const onNavigate = () => {
+      const { hash, pathname, search } = window.location;
+      if (isSharePayloadHash(hash)) return;
+      let next = viewFromHash(hash);
+      if (next === 'samples' && !isDeviceConnectedRef.current) {
+        next = 'library';
+        window.history.replaceState(null, '', `${pathname}${search}${hashForView(next)}`);
+      }
+      if (next) setView(next);
+    };
+    window.addEventListener('popstate', onNavigate);
+    window.addEventListener('hashchange', onNavigate);
+    return () => {
+      window.removeEventListener('popstate', onNavigate);
+      window.removeEventListener('hashchange', onNavigate);
+    };
+  }, []);
   /** WAV files loaded in this browser session, by disk file name (not stored across reloads yet). */
   const [sampleLibrary, setSampleLibrary] = useState<Record<string, LoadedSample>>({});
   /** Decoded audio for the loaded WAVs, by file name. */
@@ -219,6 +258,8 @@ export const App: React.FC = () => {
   const sampleLibraryRef = useRef(sampleLibrary);
   sampleLibraryRef.current = sampleLibrary;
   const [isDeviceConnected, setIsDeviceConnected] = useState<boolean>(false);
+  const isDeviceConnectedRef = useRef(false);
+  isDeviceConnectedRef.current = isDeviceConnected;
   const [isDeviceConnecting, setIsDeviceConnecting] = useState<boolean>(false);
   const [isDevicePack, setIsDevicePack] = useState<boolean>(false);
   const [devicePack, setDevicePack] = useState<PackConfig | null>(null);
@@ -366,7 +407,7 @@ export const App: React.FC = () => {
       }
       receivePack(linkedPack, decoded.slot);
       // Drop the payload from the URL so a reload doesn't add the pack again.
-      window.history.replaceState(null, '', window.location.pathname + window.location.search);
+      window.history.replaceState(null, '', window.location.pathname + window.location.search + hashForView('editor'));
     };
 
     applyHashPayload();
@@ -769,11 +810,13 @@ export const App: React.FC = () => {
     commitPackEdit(updateSampleSlot(pack, pos, patch));
   };
 
-  const handleSaveToDevice = async (): Promise<boolean> => {
+  /** Write a pack to the mic: the open pack (editor) or any pack from the Library. */
+  const handleSaveToDevice = async (target: PackConfig = pack): Promise<boolean> => {
     if (!isDeviceConnected) return false;
+    const isOpenPack = target === pack;
     try {
-      const jsonStr = serializeToConfigJson(pack);
-      const custom = customSampleSlots(pack);
+      const jsonStr = serializeToConfigJson(target);
+      const custom = customSampleSlots(target);
       const lib = sampleLibraryRef.current;
       const files = [...new Set(custom.map((s) => s.file))].filter((f) => lib[f]);
       if (files.length > 0) {
@@ -795,7 +838,7 @@ export const App: React.FC = () => {
           });
         }
       }
-      await ep2350Serial.saveConfigJson(jsonStr, activeSlot);
+      await ep2350Serial.saveConfigJson(jsonStr, isOpenPack ? activeSlot : 0);
       let loadedNote = '';
       if (custom.length > 0) {
         // Load every slot now: sent WAVs play straight away, the other slots get their factory sound
@@ -809,13 +852,14 @@ export const App: React.FC = () => {
           ? ` The mic could not load ${failed.join(', ')}; those slots play the factory sound.`
           : ` ${files.length} sample${files.length === 1 ? '' : 's'} sent and loaded.`;
       }
-      const copied = selection?.kind === 'official' && keepEditedPackAsCopy();
-      if (selection === null) setSelection({ kind: 'device' });
-      if (loadedNote || copied) {
-        showToast('success', 'Saved to the mic', `${copied ? 'A copy of this pack is now in YOUR PACKS.' : ''}${loadedNote}`.trim());
+      const copied = isOpenPack && selection?.kind === 'official' && keepEditedPackAsCopy();
+      if (isOpenPack && selection === null) setSelection({ kind: 'device' });
+      if (loadedNote || copied || !isOpenPack) {
+        const libraryNote = isOpenPack ? '' : `${target.name || 'This pack'} is now on the mic. `;
+        showToast('success', 'Saved to the mic', `${libraryNote}${copied ? 'A copy of this pack is now in YOUR PACKS.' : ''}${loadedNote}`.trim());
       }
-      setDevicePack(pack);
-      setIsDevicePack(true);
+      setDevicePack(target);
+      setIsDevicePack(isOpenPack);
       setSavedDeviceJson(jsonStr);
       return true;
     } catch (err) {
@@ -860,43 +904,21 @@ export const App: React.FC = () => {
     }
   };
 
-  /** Copy a #pack= link for the open YOUR PACKS entry, pointing at the address the app runs on. */
-  const handleSharePack = async () => {
-    const url = buildPackShareUrl(window.location.origin + window.location.pathname, pack);
-    try {
-      await navigator.clipboard.writeText(url);
-      showToast('success', 'Link copied', `Anyone with the link can open ${pack.name || 'this pack'}.`);
-      return;
-    } catch {
-      // Clipboard blocked: fall back to the system share sheet where there is one.
-    }
-    try {
-      if (typeof navigator.share === 'function') {
-        await navigator.share({ title: pack.name, url });
-        return;
-      }
-    } catch (err) {
-      if (err instanceof DOMException && err.name === 'AbortError') return;
-    }
-    showToast('error', 'Could not copy the link', 'Your browser blocked the clipboard. Try again from the address bar of an https page.');
-  };
-
   const libraryUrl = (
     (import.meta.env.VITE_LIBRARY_URL as string | undefined) ||
     'https://library.ep2350.fans'
   ).replace(/\/+$/, '');
 
-  const handlePublishPack = () => {
-    const url = buildPackShareUrl(libraryUrl, pack);
-    window.open(url, '_blank', 'noopener,noreferrer');
-  };
+  const [isSubmitOpen, setIsSubmitOpen] = useState(false);
+  const handlePublishPack = () => setIsSubmitOpen(true);
 
-  const handleExportJson = () => {
-    if (keepEditedPackAsCopy()) {
+  /** Download a pack's config.json (a zip with its WAVs when it has loaded samples). */
+  const handleExportJson = (target: PackConfig = pack) => {
+    if (target === pack && keepEditedPackAsCopy()) {
       showToast('success', 'Exported', 'A copy of this pack is now in YOUR PACKS.');
     }
-    const jsonStr = serializeToConfigJson(pack);
-    const files = [...new Set(customSampleSlots(pack).map((s) => s.file))];
+    const jsonStr = serializeToConfigJson(target);
+    const files = [...new Set(customSampleSlots(target).map((s) => s.file))];
     const loadedFiles = files.filter((f) => sampleLibrary[f]);
     let blob: Blob;
     let fileName: string;
@@ -907,7 +929,7 @@ export const App: React.FC = () => {
         ...loadedFiles.map((f) => ({ name: f, data: sampleLibrary[f].bytes }))
       ]);
       blob = new Blob([zip as BlobPart], { type: 'application/zip' });
-      const slug = pack.name.trim().toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '') || 'pack';
+      const slug = target.name.trim().toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '') || 'pack';
       fileName = `${slug}.zip`;
       const missing = files.filter((f) => !sampleLibrary[f]);
       showToast(
@@ -931,6 +953,83 @@ export const App: React.FC = () => {
     URL.revokeObjectURL(url);
   };
 
+  /** Library cards: the mic's pack first (when connected), then YOUR PACKS; official packs below. */
+  const libraryYours = useMemo<LibraryCard[]>(() => {
+    const cards: LibraryCard[] = [];
+    if (isDeviceConnected && devicePack) {
+      cards.push({ key: 'device', ref: { kind: 'device' }, pack: devicePack, meta: 'Read from the mic', badge: 'On the mic', onMic: true });
+    }
+    for (const u of userPacks) {
+      cards.push({
+        key: `user-${u.id}`,
+        ref: { kind: 'user', id: u.id },
+        pack: u.pack,
+        meta: `Saved ${new Date(u.updatedAt).toLocaleDateString()}`,
+        deletable: true
+      });
+    }
+    return cards;
+  }, [isDeviceConnected, devicePack, userPacks]);
+
+  const libraryOfficial = useMemo<LibraryCard[]>(
+    () =>
+      OFFICIAL_TE_PACKS.map((o) => ({
+        key: `official-${o.id}`,
+        ref: { kind: 'official', id: o.id },
+        pack: o.pack,
+        meta: 'By Teenage Engineering'
+      })),
+    []
+  );
+
+  const toCommunityCard = useCallback(
+    (entry: CommunityPack): LibraryCard => ({
+      key: `community-${entry.id}`,
+      ref: { kind: 'community', id: entry.id },
+      pack: entry.pack,
+      title: entry.title,
+      description: entry.description || undefined,
+      meta: `By ${entry.authorName || 'Anonymous'} · ${entry.useCount} ${entry.useCount === 1 ? 'use' : 'uses'}`
+    }),
+    []
+  );
+
+  const handleOpenCard = (card: LibraryCard) => {
+    if (card.ref.kind === 'community') {
+      // Like a pack link: it lands in YOUR PACKS (asking first if one has the same name) and opens
+      recordCommunityUse(libraryUrl, card.ref.id);
+      receivePack(card.pack);
+      return;
+    }
+    if (card.ref.kind === 'user') {
+      selectUserPack(card.ref.id);
+    } else if (card.ref.kind === 'device') {
+      handleSelectDevicePack();
+    } else {
+      const id = card.ref.id;
+      const official = OFFICIAL_TE_PACKS.find((o) => o.id === id);
+      if (official) handleSelectDefaultPack(official);
+    }
+    setView('editor');
+  };
+
+  // Samples needs the mic: leave the view when it is ejected or unplugged
+  useEffect(() => {
+    if (!isDeviceConnected && view === 'samples') setView('library');
+  }, [isDeviceConnected, view]);
+
+  const packHeader = (
+    <PackHeader
+      packName={pack.name}
+      onUpdatePackName={handleUpdatePackName}
+      onDownload={() => handleExportJson()}
+      onSubmitToLibrary={handlePublishPack}
+      isDeviceConnected={isDeviceConnected}
+      hasUnsavedDeviceChanges={hasUnsavedDeviceChanges}
+      onSaveToMic={() => handleSaveToDevice()}
+    />
+  );
+
   return (
     <div className="min-h-screen te-page-clip isolate flex flex-col items-center px-4 py-4 md:px-8 md:py-[25px] select-none font-sans">
       {/* Layout origin for the background grid: 42 cells of 25px wide (+1px closing line, +5px bevel) */}
@@ -942,45 +1041,49 @@ export const App: React.FC = () => {
         }`}
       >
         
-        {/* 1. TOP BANNER (Modular Badge & Action Buttons) */}
+        {/* 1. TOP BAR: logo + theme, main navigation, Connect the mic ("Plug in"), Help */}
         <TopBanner
-          packName={pack.name}
-          onUpdatePackName={handleUpdatePackName}
-          onSelectDefaultPack={handleSelectDefaultPack}
-          onCreateNewPack={handleCreateNewPack}
-          onImportJson={handleImportJson}
-          onExportJson={handleExportJson}
           theme={theme}
           onChangeTheme={setTheme}
+          view={view}
+          onChangeView={setView}
           isDeviceConnected={isDeviceConnected}
-          isDevicePack={isDevicePack}
-          devicePackName={devicePack?.name}
-          onSelectDevicePack={handleSelectDevicePack}
-          selection={selection}
-          userPacks={userPacks.map((p) => ({ id: p.id, name: p.pack.name }))}
-          onSelectUserPack={selectUserPack}
-          onDeleteUserPack={handleDeleteUserPack}
-          onSharePack={selection?.kind === 'user' ? handleSharePack : undefined}
-          libraryUrl={libraryUrl}
-          onPublishPack={handlePublishPack}
           deviceConnector={
             <DeviceConnector
               theme={theme}
               isSupported={Ep2350SerialClient.isSupported()}
               isConnected={isDeviceConnected}
               isConnecting={isDeviceConnecting}
-              hasUnsavedChanges={hasUnsavedDeviceChanges}
               onConnect={handleConnectDevice}
-              onSave={handleSaveToDevice}
               onEject={handleDisconnectDevice}
             />
           }
         />
 
-        {/* 2. MAIN TWO-COLUMN WORKBENCH DESK */}
+        {view === 'help' ? (
+          <HelpView isDeviceConnected={isDeviceConnected} onChangeView={setView} />
+        ) : view === 'library' ? (
+          <LibraryView
+            yours={libraryYours}
+            official={libraryOfficial}
+            isDeviceConnected={isDeviceConnected}
+            libraryUrl={libraryUrl}
+            toCommunityCard={toCommunityCard}
+            onOpen={handleOpenCard}
+            onSaveToMic={(card) => void handleSaveToDevice(card.pack)}
+            onDownload={(card) => handleExportJson(card.pack)}
+            onDelete={(card) => {
+              if (card.ref.kind === 'user') handleDeleteUserPack(card.ref.id);
+            }}
+            onImportJson={handleImportJson}
+            onCreateNewPack={() => {
+              handleCreateNewPack();
+              setView('editor');
+            }}
+          />
+        ) : (
+        /* 2. EDITOR / SAMPLES: the mic on the left, the pack's FX chain or its samples on the right */
         <div className="flex flex-col lg:flex-row items-center lg:items-start justify-between gap-8 lg:gap-[25px] w-full">
-          
-          {/* LEFT COLUMN: Hardware Mic Device + Floating Playback Controls */}
           <div className="w-[275px] shrink-0 flex flex-col items-start">
             <MicDevice
               activeSlot={activeSlot}
@@ -997,49 +1100,8 @@ export const App: React.FC = () => {
             <AudioPlayerCompact theme={theme} className="-mt-[250px]" />
           </div>
 
-          {/* RIGHT COLUMN: FX CHAIN | MCP switch docked on the card + Ledger Sheet / MCP Panel.
-              The switch sits under the card (z-0 vs the card's z-10) and overlaps it by 1px, so the pressed tab
-              shares the card's top border and nothing draws over the header. */}
           <div className="flex-1 min-w-0 max-w-[756px] w-full flex flex-col items-center relative">
-            <div
-              className="flex items-start self-end mr-[13px] mb-[7px] lg:mb-0 lg:mr-0 lg:absolute lg:-top-[33px] lg:right-[13px] z-0"
-              role="group"
-              aria-label="Right panel view"
-            >
-              {([
-                { id: 'fx', label: 'FX CHAIN', widthClass: 'w-[76px]', isEdge: false, title: 'Show preset FX chain editor' },
-                { id: 'samples', label: 'SAMPLES', widthClass: 'w-[76px]', isEdge: false, title: 'Load your own WAVs into the four sample slots' },
-                { id: 'mcp', label: 'MCP', widthClass: 'w-[75px]', isEdge: true, title: 'Connect the EP-2350 tool to your AI' }
-              ] as const).map((tab) => {
-                const isActive = rightPanelMode === tab.id;
-                return (
-                  <button
-                    key={tab.id}
-                    type="button"
-                    onClick={() => setRightPanelMode(tab.id)}
-                    aria-pressed={isActive}
-                    title={tab.title}
-                    className={`te-dock-btn ${tab.isEdge ? 'te-dock-btn--edge' : ''} h-[26px] ${tab.widthClass} px-[5px] flex items-center justify-center gap-[4px] font-mono text-te-xs font-bold tracking-normal uppercase cursor-pointer ${
-                      'bg-te-control text-te-ink'
-                    } ${
-                      isActive
-                        ? 'te-dock-btn--pressed z-0'
-                        : 'z-10 hover:brightness-105'
-                    }`}
-                  >
-                    <span
-                      className={`w-1.5 h-1.5 rounded-full border shrink-0 ${
-                        isActive
-                          ? 'bg-te-accent border-te-edge'
-                          : 'bg-transparent border-te-muted'
-                      }`}
-                    />
-                    <span>{tab.label}</span>
-                  </button>
-                );
-              })}
-            </div>
-            {rightPanelMode === 'fx' ? (
+            {view === 'editor' ? (
               <PresetLedger
                 preset={activePreset}
                 totalPresets={pack.presets.length}
@@ -1048,8 +1110,9 @@ export const App: React.FC = () => {
                 onUpdatePreset={handleUpdateActivePreset}
                 onSelectPreset={handleSelectSlot}
                 theme={theme}
+                packHeader={packHeader}
               />
-            ) : rightPanelMode === 'samples' ? (
+            ) : (
               <SamplesPanel
                 pack={pack}
                 library={sampleLibrary}
@@ -1060,12 +1123,12 @@ export const App: React.FC = () => {
                 onUpdateSlot={handleUpdateSampleSlot}
                 onPlaySlot={handlePlaySampleSlot}
                 theme={theme}
+                packHeader={packHeader}
               />
-            ) : (
-              <McpPanel theme={theme} />
             )}
           </div>
         </div>
+        )}
       </div>
       </div>
 
@@ -1087,6 +1150,21 @@ export const App: React.FC = () => {
 
       <Toast toast={toast} onDismiss={dismissToast} />
       {isMultiTabBlocked && <MultiTabBanner theme={theme} />}
+      {isSubmitOpen && (
+        <SubmitPackDialog
+          libraryUrl={libraryUrl}
+          packName={pack.name}
+          presetCount={pack.presets.length}
+          configJson={serializeToConfigJson(pack)}
+          hasOwnSamples={customSampleSlots(pack).length > 0}
+          onClose={() => setIsSubmitOpen(false)}
+          onSubmitted={(title) => {
+            setIsSubmitOpen(false);
+            showToast('success', 'Submitted to the library', `${title} is now in the community packs.`);
+          }}
+        />
+      )}
+
       {pendingIncoming && !isMultiTabBlocked && (
         <PackConflictDialog
           packName={pendingIncoming.pack.name}

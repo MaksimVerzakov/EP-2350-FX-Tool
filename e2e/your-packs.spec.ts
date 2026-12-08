@@ -1,9 +1,19 @@
-import { test, expect, type Page } from '@playwright/test';
+import { test, expect, type Page, type Locator } from '@playwright/test';
 
 const yourPacks = (page: Page) => page.getByTestId('your-packs');
-const openPackList = (page: Page) => page.getByLabel('Select default pack').click();
 const storedPacks = (page: Page) => page.evaluate(() => localStorage.getItem('ep2350_user_packs') ?? '');
-const newPackButton = (page: Page) => page.getByRole('button', { name: /START AN EMPTY/ });
+const toLibrary = (page: Page) => page.getByRole('navigation', { name: 'Main' }).getByRole('button', { name: 'LIBRARY' }).click();
+const toEditor = (page: Page) => page.getByRole('navigation', { name: 'Main' }).getByRole('button', { name: 'EDITOR' }).click();
+const card = (scope: Locator, name: string | RegExp) =>
+  scope.locator('article').filter({ has: scope.page().getByRole('heading', { name, exact: typeof name === 'string' }) });
+const newPack = async (page: Page) => {
+  await toLibrary(page);
+  await page.getByRole('button', { name: 'New pack', exact: true }).click();
+};
+const openPack = async (page: Page, name: string | RegExp, scope: Locator = page.getByTestId('library-view')) => {
+  await toLibrary(page);
+  await card(scope, name).getByRole('button', { name: 'View in editor' }).click();
+};
 
 const sharedPackJson = JSON.stringify({
   name: 'MCP SHARED PACK',
@@ -21,37 +31,35 @@ test.describe('YOUR PACKS', () => {
     await page.goto('/');
     const packName = page.getByPlaceholder('PACK NAME');
 
-    await openPackList(page);
-    await expect(yourPacks(page)).toContainText('NO PACKS YET');
-    await newPackButton(page).click();
+    await expect(yourPacks(page)).toContainText(/no packs yet/i);
+    await newPack(page);
     await packName.fill('FIRST MINE');
 
-    await openPackList(page);
-    await newPackButton(page).click();
+    await newPack(page);
     await packName.fill('SECOND MINE');
 
-    await openPackList(page);
-    await expect(yourPacks(page).getByRole('button', { name: 'FIRST MINE', exact: true })).toBeVisible();
-    await expect(yourPacks(page).getByRole('button', { name: 'SECOND MINE', exact: true })).toBeVisible();
+    await toLibrary(page);
+    await expect(card(yourPacks(page), 'FIRST MINE')).toBeVisible();
+    await expect(card(yourPacks(page), 'SECOND MINE')).toBeVisible();
 
     await expect.poll(() => storedPacks(page)).toContain('SECOND MINE');
     await page.reload();
+    await toEditor(page);
     await expect(packName).toHaveValue('SECOND MINE');
-    await openPackList(page);
-    await yourPacks(page).getByRole('button', { name: 'FIRST MINE', exact: true }).click();
+    await openPack(page, 'FIRST MINE', yourPacks(page));
     await expect(packName).toHaveValue('FIRST MINE');
   });
 
   test('a pack link lands in YOUR PACKS once, even after reloading', async ({ page }) => {
     await page.goto(`/${packHash}`);
     await expect(page.getByPlaceholder('PACK NAME')).toHaveValue('MCP SHARED PACK');
-    await expect.poll(() => page.evaluate(() => window.location.hash)).toBe('');
+    await expect.poll(() => page.evaluate(() => window.location.hash)).toBe('#/editor');
     await expect.poll(() => storedPacks(page)).toContain('MCP SHARED PACK');
 
     await page.reload();
     await page.goto(`/${packHash}`);
-    await openPackList(page);
-    await expect(yourPacks(page).getByRole('button', { name: 'MCP SHARED PACK', exact: true })).toHaveCount(1);
+    await toLibrary(page);
+    await expect(card(yourPacks(page), 'MCP SHARED PACK')).toHaveCount(1);
   });
 
   test('a preset link becomes its own pack named after the preset', async ({ page }) => {
@@ -59,73 +67,48 @@ test.describe('YOUR PACKS', () => {
     await page.goto(`/#preset=${Buffer.from(JSON.stringify(preset)).toString('base64url')}&slot=2`);
     await expect(page.getByPlaceholder('PACK NAME')).toHaveValue('LINKED PRESET');
     await expect(page.getByPlaceholder('PRESET NAME')).toHaveValue('LINKED PRESET');
-    await openPackList(page);
-    await expect(yourPacks(page).getByRole('button', { name: 'LINKED PRESET', exact: true })).toBeVisible();
+    await toLibrary(page);
+    await expect(card(yourPacks(page), 'LINKED PRESET')).toBeVisible();
   });
 
   test('edits to an official pack are not kept when switching packs', async ({ page }) => {
     await page.goto('/');
+    await openPack(page, /BROKEN RADIO PACK/);
     const presetName = page.getByPlaceholder('PRESET NAME');
     const original = await presetName.inputValue();
     await presetName.fill('THROWAWAY EDIT');
 
-    await openPackList(page);
-    await page.getByRole('button', { name: /DUB PACK/ }).click();
-    await openPackList(page);
-    await page.getByRole('button', { name: /BROKEN RADIO PACK/ }).click();
+    await openPack(page, /DUB PACK/);
+    await openPack(page, /BROKEN RADIO PACK/);
     await expect(presetName).toHaveValue(original);
-    await openPackList(page);
-    await expect(yourPacks(page)).toContainText('NO PACKS YET');
+    await toLibrary(page);
+    await expect(yourPacks(page)).toContainText(/no packs yet/i);
   });
 
   test('exporting an edited official pack keeps a copy in YOUR PACKS', async ({ page }) => {
     await page.goto('/');
+    await openPack(page, /BROKEN RADIO PACK/);
     await page.getByPlaceholder('PACK NAME').fill('MY RADIO');
     const download = page.waitForEvent('download');
-    await page.getByRole('button', { name: /^EXPORT$/i }).click();
+    await page.getByRole('button', { name: 'Download config.json' }).click();
     await download;
 
-    await openPackList(page);
-    await expect(yourPacks(page).getByRole('button', { name: 'MY RADIO', exact: true })).toBeVisible();
-    await expect(page.getByRole('button', { name: /BROKEN RADIO PACK/ })).toBeVisible();
+    await toLibrary(page);
+    await expect(card(yourPacks(page), 'MY RADIO')).toBeVisible();
+    await expect(card(page.getByTestId('official-packs'), /BROKEN RADIO PACK/)).toBeVisible();
   });
 
   test('a pack can be deleted', async ({ page }) => {
     await page.goto('/');
-    await openPackList(page);
-    await newPackButton(page).click();
+    await newPack(page);
     await page.getByPlaceholder('PACK NAME').fill('DOOMED');
 
-    await openPackList(page);
+    await toLibrary(page);
     await page.getByRole('button', { name: 'Delete DOOMED' }).click();
     await page.getByRole('button', { name: 'Confirm delete DOOMED' }).click();
-    await expect(yourPacks(page)).toContainText('NO PACKS YET');
+    await expect(yourPacks(page)).toContainText(/no packs yet/i);
+    await toEditor(page);
     await expect(page.getByPlaceholder('PACK NAME')).toHaveValue('BROKEN RADIO PACK');
-  });
-
-  test('SHARE copies a link that opens the pack in a fresh browser', async ({ page, context, browser }) => {
-    await context.grantPermissions(['clipboard-read', 'clipboard-write']);
-    await page.goto('/');
-
-    // Official packs can't be shared from here
-    await expect(page.getByTestId('share-pack-button')).toHaveCount(0);
-
-    await openPackList(page);
-    await newPackButton(page).click();
-    await page.getByPlaceholder('PACK NAME').fill('SHARE ME');
-    await page.getByPlaceholder('PRESET NAME').fill('MY TAKE');
-
-    await page.getByRole('button', { name: 'Share this pack' }).click();
-    await expect(page.getByText('Link copied')).toBeVisible();
-    const link = await page.evaluate(() => navigator.clipboard.readText());
-    expect(link).toContain('/#pack=');
-
-    const fresh = await browser.newContext();
-    const other = await fresh.newPage();
-    await other.goto(link);
-    await expect(other.getByPlaceholder('PACK NAME')).toHaveValue('SHARE ME');
-    await expect(other.getByPlaceholder('PRESET NAME')).toHaveValue('MY TAKE');
-    await fresh.close();
   });
 
   test('the pack saved by an older version becomes the first of YOUR PACKS', async ({ page }) => {
@@ -133,9 +116,9 @@ test.describe('YOUR PACKS', () => {
       if (!localStorage.getItem('ep2350_user_packs')) localStorage.setItem('ep2350_pack_config', cfg);
     }, sharedPackJson.replace('MCP SHARED PACK', 'OLD SAVED PACK'));
     await page.goto('/');
+    await expect(card(yourPacks(page), 'OLD SAVED PACK')).toBeVisible();
+    await toEditor(page);
     await expect(page.getByPlaceholder('PACK NAME')).toHaveValue('OLD SAVED PACK');
-    await openPackList(page);
-    await expect(yourPacks(page).getByRole('button', { name: 'OLD SAVED PACK', exact: true })).toBeVisible();
   });
 
   test.describe('same-name pack from a link', () => {
@@ -155,8 +138,8 @@ test.describe('YOUR PACKS', () => {
       await dialog(page).getByRole('button', { name: 'REPLACE' }).click();
       await expect(dialog(page)).toHaveCount(0);
       await expect(page.getByPlaceholder('PRESET NAME')).toHaveValue('FIXED TAKE');
-      await openPackList(page);
-      await expect(yourPacks(page).getByRole('button', { name: 'MCP SHARED PACK', exact: true })).toHaveCount(1);
+      await toLibrary(page);
+      await expect(card(yourPacks(page), 'MCP SHARED PACK')).toHaveCount(1);
       await expect.poll(() => storedPacks(page)).not.toContain('BROKEN TAKE');
     });
 
@@ -165,8 +148,7 @@ test.describe('YOUR PACKS', () => {
       await dialog(page).getByRole('button', { name: 'SAVE AS COPY' }).click();
       await expect(page.getByPlaceholder('PACK NAME')).toHaveValue('MCP SHARED PACK 2');
       await expect(page.getByPlaceholder('PRESET NAME')).toHaveValue('FIXED TAKE');
-      await openPackList(page);
-      await yourPacks(page).getByRole('button', { name: 'MCP SHARED PACK', exact: true }).click();
+      await openPack(page, 'MCP SHARED PACK', yourPacks(page));
       await expect(page.getByPlaceholder('PRESET NAME')).toHaveValue('BROKEN TAKE');
     });
 

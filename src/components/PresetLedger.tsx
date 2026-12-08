@@ -43,6 +43,8 @@ interface PresetLedgerProps {
   onUpdatePreset: (updated: PresetConfig) => void;
   onSelectPreset?: (index: number) => void;
   theme?: ThemeMode;
+  /** Pack row (name and pack actions) shown at the top of the card, in the same header block as the preset selector. */
+  packHeader?: React.ReactNode;
 }
 
 // Teenage Engineering EP Sidekick 4-Knob Discipline (Orange, Cream, Slate Gray, Black)
@@ -66,7 +68,8 @@ export const PresetLedger: React.FC<PresetLedgerProps> = ({
   presetNames = [],
   onUpdatePreset,
   onSelectPreset,
-  theme = 'fx'
+  theme = 'fx',
+  packHeader
 }) => {
   const isTing = theme === 'ting';
   const knobColors = isTing ? TING_KNOB_COLORS : EP_SIDEKICK_KNOB_COLORS;
@@ -964,12 +967,13 @@ export const PresetLedger: React.FC<PresetLedgerProps> = ({
   if (isEffectsOff) {
     return (
       <div className="te-bevel-frame w-full">
-      <div className="te-ledger-card w-full flex flex-col select-none overflow-hidden h-auto sm:h-[626px] relative z-10">
+      <div className={`te-ledger-card w-full flex flex-col select-none overflow-hidden h-auto ${packHeader ? 'sm:h-[662px]' : 'sm:h-[626px]'} relative z-10`}>
+        {packHeader && <div className="bg-te-header px-4 pt-2 border-t border-white/25 shrink-0">{packHeader}</div>}
         {/* 1. TOP HEADER TAB: same colour and selector width as when a preset is selected */}
         <div
           className={`relative ${
             'bg-te-header border-b'
-          } text-white px-4 py-2 border-t border-white/25 flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-2 sm:gap-3 shrink-0`}
+          } text-white px-4 py-2 ${packHeader ? '' : 'border-t border-white/25'} flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-2 sm:gap-3 shrink-0`}
         >
           {/* 45° Extruded Binder Tab Edge on the Right */}
           <div className="absolute -right-[12px] top-0 bottom-0 w-[12px] overflow-hidden pointer-events-none hidden sm:block">
@@ -1057,12 +1061,13 @@ export const PresetLedger: React.FC<PresetLedgerProps> = ({
 
   return (
     <div className="te-bevel-frame w-full">
-    <div className="te-ledger-card w-full flex flex-col select-none overflow-hidden h-auto sm:h-[626px] relative z-10">
+    <div className={`te-ledger-card w-full flex flex-col select-none overflow-hidden h-auto ${packHeader ? 'sm:h-[662px]' : 'sm:h-[626px]'} relative z-10`}>
+        {packHeader && <div className="bg-te-header px-4 pt-2 border-t border-white/25 shrink-0">{packHeader}</div>}
       {/* 1. TOP HEADER TAB (With 45° Extruded Right Binder Facet) */}
       <div
         className={`relative ${
           'bg-te-header border-b'
-        } text-white px-4 py-2 border-t border-white/25 flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-2 sm:gap-3 shrink-0`}
+        } text-white px-4 py-2 ${packHeader ? '' : 'border-t border-white/25'} flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-2 sm:gap-3 shrink-0`}
       >
         {/* 45° Extruded Binder Tab Edge on the Right */}
         <div className="absolute -right-[12px] top-0 bottom-0 w-[12px] overflow-hidden pointer-events-none hidden sm:block">

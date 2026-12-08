@@ -1,5 +1,4 @@
-import React, { useEffect, useRef, useState } from 'react';
-import { Check } from 'lucide-react';
+import React, { useEffect, useState } from 'react';
 import { ThemeMode } from '../types/config';
 import { bottomBevelPoints, rightBevelPoints, useBlockWidth } from './useBlockWidth';
 import { themeColor } from '../theme/tokens';
@@ -9,15 +8,9 @@ interface DeviceConnectorProps {
   isSupported: boolean;
   isConnected: boolean;
   isConnecting: boolean;
-  /** Current pack differs from what was last read from / saved to the mic. */
-  hasUnsavedChanges: boolean;
   onConnect: () => void;
-  /** Resolves true when the pack was written to the mic. */
-  onSave: () => Promise<boolean>;
   onEject: () => void;
 }
-
-type SaveState = 'idle' | 'saving' | 'saved';
 
 const EDGE = '#141617';
 /**
@@ -131,22 +124,13 @@ export const DeviceConnector: React.FC<DeviceConnectorProps> = ({
   isSupported,
   isConnected,
   isConnecting,
-  hasUnsavedChanges,
   onConnect,
-  onSave,
   onEject
 }) => {
   const isTing = theme === 'ting';
   const [hovered, setHovered] = useState(false);
-  const [saveState, setSaveState] = useState<SaveState>('idle');
-  const savedTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
-
-  useEffect(() => () => {
-    if (savedTimer.current) clearTimeout(savedTimer.current);
-  }, []);
 
   useEffect(() => {
-    if (!isConnected) setSaveState('idle');
     setHovered(false);
   }, [isConnected]);
 
@@ -157,21 +141,6 @@ export const DeviceConnector: React.FC<DeviceConnectorProps> = ({
   const ink = themeColor('ink', isTing);
   const pageColor = themeColor('page', isTing);
   const lightRing = 'border-te-ink/40';
-
-  const canSave = hasUnsavedChanges && saveState === 'idle';
-
-  const handleSave = async () => {
-    if (!canSave) return;
-    setSaveState('saving');
-    const ok = await onSave().catch(() => false);
-    if (!ok) {
-      setSaveState('idle');
-      return;
-    }
-    setSaveState('saved');
-    if (savedTimer.current) clearTimeout(savedTimer.current);
-    savedTimer.current = setTimeout(() => setSaveState('idle'), 1600);
-  };
 
   const [wrapRef, W] = useBlockWidth<HTMLDivElement>();
   const H = BLOCK_H;
@@ -245,73 +214,34 @@ export const DeviceConnector: React.FC<DeviceConnectorProps> = ({
             </span>
           </button>
         ) : (
-          <div className="w-full h-full grid grid-cols-2" role="group" aria-label="Connected mic actions">
-            {/* Two equal columns: on the 251px desktop block the divider lands on the 125px grid line,
-                and on phones (full-width block) SAVE and EJECT stay the same width. */}
-            {/* SAVE column: orange header + grey body with the floppy icon */}
-            <button
-              type="button"
-              onClick={handleSave}
-              disabled={!canSave}
-              aria-label="Save to the mic"
-              title={
-                saveState === 'saved'
-                  ? 'Saved to the mic'
-                  : hasUnsavedChanges
-                  ? 'Save changes to the mic (writes config.json and reloads the active preset)'
-                  : 'Nothing to save: the mic already has this pack'
-              }
-              className="group flex flex-col cursor-pointer disabled:cursor-default focus:outline-none focus-visible:ring-2 focus-visible:ring-te-accent focus-visible:ring-inset"
+          // Connected: one EJECT block. Saving lives on the pack (SAVE TO MIC in the editor and the library).
+          <button
+            type="button"
+            onClick={onEject}
+            aria-label="Eject the mic"
+            title="Eject: disconnect from the mic. Also eject the TINGDISK drive in your OS before unplugging."
+            className="group w-full h-full flex flex-col cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-te-accent focus-visible:ring-inset"
+          >
+            <span
+              className={`relative flex items-center justify-center border-b border-te-edge transition-colors ${
+                'bg-te-ink group-hover:bg-te-ink-hover'
+              }`}
+              style={{ height: HEADER_H }}
             >
-              <span
-                className={`relative flex items-center justify-center bg-te-accent border-b border-r border-te-edge transition-colors ${canSave ? 'group-hover:bg-te-accent-hover' : ''}`}
-                style={{ height: HEADER_H }}
-              >
-                <Ring pos="left-[7px] top-[6px]" tone="border-te-edge/55" />
-                <span className="font-te-medium text-te-sm tracking-wider uppercase leading-none text-white">
-                  save
-                </span>
+              <Ring pos="left-[7px] top-[6px]" tone="border-white/40" />
+              <span className="font-te-medium text-te-sm tracking-wider uppercase leading-none text-white">
+                eject
               </span>
-              <span className={`relative flex-1 flex items-center justify-center transition-colors ${bodyFace} ${canSave ? bodyHover : ''}`}>
-                <Ring pos="top-[7px] left-[7px]" tone={lightRing} />
-                <Ring pos="bottom-[7px] left-[7px]" tone={lightRing} />
-                {saveState === 'saved' ? (
-                  <Check className="w-[22px] h-[22px] text-te-accent" strokeWidth={3} data-testid="saved-indicator" />
-                ) : (
-                  <FloppyIcon
-                    className={`w-[22px] h-[22px] transition-colors ${saveState === 'saving' ? 'animate-pulse' : ''}`}
-                    style={{ color: hasUnsavedChanges ? '#f15a22' : '#b7bcbb' }}
-                  />
-                )}
-              </span>
-            </button>
-
-            {/* EJECT column: black header + grey body with the eject icon */}
-            <button
-              type="button"
-              onClick={onEject}
-              aria-label="Eject the mic"
-              title="Eject: disconnect from the mic. Also eject the TINGDISK drive in your OS before unplugging."
-              className="group flex flex-col cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-te-accent focus-visible:ring-inset"
-            >
-              <span
-                className={`relative flex items-center justify-center border-b border-te-edge transition-colors ${
-                  'bg-te-ink group-hover:bg-te-ink-hover'
-                }`}
-                style={{ height: HEADER_H }}
-              >
-                <span className="font-te-medium text-te-sm tracking-wider uppercase leading-none text-white">
-                  eject
-                </span>
-                <Ring pos="right-[7px] top-[6px]" tone="border-white/40" />
-              </span>
-              <span className={`relative flex-1 flex items-center justify-center transition-colors ${bodyFace} ${bodyHover}`}>
-                <Ring pos="top-[7px] right-[7px]" tone={lightRing} />
-                <Ring pos="bottom-[7px] right-[7px]" tone={lightRing} />
-                <EjectIcon className={`w-[20px] h-[20px] transition-colors group-hover:text-te-accent ${'text-te-ink'}`} />
-              </span>
-            </button>
-          </div>
+              <Ring pos="right-[7px] top-[6px]" tone="border-white/40" />
+            </span>
+            <span className={`relative flex-1 flex items-center justify-center transition-colors ${bodyFace} ${bodyHover}`}>
+              <Ring pos="top-[7px] left-[7px]" tone={lightRing} />
+              <Ring pos="bottom-[7px] left-[7px]" tone={lightRing} />
+              <Ring pos="top-[7px] right-[7px]" tone={lightRing} />
+              <Ring pos="bottom-[7px] right-[7px]" tone={lightRing} />
+              <EjectIcon className={`w-[20px] h-[20px] transition-colors group-hover:text-te-accent ${'text-te-ink'}`} />
+            </span>
+          </button>
         )}
       </div>
     </div>

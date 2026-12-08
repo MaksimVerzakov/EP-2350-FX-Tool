@@ -1,4 +1,11 @@
-import { test, expect } from '@playwright/test';
+import { test, expect, type Page } from '@playwright/test';
+import { nav, openPack } from './helpers';
+
+/** '/' opens the Library; most checks here are about the editor with the default pack. */
+const gotoEditor = async (page: Page) => {
+  await page.goto('/');
+  await nav(page, 'EDITOR');
+};
 
 test.describe('EP-2350 FX Tool Smoke Tests', () => {
   test('loads application and displays initial official pack', async ({ page }) => {
@@ -11,7 +18,10 @@ test.describe('EP-2350 FX Tool Smoke Tests', () => {
     await expect(page.getByText('EP', { exact: true })).toBeVisible();
     await expect(page.getByText('TOOL', { exact: true })).toBeVisible();
 
-    // Default pack name should be BROKEN RADIO PACK
+    // Opens on the Library with the official packs; the editor holds BROKEN RADIO PACK
+    await expect(page.getByTestId('library-view')).toBeVisible();
+    await expect(page.getByTestId('official-packs').locator('article')).toHaveCount(3);
+    await nav(page, 'EDITOR');
     const packInput = page.getByPlaceholder('PACK NAME');
     await expect(packInput).toHaveValue('BROKEN RADIO PACK');
   });
@@ -52,30 +62,30 @@ test.describe('EP-2350 FX Tool Smoke Tests', () => {
     await page.goto('/');
 
     const packInput = page.getByPlaceholder('PACK NAME');
-    const dropdownToggle = page.getByLabel('Select default pack');
 
-    // Open dropdown
-    await dropdownToggle.click();
-    await expect(page.getByText('OFFICIAL TE PRESET PACKS')).toBeVisible();
+    // Each card lists its four presets with their notes
+    const dub = page.getByTestId('official-packs').locator('article').filter({ hasText: 'DUB PACK' });
+    await expect(dub.getByRole('list', { name: /Presets in/ }).locator('li')).toHaveCount(4);
+    await expect(dub).toContainText('SPACE ECHO');
 
-    // Select DUB PACK
-    await page.getByRole('button', { name: /DUB PACK/i }).click();
+    // VIEW IN EDITOR opens DUB PACK
+    await openPack(page, /DUB PACK/);
+    await expect(page.getByRole('button', { name: 'EDITOR', exact: true })).toHaveAttribute('aria-current', 'page');
     await expect(packInput).toHaveValue('DUB PACK');
 
     // Preset 1 in DUB PACK should be SPACE ECHO
     await expect(page.getByPlaceholder('PRESET NAME')).toHaveValue('SPACE ECHO');
 
     // Switch to MYSTERIOUS PACK
-    await dropdownToggle.click();
-    await page.getByRole('button', { name: /MYSTERIOUS PACK/i }).click();
+    await openPack(page, /MYSTERIOUS PACK/);
     await expect(packInput).toHaveValue('MYSTERIOUS PACK');
 
     // Preset 1 in MYSTERIOUS PACK should be MANUAL PITCHER
     await expect(page.getByPlaceholder('PRESET NAME')).toHaveValue('MANUAL PITCHER');
 
-    // Start an empty pack via + NEW PACK
-    await dropdownToggle.click();
-    await page.getByRole('button', { name: /NEW PACK/i }).click();
+    // Start an empty pack via NEW PACK
+    await nav(page, 'LIBRARY');
+    await page.getByRole('button', { name: 'New pack', exact: true }).click();
     await expect(packInput).toHaveValue('NEW PACK');
     await expect(page.getByPlaceholder('PRESET NAME')).toHaveValue('PRESET 1');
   });
@@ -94,11 +104,11 @@ test.describe('EP-2350 FX Tool Smoke Tests', () => {
   });
 
   test('exports valid config.json that matches official structure', async ({ page }) => {
-    await page.goto('/');
+    await gotoEditor(page);
 
     // Set up download listener
     const downloadPromise = page.waitForEvent('download');
-    await page.getByRole('button', { name: /^EXPORT$/i }).click();
+    await page.getByRole('button', { name: 'Download config.json' }).click();
     const download = await downloadPromise;
 
     expect(download.suggestedFilename()).toBe('config.json');
@@ -120,7 +130,7 @@ test.describe('EP-2350 FX Tool Smoke Tests', () => {
   });
 
   test('edits knob numeric inputs accurately (including 1% and clamping) and resets on double-click', async ({ page }) => {
-    await page.goto('/');
+    await gotoEditor(page);
 
     // In WALKIE TALKIE (Preset 1), DIST has WET MIX (default 50%)
     const mixKnobGroup = page.locator('div[title^="WET MIX:"]').first();
@@ -145,55 +155,69 @@ test.describe('EP-2350 FX Tool Smoke Tests', () => {
     await expect(mixInput).toHaveValue('50%');
   });
 
-  test('switches between FX CHAIN and MCP views with matching block size and a live MCP endpoint', async ({ page, request }) => {
+  test('top nav switches the whole view, and HELP opens the Help view', async ({ page }) => {
     await page.goto('/');
+    const tabs = page.getByRole('navigation', { name: 'Main' });
+    await expect(tabs.getByRole('button', { name: 'LIBRARY' })).toHaveAttribute('aria-current', 'page');
+    await expect(tabs.getByRole('button', { name: 'SAMPLES' })).toBeDisabled();
 
-    const fxChainBtn = page.getByRole('button', { name: 'FX CHAIN' });
-    const mcpBtn = page.getByRole('button', { name: 'MCP', exact: true });
-
-    await expect(fxChainBtn).toHaveAttribute('aria-pressed', 'true');
-    await expect(mcpBtn).toHaveAttribute('aria-pressed', 'false');
-
-    const ledgerBox = await page.locator('.te-ledger-card').first().boundingBox();
-    expect(ledgerBox).not.toBeNull();
-    const fxHeaderBox = await page.locator('.te-ledger-card').first().locator(':scope > div').first().boundingBox();
-    expect(fxHeaderBox).not.toBeNull();
-
-    await mcpBtn.click();
-    await expect(mcpBtn).toHaveAttribute('aria-pressed', 'true');
-    await expect(fxChainBtn).toHaveAttribute('aria-pressed', 'false');
-
-    const mcpPanel = page.getByTestId('mcp-panel');
-    await expect(mcpPanel).toBeVisible();
-    await expect(mcpPanel).toContainText('HOW IT WORKS');
-    await expect(mcpPanel).toContainText('HOW TO CONNECT');
-
-    // The header tab matches the FX board header exactly
-    const mcpHeaderBox = await page.getByTestId('mcp-header').boundingBox();
-    expect(Math.round(mcpHeaderBox!.height)).toBe(Math.round(fxHeaderBox!.height));
-
-    const mcpBox = await mcpPanel.boundingBox();
-    expect(mcpBox).not.toBeNull();
-    expect(Math.round(mcpBox!.width)).toBe(Math.round(ledgerBox!.width));
-    expect(Math.round(mcpBox!.height)).toBe(Math.round(ledgerBox!.height));
-
-    // The panel shows this server's own /mcp, and that endpoint answers MCP
-    const mcpUrl = (await mcpPanel.getByTestId('mcp-url').locator('code').textContent())!.trim();
-    expect(mcpUrl).toMatch(/^http:\/\/[^/]+\/mcp$/);
-    const initRes = await request.post(mcpUrl, {
-      data: { jsonrpc: '2.0', id: 1, method: 'initialize', params: { protocolVersion: '2025-06-18' } }
-    });
-    expect(initRes.status()).toBe(200);
-    expect((await initRes.json()).result.serverInfo.name).toBe('ep2350-sound-designer');
-
-    // Switch back to FX CHAIN
-    await fxChainBtn.click();
-    await expect(mcpPanel).toHaveCount(0);
+    await tabs.getByRole('button', { name: 'EDITOR' }).click();
+    await expect(tabs.getByRole('button', { name: 'EDITOR' })).toHaveAttribute('aria-current', 'page');
+    await expect(page.getByTestId('library-view')).toHaveCount(0);
+    await expect(page.getByTestId('pack-header')).toBeVisible();
     await expect(page.getByPlaceholder('PRESET NAME')).toHaveValue('WALKIE TALKIE');
+
+    // The pack header is one block on the FX card: name, then download, submit and save
+    const header = page.getByTestId('pack-header');
+    await expect(header.getByRole('button', { name: 'Download config.json' })).toBeVisible();
+    await expect(header.getByRole('button', { name: 'Submit to library' })).toBeVisible();
+    await expect(header.getByRole('button', { name: 'Save to the mic' })).toBeDisabled();
+
+    const help = page.getByRole('button', { name: 'Help', exact: true });
+    await help.click();
+    await expect(help).toHaveAttribute('aria-current', 'page');
+    const view = page.getByTestId('help-view');
+    await expect(view).toContainText('HOW IT WORKS');
+    await expect(view).toContainText('HOW TO CONNECT');
+    await expect(view.getByTestId('mcp-url').locator('code')).toHaveText(/^http:\/\/[^/]+\/mcp$/);
+    await expect(view.getByRole('button', { name: 'Needs the mic' })).toBeDisabled();
+
+    // Cards jump to their view; the full guide is one link away
+    await view.getByRole('button', { name: 'Open library' }).click();
+    await expect(page.getByTestId('library-view')).toBeVisible();
+    await help.click();
+    await page.getByRole('link', { name: /Full guide/ }).click();
+    await expect(page).toHaveURL(/\/guide$/);
+    await expect(page).toHaveTitle(/EP-2350 FX Tool Guide/i);
+  });
+
+  test('each view has its own address, and Back returns to the previous view', async ({ page }) => {
+    await page.goto('/');
+    await expect(page).toHaveURL(/#\/library$/);
+    await nav(page, 'EDITOR');
+    await expect(page).toHaveURL(/#\/editor$/);
+    await page.getByRole('button', { name: 'Help', exact: true }).click();
+    await expect(page).toHaveURL(/#\/help$/);
+
+    await page.goBack();
+    await expect(page.getByTestId('pack-header')).toBeVisible();
+    await page.goBack();
+    await expect(page.getByTestId('library-view')).toBeVisible();
+
+    // A view's address opens it directly, also after a reload
+    await page.goto('/#/help');
+    await expect(page.getByTestId('help-view')).toBeVisible();
+    await page.reload();
+    await expect(page.getByTestId('help-view')).toBeVisible();
+
+    // SAMPLES needs the mic, so its address falls back to the Library
+    await page.goto('/#/samples');
+    await expect(page.getByTestId('library-view')).toBeVisible();
+    await expect(page).toHaveURL(/#\/library$/);
   });
 
   test('switches between BUS 1 and BUS 2 using the 3D bus switcher with FX counts underneath', async ({ page }) => {
-    await page.goto('/');
+    await gotoEditor(page);
 
     const busGroup = page.getByRole('group', { name: 'Bus selector' });
     const bus1Btn = busGroup.getByRole('button', { name: 'BUS 1', exact: true });
@@ -208,55 +232,52 @@ test.describe('EP-2350 FX Tool Smoke Tests', () => {
     await expect(page.getByText('NO EFFECTS IN BUS 2')).toBeVisible();
   });
 
-  test('phone layout: top blocks at FX card width one grid cell apart, connector last, stacked header, tall FX board, tabs docked on the card', async ({ page }) => {
+  test('phone layout: top blocks at FX card width, stacked header, tall FX board', async ({ page }) => {
     await page.setViewportSize({ width: 375, height: 812 });
-    await page.goto('/');
+    await gotoEditor(page);
 
     // No version number in the banner
     await expect(page.getByText(/^V \d+\.\d+/)).toHaveCount(0);
 
-    // Logo, Export/Import and connector blocks stretch to the FX card's width and stack in that order,
-    // one 25px grid cell apart: each face's top border sits one grid line below the bottom border above
-    const faces = await page.evaluate(() =>
+    // Logo, nav and the connector + HELP row line up with the FX card's face
+    const boxes = await page.evaluate(() =>
       [
         document.querySelector('[aria-label="Theme selector"]')!.closest('.h-\\[76px\\]')!,
-        document.querySelector('[aria-label="Export and Import actions"]')!.closest('.h-\\[76px\\]')!,
-        document.querySelector('[data-testid="device-connector"] > div.border')!
+        document.querySelector('nav[aria-label="Main"]')!,
+        document.querySelector('[data-testid="device-connector"] > div.border')!,
+        document.querySelector('[data-testid="help-button"]')!
       ].map((el) => {
         const r = el.getBoundingClientRect();
-        return { x: Math.round(r.x), y: Math.round(r.y), w: Math.round(r.width), h: Math.round(r.height) };
+        return { x: Math.round(r.x), y: Math.round(r.y), r: Math.round(r.right) };
       })
     );
-    const cardBox = await page.locator('.te-ledger-card').first().boundingBox();
-    for (const f of faces) {
-      expect(f.x).toBe(Math.round(cardBox!.x));
-      expect(f.w).toBe(Math.round(cardBox!.width));
+    const card = await page.locator('.te-ledger-card').first().boundingBox();
+    const [left, right] = [Math.round(card!.x), Math.round(card!.x + card!.width)];
+    expect(boxes[0]).toMatchObject({ x: left, r: right });
+    expect(boxes[1]).toMatchObject({ x: left, r: right });
+    expect(boxes[2].x).toBe(left);
+    expect(boxes[3].r).toBe(right);
+    expect(boxes[3].y).toBe(boxes[2].y);
+
+    // Pack header buttons stay on one line
+    for (const name of ['Submit to library', 'Save to the mic']) {
+      expect(Math.round((await page.getByRole('button', { name }).boundingBox())!.height)).toBe(28);
     }
-    expect(faces[1].y).toBe(faces[0].y + faces[0].h - 1 + 25);
-    expect(faces[2].y).toBe(faces[1].y + faces[1].h - 1 + 25);
 
     // Header: full-width preset selector with the notes field on its own row below
     const selector = await page.getByRole('group', { name: 'Preset selector' }).boundingBox();
     const notes = await page.getByPlaceholder('PRESET NOTES / COMMENT...').boundingBox();
-    const card = await page.locator('.te-ledger-card').first().boundingBox();
     expect(selector!.width).toBeGreaterThan(card!.width - 40);
     expect(notes!.y).toBeGreaterThan(selector!.y + selector!.height);
 
-    // The FX board grows with its effects instead of the fixed 626px desktop height
+    // The FX board grows with its effects instead of the fixed desktop height
     expect(card!.height).toBeGreaterThan(900);
-
-    // FX CHAIN / MCP switch is docked on the card: the pressed tab shares the card's top border
-    // (1px overlap) and the card is stacked above it, so the tabs never draw over the header
-    const fxTab = await page.getByRole('button', { name: 'FX CHAIN', exact: true }).boundingBox();
-    expect(Math.round(fxTab!.y + fxTab!.height - card!.y)).toBe(1);
-    const topAtTabFoot = await page.evaluate(([x, y]) => document.elementFromPoint(x, y)?.closest('.te-ledger-card') !== null, [fxTab!.x + 10, card!.y + 2]);
-    expect(topAtTabFoot).toBe(true);
   });
 
   test('effect arrows show tooltips, and imports report through the in-app toast instead of alert()', async ({ page }) => {
     const dialogs: string[] = [];
     page.on('dialog', (d) => { dialogs.push(d.message()); void d.dismiss(); });
-    await page.goto('/');
+    await gotoEditor(page);
 
     const later = page.getByRole('button', { name: 'Move later in signal path' }).first();
     await later.hover();
@@ -267,7 +288,8 @@ test.describe('EP-2350 FX Tool Smoke Tests', () => {
     await page.mouse.move(0, 0);
     await expect(tip).toHaveCount(0);
 
-    const input = page.locator('input[type="file"]');
+    await nav(page, 'LIBRARY');
+    const input = page.getByTestId('library-view').locator('input[type="file"]');
     await input.setInputFiles({ name: 'config.json', mimeType: 'application/json', buffer: Buffer.from('{ not json') });
     const toast = page.getByTestId('toast');
     await expect(toast).toHaveAttribute('data-kind', 'error');

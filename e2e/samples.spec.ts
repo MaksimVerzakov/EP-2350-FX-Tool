@@ -1,4 +1,22 @@
 import { test, expect, type Page } from '@playwright/test';
+import { installMockSerial, nav, openPack } from './helpers';
+
+// SAMPLES manages the mic's own sounds, so it opens only with a mic plugged in
+test.beforeEach(async ({ page }) => {
+  await page.addInitScript(installMockSerial);
+});
+
+const connect = async (page: Page) => {
+  await page.getByRole('button', { name: 'Connect the mic' }).click();
+  await expect(page.getByRole('button', { name: 'Eject the mic' })).toBeVisible();
+};
+
+/** After a reload: plug the mic back in and reopen the pack being worked on. */
+const reopenSamples = async (page: Page, packName = 'NEW PACK') => {
+  await connect(page);
+  await openPack(page, packName);
+  await nav(page, 'SAMPLES');
+};
 
 /** A mono/stereo 16-bit PCM WAV with a short decaying tone. */
 function makeWav({ rate = 44100, channels = 1, secs = 0.5 } = {}): Buffer {
@@ -46,7 +64,7 @@ function readZip(zip: Buffer): Record<string, Buffer> {
 
 async function exportDownload(page: Page) {
   const downloadPromise = page.waitForEvent('download');
-  await page.getByRole('button', { name: /^EXPORT$/i }).click();
+  await page.getByRole('button', { name: 'Download config.json' }).click();
   const download = await downloadPromise;
   const chunks: Buffer[] = [];
   for await (const chunk of await download.createReadStream()) {
@@ -57,18 +75,20 @@ async function exportDownload(page: Page) {
 
 async function openSamples(page: Page) {
   await page.goto('/');
-  await page.getByLabel('Select default pack').click();
-  await page.getByRole('button', { name: /START AN EMPTY/ }).click();
-  await page.getByRole('button', { name: 'SAMPLES', exact: true }).click();
+  await connect(page);
+  await page.getByRole('button', { name: 'New pack', exact: true }).click();
+  await nav(page, 'SAMPLES');
   await expect(page.getByTestId('samples-panel')).toBeVisible();
 }
 
 test('SAMPLES tab matches the FX board size, with a DISK strip like the bus selector', async ({ page }) => {
   await page.goto('/');
+  await connect(page);
+  await page.getByRole('button', { name: 'New pack', exact: true }).click();
   const ledger = await page.locator('.te-ledger-card').first().boundingBox();
   const busStrip = await page.getByRole('group', { name: 'Bus selector' }).locator('..').boundingBox();
-  await page.getByRole('button', { name: 'SAMPLES', exact: true }).click();
-  await expect(page.getByRole('button', { name: 'SAMPLES', exact: true })).toHaveAttribute('aria-pressed', 'true');
+  await nav(page, 'SAMPLES');
+  await expect(page.getByRole('button', { name: 'SAMPLES', exact: true })).toHaveAttribute('aria-current', 'page');
   const panel = await page.getByTestId('samples-panel').boundingBox();
   expect(Math.round(panel!.width)).toBe(Math.round(ledger!.width));
   expect(Math.round(panel!.height)).toBe(Math.round(ledger!.height));
@@ -211,7 +231,7 @@ test.describe('loaded WAVs are kept across reloads', () => {
     await expect.poll(() => storedSampleNames(page)).toEqual(['keep-me.wav']);
 
     await page.reload();
-    await page.getByRole('button', { name: 'SAMPLES', exact: true }).click();
+    await reopenSamples(page);
     const slot = page.getByTestId('sample-slot-1');
     await expect(slot).toHaveAttribute('data-state', 'custom');
     await expect(slot.getByTestId('sample-name')).toHaveText('keep-me.wav');
@@ -230,8 +250,9 @@ test.describe('loaded WAVs are kept across reloads', () => {
     await expect(page.getByTestId('sample-slot-0').getByTestId('sample-name')).toHaveText('horn.wav');
 
     // A second pack loads a different horn.wav
-    await page.getByLabel('Select default pack').click();
-    await page.getByRole('button', { name: /START AN EMPTY/ }).click();
+    await nav(page, 'LIBRARY');
+    await page.getByRole('button', { name: 'New pack', exact: true }).click();
+    await nav(page, 'SAMPLES');
     await page.getByTestId('sample-file-0').setInputFiles({ name: 'horn.wav', mimeType: 'audio/wav', buffer: makeWav({ secs: 0.6 }) });
     await expect(page.getByTestId('sample-slot-0').getByTestId('sample-name')).toHaveText('horn-2.wav');
     await expect.poll(() => storedSampleNames(page)).toEqual(['horn-2.wav', 'horn.wav']);
@@ -277,7 +298,7 @@ test.describe('fitting the disk', () => {
 
     // Fitted files are kept across a reload, without fitting again
     await page.reload();
-    await page.getByRole('button', { name: 'SAMPLES', exact: true }).click();
+    await reopenSamples(page);
     await expect(page.locator('[data-testid="sample-size"][data-fitted="true"]')).not.toHaveCount(0);
     await expect(meter).not.toHaveAttribute('data-over', 'true');
 
