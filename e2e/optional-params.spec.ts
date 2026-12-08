@@ -4,7 +4,7 @@ import { test, expect, type Page } from '@playwright/test';
 
 async function exportConfig(page: Page) {
   const downloadPromise = page.waitForEvent('download');
-  await page.getByRole('button', { name: /^EXPORT$/i }).click();
+  await page.getByRole('button', { name: 'Download config.json' }).click();
   const download = await downloadPromise;
   const chunks: Buffer[] = [];
   for await (const chunk of await download.createReadStream()) {

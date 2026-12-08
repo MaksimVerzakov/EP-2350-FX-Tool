@@ -27,6 +27,8 @@ interface SamplesPanelProps {
   /** Press (down) and release the sample button for slot `pos`. */
   onPlaySlot: (pos: number, down: boolean) => void;
   theme?: ThemeMode;
+  /** Pack name and pack actions, shown above the SAMPLES header (same as on the FX board). */
+  packHeader?: React.ReactNode;
 }
 
 const PLAYMODES: Array<{ id: PlayMode; label: string; title: string }> = [
@@ -51,7 +53,8 @@ export const SamplesPanel: React.FC<SamplesPanelProps> = ({
   onClearSlot,
   onUpdateSlot,
   onPlaySlot,
-  theme = 'fx'
+  theme = 'fx',
+  packHeader
 }) => {
   const isTing = theme === 'ting';
   const fileInputs = useRef<Array<HTMLInputElement | null>>([]);
@@ -268,12 +271,13 @@ export const SamplesPanel: React.FC<SamplesPanelProps> = ({
   return (
     <div className="te-bevel-frame w-full">
       <div
-        className="te-ledger-card w-full flex flex-col select-none overflow-hidden h-auto sm:h-[626px] relative z-10"
+        className={`te-ledger-card w-full flex flex-col select-none overflow-hidden h-auto ${packHeader ? 'sm:h-[662px]' : 'sm:h-[626px]'} relative z-10`}
         data-testid="samples-panel"
       >
+        {packHeader && <div className="bg-te-header px-4 pt-2 border-t border-white/25 shrink-0">{packHeader}</div>}
         {/* 1. Header tab, as on the FX board */}
         <div
-          className="relative bg-te-header border-b text-white px-4 py-2 border-t border-white/25 flex items-center justify-between gap-3 shrink-0"
+          className={`relative bg-te-header border-b text-white px-4 py-2 ${packHeader ? '' : 'border-t border-white/25'} flex items-center justify-between gap-3 shrink-0`}
           data-testid="samples-header"
         >
           <div className="absolute -right-[12px] top-0 bottom-0 w-[12px] overflow-hidden pointer-events-none hidden sm:block">

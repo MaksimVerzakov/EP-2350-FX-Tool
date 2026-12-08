@@ -692,18 +692,28 @@ assert.ok(
   'Buttons and wire section must not trigger shake'
 );
 
-// 5. TopBanner right block matches left block size & 2-row format ([EXPORT][IMPORT] on top, dropdown below + New Pack option)
+// 5. Top bar: logo block (10x3 cells), LIBRARY / EDITOR / SAMPLES navigation, connector slot and Help
 assert.strictEqual(
   (topBannerSrc.match(/w-\[251px\] h-\[76px\]/g) || []).length,
-  2,
-  'Both left and right TopBanner blocks must share identical 10x3-cell (251x76) modular dimensions'
+  1,
+  'The logo block keeps its 10x3-cell (251x76) modular size'
 );
 assert.ok(
-  topBannerSrc.includes('aria-label="Export and Import actions"') &&
-    topBannerSrc.includes('aria-label="Select default pack"') &&
-    topBannerSrc.includes('NEW PACK') &&
-    topBannerSrc.includes('onCreateNewPack'),
-  'Right TopBanner block must have Export & Import buttons on top row, pack dropdown below, and + New Pack action'
+  topBannerSrc.includes('aria-label="Main"') &&
+    ["'LIBRARY'", "'EDITOR'", "'SAMPLES'"].every((t) => topBannerSrc.includes(t)) &&
+    topBannerSrc.includes('deviceConnector') &&
+    topBannerSrc.includes('href="guide"'),
+  'Top bar must have the main navigation, the connector slot and a Help link to the guide'
+);
+const libraryViewSrc = fs.readFileSync(path.join(ROOT_DIR, 'src/components/LibraryView.tsx'), 'utf8');
+assert.ok(
+  ['View in editor', 'Save to mic', 'data-testid="your-packs"', 'onImportJson', 'onCreateNewPack'].every((t) => libraryViewSrc.includes(t)),
+  'Library view must list packs with View in editor / Save to mic and offer Import and New pack'
+);
+const packHeaderSrc = fs.readFileSync(path.join(ROOT_DIR, 'src/components/PackHeader.tsx'), 'utf8');
+assert.ok(
+  ['aria-label="Pack name"', 'Submit to library', 'aria-label="Save to the mic"', 'aria-label="Download config.json"'].every((t) => packHeaderSrc.includes(t)),
+  'Editor pack header must have the pack name, Download, Submit to library and Save to mic'
 );
 
 // 6. PresetLedger does not rescale <= 1.0 modulation depths or inject default phase: 0
@@ -1473,8 +1483,8 @@ await serialClient.disconnect();
 const topBannerUpdatedSrc = fs.readFileSync(path.join(ROOT_DIR, 'src/components/TopBanner.tsx'), 'utf8');
 const appUpdatedSrc = fs.readFileSync(path.join(ROOT_DIR, 'src/App.tsx'), 'utf8');
 assert.ok(
-  topBannerUpdatedSrc.includes('data-testid="connected-device-icon"') && topBannerUpdatedSrc.includes('isDevicePack'),
-  'TopBanner.tsx must render connected-device-icon when isDevicePack is active'
+  appUpdatedSrc.includes("badge: 'On the mic'") && appUpdatedSrc.includes('isDevicePack'),
+  'App.tsx must show the mic pack first in the Library with an ON THE MIC tag'
 );
 assert.ok(
   appUpdatedSrc.includes('ep2350Serial') && appUpdatedSrc.includes('syncFromConnectedDevice'),
@@ -1484,19 +1494,18 @@ assert.ok(
 const deviceConnectorSrc = fs.readFileSync(path.join(ROOT_DIR, 'src/components/DeviceConnector.tsx'), 'utf8');
 assert.ok(
   deviceConnectorSrc.includes("'Connect the mic'") &&
-    deviceConnectorSrc.includes('aria-label="Save to the mic"') &&
+    !deviceConnectorSrc.includes('aria-label="Save to the mic"') &&
     deviceConnectorSrc.includes('aria-label="Eject the mic"') &&
-    deviceConnectorSrc.includes('FloppyIcon') &&
     deviceConnectorSrc.includes('EjectIcon'),
-  'DeviceConnector must render a "connect the mic" card that splits into SAVE (floppy) and EJECT'
+  'DeviceConnector must render a "connect the mic" card that turns into a single EJECT block'
 );
 assert.ok(
   !topBannerUpdatedSrc.includes('CONNECT DEVICE') &&
     !topBannerUpdatedSrc.includes('onSaveToDevice') &&
     !topBannerUpdatedSrc.includes('onDisconnectDevice') &&
     topBannerUpdatedSrc.includes('deviceConnector') &&
-    topBannerUpdatedSrc.includes('onSelectDevicePack'),
-  'Pack list must keep the mic pack entry but no connect/save/disconnect actions'
+    appUpdatedSrc.includes('handleSelectDevicePack'),
+  'Top bar holds the connector; the mic pack opens from the Library'
 );
 assert.ok(
   appUpdatedSrc.includes('<DeviceConnector') && appUpdatedSrc.includes('savedDeviceJson'),
@@ -2111,9 +2120,7 @@ console.log('✓ Suite 15: Verbose validation (exact path, message, fix) and pla
   assert.ok(!fs.readFileSync(path.join(ROOT_DIR, 'vite.config.ts'), 'utf8').includes('__mcp_sync'));
   assert.ok(!appSrc.includes('__mcp_sync'), 'App.tsx has no MCP live-push bridge');
 
-  // 16e. UI exposes the FX CHAIN / MCP switch and the connect guide
-  assert.ok(appSrc.includes('FX CHAIN') && appSrc.includes("label: 'MCP'"), 'App.tsx must provide the FX CHAIN | MCP switch');
-  assert.ok(appSrc.includes('McpPanel'), 'App.tsx must render McpPanel when switched to MCP');
+  // 16e. The connect guide panel still exists (the top bar's Help opens the guide, which covers MCP)
   const mcpPanelSrc = fs.readFileSync(path.join(ROOT_DIR, 'src/components/McpPanel.tsx'), 'utf8');
   for (const needle of ['h-[626px]', 'HOW IT WORKS', 'HOW TO CONNECT', 'DEFAULT_MCP_URL', '/mcp']) {
     assert.ok(mcpPanelSrc.includes(needle), `McpPanel.tsx must contain ${needle}`);
@@ -2455,8 +2462,8 @@ console.log('✓ Suite 19: Design system (colour tokens) verified');
   }
   const app = fs.readFileSync(path.join(srcDir, 'App.tsx'), 'utf8');
   assert.ok(app.includes('<Toast toast={toast} onDismiss={dismissToast} />'), 'App must render the Toast');
-  assert.strictEqual((app.match(/showToast\('error'/g) || []).length, 8, 'Connect, save (incl. not enough space on the mic), import, share-link and sample-load failures (not a WAV, cannot convert, no preview) must show an error toast');
-  assert.strictEqual((app.match(/showToast\('success'/g) || []).length, 7, 'Import, export copy, save to the mic, sending samples, converting a WAV, fitting the disk and a copied share link must show a confirmation toast');
+  assert.strictEqual((app.match(/showToast\('error'/g) || []).length, 7, 'Connect, save (incl. not enough space on the mic), import and sample-load failures (not a WAV, cannot convert, no preview) must show an error toast');
+  assert.strictEqual((app.match(/showToast\('success'/g) || []).length, 6, 'Import, export copy, save to the mic, sending samples, converting a WAV and fitting the disk must show a confirmation toast');
   const toast = fs.readFileSync(path.join(srcDir, 'components/Toast.tsx'), 'utf8');
   assert.ok(toast.includes("role={isError ? 'alert' : 'status'}"), 'Errors must be announced as alerts and confirmations as status');
 
