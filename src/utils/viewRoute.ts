@@ -1,11 +1,11 @@
 import type { AppView } from '../components/TopBanner';
 
 /**
- * Views live in the hash (`#/library`, `#/editor`, `#/samples`, `#/help`) so they work the same on
+ * Views live in the hash (`#/library`, `#/editor`, `#/samples`) so they work the same on
  * the Cloudflare Worker and the static GitHub Pages copy, which has no server-side routes.
  * Share links (`#pack=` / `#preset=`) use the hash too and always open the editor.
  */
-const VIEWS: readonly AppView[] = ['library', 'editor', 'samples', 'help'];
+const VIEWS: readonly AppView[] = ['library', 'editor', 'samples'];
 
 export const isSharePayloadHash = (hash: string) => /^#(pack|preset)=/.test(hash);
 
