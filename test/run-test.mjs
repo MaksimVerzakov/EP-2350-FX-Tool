@@ -139,6 +139,7 @@ const {
   CANONICAL_GUIDE_URL,
   CANONICAL_MCP_URL,
   PRESETS_LIBRARY_URL,
+  LEGAL_PAGES_UPDATED,
   buildGeoAssets,
   renderRobotsTxt,
   renderSitemapXml,
@@ -3275,11 +3276,17 @@ console.log('✓ Suite 28: Mic opens only while the handle is squeezed; samples 
   assert.ok(robots.includes(`Sitemap: ${CANONICAL_APP_URL}/sitemap.xml`), 'robots.txt must declare sitemap URL');
 
   const sitemap = renderSitemapXml();
+  assert.ok(renderSitemapXml(CANONICAL_APP_URL, '2026-01-02').includes(`<loc>${CANONICAL_GUIDE_URL}</loc>\n    <lastmod>2026-01-02</lastmod>`), 'sitemap.xml must give the guide a lastmod');
+  assert.ok(!sitemap.includes('#'), 'sitemap.xml must not list hash routes (search engines ignore them)');
   assert.ok(sitemap.includes(`<loc>${CANONICAL_APP_URL}/</loc>`), 'sitemap.xml must list the canonical homepage');
   assert.ok(sitemap.includes(`<loc>${CANONICAL_GUIDE_URL}</loc>`), 'sitemap.xml must list the guide (/guide)');
   for (const page of ['privacy', 'terms']) {
     assert.ok(sitemap.includes(`<loc>${CANONICAL_APP_URL}/${page}/</loc>`), `sitemap.xml must list /${page}/`);
     const html = fs.readFileSync(path.join(ROOT_DIR, 'public', page, 'index.html'), 'utf8');
+    const updated = /Last updated (\d{1,2} \w+ \d{4})/.exec(html);
+    assert.ok(updated, `public/${page}/index.html must show a "Last updated" date`);
+    const d = new Date(`${updated[1]} UTC`);
+    assert.strictEqual(LEGAL_PAGES_UPDATED[page], d.toISOString().slice(0, 10), `sitemap lastmod for /${page}/ must match its "Last updated" date`);
     assert.ok(html.startsWith('<!doctype html>') && html.includes('../legal.css'), `public/${page}/index.html must be a styled page`);
     assert.ok(html.includes('github.com/MaksimVerzakov/EP-2350-FX-Tool/issues'), `${page} page must give a contact`);
   }
@@ -3322,9 +3329,13 @@ console.log('✓ Suite 28: Mic opens only while the handle is squeezed; samples 
   assert.ok(guideLd['@graph'].some((n) => n['@type'] === 'BreadcrumbList'), 'guide.html JSON-LD must include BreadcrumbList');
   // FAQPage needs its questions visible on the page; the guide has no FAQ section, so it must not claim one.
   assert.ok(!guideLd['@graph'].some((n) => n['@type'] === 'FAQPage'), 'guide.html must not declare FAQPage JSON-LD');
-  for (const id of ['effects', 'bus', 'limits', 'import-export', 'connect', 'mcp']) {
+  for (const id of ['views', 'effects', 'bus', 'limits', 'import-export', 'connect', 'mcp']) {
     assert.ok(guideHtml.includes(`id="${id}"`), `guide.html must have the ${id} section`);
   }
+  for (const label of ['SUBMIT TO LIBRARY', 'SAVE TO MIC', 'EJECT', 'HELP']) {
+    assert.ok(guideHtml.includes(`<b>${label}</b>`), `guide.html must name the ${label} button the app has`);
+  }
+  assert.ok(!/PUBLISH PACK|share button|SAMPLES<\/b> tab/.test(guideHtml), 'guide.html must not describe controls the app no longer has');
   assert.ok(!/id="(rules|example|scales|modulations|faq)"/.test(guideHtml), 'guide.html must not bring back the config.json format sections');
   assert.ok(/eyebrow">Unofficial/.test(guideHtml) && guideHtml.replace(/\s+/g, ' ').includes('not made by, affiliated with or endorsed by Teenage Engineering'), 'guide.html must say near the top that it is unofficial and not affiliated with Teenage Engineering');
   for (const fxName of Object.keys(EFFECTS_REGISTRY)) {

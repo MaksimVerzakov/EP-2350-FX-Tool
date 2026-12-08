@@ -85,6 +85,7 @@ function renderEffectCard(meta: EffectMeta, index: number): string {
 
 /** Guide sections, in order: drives the contents list and each block's numbered header plate. */
 const SECTIONS = [
+  { id: 'views', short: 'The app', title: 'Library, editor & samples' },
   { id: 'effects', short: 'Effects', title: 'Effects & their controls' },
   { id: 'bus', short: 'BUS 1 & BUS 2', title: 'How BUS 1 and BUS 2 work' },
   { id: 'limits', short: 'Limits', title: 'Limits' },
@@ -650,6 +651,27 @@ export function renderGuideHtml(opts: GuidePageOptions): string {
             </div>
           </section>
 
+          ${sectionOpen('views')}
+            <p>
+              The top bar of the <a href="${escapeHtml(base)}/">FX Tool</a> has three views. <b>HELP</b> next to them explains the
+              tool in short and links back to this guide.
+            </p>
+            <dl class="defs">
+              <div>
+                <dt><span class="tag tag-accent">Library</span><small>Start here</small></dt>
+                <dd>Your packs, the official Teenage Engineering packs and packs shared in the <a href="${escapeHtml(libraryUrl)}/">Presets Library</a>, with search. Open a pack in the editor, download it or save it straight to the mic. <b>IMPORT</b> and <b>NEW PACK</b> add packs to <b>YOUR PACKS</b>.</dd>
+              </div>
+              <div>
+                <dt><span class="tag tag-accent">Editor</span><small>Shape a pack</small></dt>
+                <dd>The 4 presets of the open pack: the effect chain on each bus, and what the handle, a shake and the LFO do. Press <b>PLAY</b> to hear it through the effects.</dd>
+              </div>
+              <div>
+                <dt><span class="tag">Samples</span><small>Needs the mic</small></dt>
+                <dd>Swap the mic's 4 sample sounds for your own WAV files. They are converted and fitted into the mic's disk for you.</dd>
+              </div>
+            </dl>
+          ${SECTION_CLOSE}
+
           ${sectionOpen('effects')}
             <p>
               Add effects to a preset with <b>ADD EFFECT</b> under the chain. Controls are listed as the editor's knobs show them.
@@ -694,7 +716,7 @@ export function renderGuideHtml(opts: GuidePageOptions): string {
               <li><strong>One of each: ${escapeHtml(singleInstance.join(', '))}</strong>These can be used once per preset, on either bus. The other effects can repeat.</li>
               <li><strong>Keep <code>SAMPLE</code> on BUS 1</strong>The trigger-button sample does not play from BUS 2.</li>
               <li><strong>Samples are WAV only</strong>Files the mic can't play (over 96 kHz, compressed, 32-bit integer, more than two channels) are converted to 16-bit automatically.</li>
-              <li><strong>About 1 MB for samples</strong>All four sample slots and the pack share the mic's small disk. The <b>SAMPLES</b> tab shows how much is used.</li>
+              <li><strong>About 1 MB for samples</strong>All four sample slots and the pack share the mic's small disk. The <b>SAMPLES</b> view shows how much is used.</li>
               <li><strong>Connecting needs Chrome or Edge</strong>On a desktop computer. Every other feature, including import and export, works in any browser.</li>
               <li><strong>One tab at a time</strong>Only one FX Tool tab can be open, so two tabs can't overwrite each other's packs.</li>
             </ol>
@@ -704,19 +726,19 @@ export function renderGuideHtml(opts: GuidePageOptions): string {
             <dl class="defs">
               <div>
                 <dt><span class="tag tag-accent">Import</span><small>Load a file</small></dt>
-                <dd>Pick a <code>config.json</code>. The tool checks it and adds it to <b>YOUR PACKS</b>. If you already have a pack with that name, choose <b>REPLACE</b> or <b>SAVE AS COPY</b>.</dd>
+                <dd><b>IMPORT</b> in the library takes a <code>config.json</code>. The tool checks it and adds it to <b>YOUR PACKS</b>. If you already have a pack with that name, choose <b>REPLACE</b> or <b>SAVE AS COPY</b>.</dd>
               </div>
               <div>
                 <dt><span class="tag tag-accent">Export</span><small>Download</small></dt>
-                <dd>Downloads the pack as <code>config.json</code>. If it uses your own samples, you get a ZIP with <code>config.json</code> and the WAV files instead.</dd>
+                <dd>The download button next to the pack name, or on a pack in the library, saves the pack as <code>config.json</code>. If it uses your own samples, you get a ZIP with <code>config.json</code> and the WAV files instead.</dd>
               </div>
               <div>
                 <dt><span class="tag">Without USB</span><small>Any browser</small></dt>
                 <dd>Plug in the mic so it shows up as a USB drive, copy the exported files to its top folder, then eject the drive before unplugging.</dd>
               </div>
               <div>
-                <dt><span class="tag">Share</span><small>Link</small></dt>
-                <dd>The share button next to the pack name copies a link that opens the pack in the FX Tool. <b>PUBLISH PACK</b> in the pack list sends it to the <a href="${escapeHtml(libraryUrl)}/">Presets Library</a>.</dd>
+                <dt><span class="tag">Share</span><small>Presets Library</small></dt>
+                <dd><b>SUBMIT TO LIBRARY</b> next to the pack name publishes it in the <a href="${escapeHtml(libraryUrl)}/">Presets Library</a>, with a name, an author and a description. Packs from the library show up in the FX Tool's library view.</dd>
               </div>
               <div>
                 <dt><span class="tag">Your packs</span><small>Kept in this browser</small></dt>
@@ -734,11 +756,11 @@ export function renderGuideHtml(opts: GuidePageOptions): string {
             <dl class="defs" style="margin-top:16px">
               <div>
                 <dt><span class="tag tag-accent">Save</span><small>Write to the mic</small></dt>
-                <dd>Writes the open pack to the mic, along with any of your own samples, and reloads the current preset so you hear it straight away. The tool checks the mic has enough free space first. <b>SAVE</b> is greyed out when the mic already has this pack.</dd>
+                <dd><b>SAVE TO MIC</b> next to the pack name writes the open pack to the mic, along with any of your own samples, and reloads the current preset so you hear it straight away. The tool checks the mic has enough free space first. It is greyed out when the mic already has this pack.</dd>
               </div>
               <div>
                 <dt><span class="tag">Eject</span><small>Disconnect</small></dt>
-                <dd>Disconnects the tool from the mic. If the mic also shows up as a USB drive on your computer, eject that drive too before unplugging the cable.</dd>
+                <dd><b>EJECT</b> in the top bar disconnects the tool from the mic. If the mic also shows up as a USB drive on your computer, eject that drive too before unplugging the cable.</dd>
               </div>
             </dl>
           ${SECTION_CLOSE}
