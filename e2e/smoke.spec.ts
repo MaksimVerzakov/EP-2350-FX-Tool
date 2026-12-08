@@ -155,7 +155,7 @@ test.describe('EP-2350 FX Tool Smoke Tests', () => {
     await expect(mixInput).toHaveValue('50%');
   });
 
-  test('top nav switches the whole view, and HELP opens the guide', async ({ page }) => {
+  test('top nav switches the whole view, and HELP opens the Help view', async ({ page }) => {
     await page.goto('/');
     const tabs = page.getByRole('navigation', { name: 'Main' });
     await expect(tabs.getByRole('button', { name: 'LIBRARY' })).toHaveAttribute('aria-current', 'page');
@@ -173,9 +173,47 @@ test.describe('EP-2350 FX Tool Smoke Tests', () => {
     await expect(header.getByRole('button', { name: 'Submit to library' })).toBeVisible();
     await expect(header.getByRole('button', { name: 'Save to the mic' })).toBeDisabled();
 
-    await page.getByRole('link', { name: 'Help' }).click();
+    const help = page.getByRole('button', { name: 'Help', exact: true });
+    await help.click();
+    await expect(help).toHaveAttribute('aria-current', 'page');
+    const view = page.getByTestId('help-view');
+    await expect(view).toContainText('HOW IT WORKS');
+    await expect(view).toContainText('HOW TO CONNECT');
+    await expect(view.getByTestId('mcp-url').locator('code')).toHaveText(/^http:\/\/[^/]+\/mcp$/);
+    await expect(view.getByRole('button', { name: 'Needs the mic' })).toBeDisabled();
+
+    // Cards jump to their view; the full guide is one link away
+    await view.getByRole('button', { name: 'Open library' }).click();
+    await expect(page.getByTestId('library-view')).toBeVisible();
+    await help.click();
+    await page.getByRole('link', { name: /Full guide/ }).click();
     await expect(page).toHaveURL(/\/guide$/);
     await expect(page).toHaveTitle(/EP-2350 FX Tool Guide/i);
+  });
+
+  test('each view has its own address, and Back returns to the previous view', async ({ page }) => {
+    await page.goto('/');
+    await expect(page).toHaveURL(/#\/library$/);
+    await nav(page, 'EDITOR');
+    await expect(page).toHaveURL(/#\/editor$/);
+    await page.getByRole('button', { name: 'Help', exact: true }).click();
+    await expect(page).toHaveURL(/#\/help$/);
+
+    await page.goBack();
+    await expect(page.getByTestId('pack-header')).toBeVisible();
+    await page.goBack();
+    await expect(page.getByTestId('library-view')).toBeVisible();
+
+    // A view's address opens it directly, also after a reload
+    await page.goto('/#/help');
+    await expect(page.getByTestId('help-view')).toBeVisible();
+    await page.reload();
+    await expect(page.getByTestId('help-view')).toBeVisible();
+
+    // SAMPLES needs the mic, so its address falls back to the Library
+    await page.goto('/#/samples');
+    await expect(page.getByTestId('library-view')).toBeVisible();
+    await expect(page).toHaveURL(/#\/library$/);
   });
 
   test('switches between BUS 1 and BUS 2 using the 3D bus switcher with FX counts underneath', async ({ page }) => {
@@ -207,7 +245,7 @@ test.describe('EP-2350 FX Tool Smoke Tests', () => {
         document.querySelector('[aria-label="Theme selector"]')!.closest('.h-\\[76px\\]')!,
         document.querySelector('nav[aria-label="Main"]')!,
         document.querySelector('[data-testid="device-connector"] > div.border')!,
-        document.querySelector('a[href="guide"]')!
+        document.querySelector('[data-testid="help-button"]')!
       ].map((el) => {
         const r = el.getBoundingClientRect();
         return { x: Math.round(r.x), y: Math.round(r.y), r: Math.round(r.right) };

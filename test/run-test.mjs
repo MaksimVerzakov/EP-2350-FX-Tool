@@ -702,8 +702,8 @@ assert.ok(
   topBannerSrc.includes('aria-label="Main"') &&
     ["'LIBRARY'", "'EDITOR'", "'SAMPLES'"].every((t) => topBannerSrc.includes(t)) &&
     topBannerSrc.includes('deviceConnector') &&
-    topBannerSrc.includes('href="guide"'),
-  'Top bar must have the main navigation, the connector slot and a Help link to the guide'
+    topBannerSrc.includes("onChangeView('help')"),
+  'Top bar must have the main navigation, the connector slot and a Help button that opens the Help view'
 );
 const libraryViewSrc = fs.readFileSync(path.join(ROOT_DIR, 'src/components/LibraryView.tsx'), 'utf8');
 assert.ok(
@@ -2120,10 +2120,10 @@ console.log('✓ Suite 15: Verbose validation (exact path, message, fix) and pla
   assert.ok(!fs.readFileSync(path.join(ROOT_DIR, 'vite.config.ts'), 'utf8').includes('__mcp_sync'));
   assert.ok(!appSrc.includes('__mcp_sync'), 'App.tsx has no MCP live-push bridge');
 
-  // 16e. The connect guide panel still exists (the top bar's Help opens the guide, which covers MCP)
-  const mcpPanelSrc = fs.readFileSync(path.join(ROOT_DIR, 'src/components/McpPanel.tsx'), 'utf8');
-  for (const needle of ['h-[626px]', 'HOW IT WORKS', 'HOW TO CONNECT', 'DEFAULT_MCP_URL', '/mcp']) {
-    assert.ok(mcpPanelSrc.includes(needle), `McpPanel.tsx must contain ${needle}`);
+  // 16e. The Help view explains how to connect an AI (MCP) and links the full guide
+  const helpSrc = fs.readFileSync(path.join(ROOT_DIR, 'src/components/HelpView.tsx'), 'utf8');
+  for (const needle of ['HOW IT WORKS', 'HOW TO CONNECT', 'DEFAULT_MCP_URL', '/mcp', 'href="guide"']) {
+    assert.ok(helpSrc.includes(needle), `HelpView.tsx must contain ${needle}`);
   }
 }
 console.log('✓ Suite 16: Format guide, build and MCP panel verified');
@@ -2390,7 +2390,7 @@ console.log('✓ Suite 17: Remote MCP server (Streamable HTTP) and Cloudflare Wo
   const titleStyle = 'font-te-bold text-te-md uppercase tracking-tight';
   const ledgerSrc = fs.readFileSync(path.join(ROOT_DIR, 'src/components/PresetLedger.tsx'), 'utf8');
   assert.ok(ledgerSrc.split(titleStyle).length - 1 >= 6, 'effect, modulation and empty-state titles must use the shared title style');
-  assert.ok(fs.readFileSync(path.join(ROOT_DIR, 'src/components/McpPanel.tsx'), 'utf8').includes(titleStyle), 'MCP card titles must use the shared title style');
+  assert.ok(fs.readFileSync(path.join(ROOT_DIR, 'src/components/HelpView.tsx'), 'utf8').includes(titleStyle), 'Help card titles must use the shared title style');
 
   // 18d. Only the web fonts that are used: IBM Plex Mono 400, 700 and 400 italic; no Inter
   const indexHtml = fs.readFileSync(path.join(ROOT_DIR, 'index.html'), 'utf8');
@@ -2434,7 +2434,7 @@ console.log('✓ Suite 18: Design system (type scale and font roles) verified');
   // 19c. UI components pick colours with tokens, not TING/FX ternaries over raw colours
   // (MicDevice is a drawing of the hardware and keeps its own illustration colours)
   const ternary = /isTing\s*\?\s*(['`])((?:(?!\1).)*?)\1\s*:\s*\1((?:(?!\1).)*?)\1/gs;
-  for (const name of ['App.tsx', 'components/PresetLedger.tsx', 'components/TopBanner.tsx', 'components/McpPanel.tsx', 'components/DeviceConnector.tsx', 'components/AudioPlayerCompact.tsx', 'components/MultiTabBanner.tsx']) {
+  for (const name of ['App.tsx', 'components/PresetLedger.tsx', 'components/TopBanner.tsx', 'components/HelpView.tsx', 'components/DeviceConnector.tsx', 'components/AudioPlayerCompact.tsx', 'components/MultiTabBanner.tsx']) {
     const src = fs.readFileSync(path.join(ROOT_DIR, 'src', name), 'utf8');
     const colourTernaries = [...src.matchAll(ternary)].filter((m) => /#[0-9a-fA-F]{6}/.test(m[2] + m[3])).map((m) => m[0].replace(/\s+/g, ' ').slice(0, 80));
     assert.deepStrictEqual(colourTernaries, [], `${name} must use colour tokens instead of TING/FX ternaries`);

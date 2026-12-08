@@ -5,6 +5,8 @@ import { audioEngine } from './dsp/AudioEngine';
 import { serializeToConfigJson } from './utils/serializer';
 import { parseConfigJson } from './utils/parser';
 import { decodeHashPayload } from './utils/presetUrl';
+import { hashForView, isSharePayloadHash, viewFromHash } from './utils/viewRoute';
+import { HelpView } from './components/HelpView';
 import { Ep2350SerialClient, ep2350Serial } from './utils/webSerial';
 import { createMultiTabGuard } from './utils/tabGuard';
 import {
@@ -212,10 +214,41 @@ export const App: React.FC = () => {
   const [activeSlot, setActiveSlot] = useState<number>(0);
   const [activeSampleSlot, setActiveSampleSlot] = useState<number>(0);
   const [handlePos, setHandlePos] = useState<number>(1.0);
-  /** Top-level view. A pack link (#pack= / #preset=) opens straight in the editor. */
+  /** Top-level view, kept in the hash (#/editor). A pack link (#pack= / #preset=) opens straight in the editor. */
   const [view, setView] = useState<AppView>(() =>
-    typeof window !== 'undefined' && /^#(pack|preset)=/.test(window.location.hash) ? 'editor' : 'library'
+    (typeof window !== 'undefined' && viewFromHash(window.location.hash)) || 'library'
   );
+
+  // The view is the URL: tabs add history entries, so Back returns to the previous view
+  useEffect(() => {
+    const { hash, pathname, search } = window.location;
+    const target = hashForView(view);
+    if (hash === target || isSharePayloadHash(hash)) return;
+    const url = `${pathname}${search}${target}`;
+    if (viewFromHash(hash)) window.history.pushState(null, '', url);
+    else window.history.replaceState(null, '', url);
+  }, [view]);
+
+  // Back/Forward and typed addresses. popstate and hashchange both fire for one change, so the
+  // mic check lives here too: SAMPLES without a mic goes to the Library
+  useEffect(() => {
+    const onNavigate = () => {
+      const { hash, pathname, search } = window.location;
+      if (isSharePayloadHash(hash)) return;
+      let next = viewFromHash(hash);
+      if (next === 'samples' && !isDeviceConnectedRef.current) {
+        next = 'library';
+        window.history.replaceState(null, '', `${pathname}${search}${hashForView(next)}`);
+      }
+      if (next) setView(next);
+    };
+    window.addEventListener('popstate', onNavigate);
+    window.addEventListener('hashchange', onNavigate);
+    return () => {
+      window.removeEventListener('popstate', onNavigate);
+      window.removeEventListener('hashchange', onNavigate);
+    };
+  }, []);
   /** WAV files loaded in this browser session, by disk file name (not stored across reloads yet). */
   const [sampleLibrary, setSampleLibrary] = useState<Record<string, LoadedSample>>({});
   /** Decoded audio for the loaded WAVs, by file name. */
@@ -225,6 +258,8 @@ export const App: React.FC = () => {
   const sampleLibraryRef = useRef(sampleLibrary);
   sampleLibraryRef.current = sampleLibrary;
   const [isDeviceConnected, setIsDeviceConnected] = useState<boolean>(false);
+  const isDeviceConnectedRef = useRef(false);
+  isDeviceConnectedRef.current = isDeviceConnected;
   const [isDeviceConnecting, setIsDeviceConnecting] = useState<boolean>(false);
   const [isDevicePack, setIsDevicePack] = useState<boolean>(false);
   const [devicePack, setDevicePack] = useState<PackConfig | null>(null);
@@ -372,7 +407,7 @@ export const App: React.FC = () => {
       }
       receivePack(linkedPack, decoded.slot);
       // Drop the payload from the URL so a reload doesn't add the pack again.
-      window.history.replaceState(null, '', window.location.pathname + window.location.search);
+      window.history.replaceState(null, '', window.location.pathname + window.location.search + hashForView('editor'));
     };
 
     applyHashPayload();
@@ -1025,7 +1060,9 @@ export const App: React.FC = () => {
           }
         />
 
-        {view === 'library' ? (
+        {view === 'help' ? (
+          <HelpView isDeviceConnected={isDeviceConnected} onChangeView={setView} />
+        ) : view === 'library' ? (
           <LibraryView
             yours={libraryYours}
             official={libraryOfficial}

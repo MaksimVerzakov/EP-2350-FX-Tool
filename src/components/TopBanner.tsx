@@ -4,7 +4,7 @@ import { ThemeMode } from '../types/config';
 import { bottomBevelPoints, rightBevelPoints, useBlockWidth } from './useBlockWidth';
 import { themeColor } from '../theme/tokens';
 
-export type AppView = 'library' | 'editor' | 'samples';
+export type AppView = 'library' | 'editor' | 'samples' | 'help';
 
 interface TopBannerProps {
   theme: ThemeMode;
@@ -17,7 +17,7 @@ interface TopBannerProps {
   deviceConnector?: React.ReactNode;
 }
 
-const TABS: { id: AppView; label: string; title: string }[] = [
+const TABS: { id: Exclude<AppView, 'help'>; label: string; title: string }[] = [
   { id: 'library', label: 'LIBRARY', title: 'Find a pack, import one or start a new one' },
   { id: 'editor', label: 'EDITOR', title: 'Edit the open pack' },
   { id: 'samples', label: 'SAMPLES', title: 'Load your own WAVs into the four sample slots' }
@@ -230,14 +230,19 @@ export const TopBanner: React.FC<TopBannerProps> = ({
       {/* 3. Right group: Device Connector block ("Plug in") + Help */}
       <div className="w-full sm:w-auto mt-[19px] md:mt-0 flex flex-row items-stretch sm:items-start gap-[19px] max-sm:w-[calc(100%-5px)] sm:mr-[5px]">
         <div className="flex-1 sm:flex-none">{deviceConnector}</div>
-        <a
-          href="guide"
-          title="How the library, editor and AI connector work"
-          className="te-dock-btn relative -top-[5px] -left-[5px] w-[76px] h-[76px] shrink-0 flex flex-col items-center justify-center gap-1 bg-te-control text-te-ink hover:brightness-105 font-mono text-te-sm font-bold uppercase"
+        <button
+          type="button"
+          onClick={() => onChangeView('help')}
+          data-testid="help-button"
+          aria-current={view === 'help' ? 'page' : undefined}
+          title="How the library, editor, mic and AI connector work"
+          className={`te-dock-btn relative -top-[5px] -left-[5px] w-[76px] h-[76px] shrink-0 flex flex-col items-center justify-center gap-1 bg-te-control text-te-ink hover:brightness-105 font-mono text-te-sm font-bold uppercase cursor-pointer ${
+            view === 'help' ? 'te-dock-btn--pressed' : ''
+          }`}
         >
-          <HelpCircle className="w-5 h-5" />
+          <HelpCircle className={`w-5 h-5 ${view === 'help' ? 'text-te-accent' : ''}`} />
           Help
-        </a>
+        </button>
       </div>
     </div>
   );
