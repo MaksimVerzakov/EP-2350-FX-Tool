@@ -5,7 +5,7 @@ import { audioEngine } from './dsp/AudioEngine';
 import { serializeToConfigJson } from './utils/serializer';
 import { parseConfigJson } from './utils/parser';
 import { decodeHashPayload } from './utils/presetUrl';
-import { hashForView, isSharePayloadHash, viewFromHash } from './utils/viewRoute';
+import { appRootPath, hashForView, isGuidePath, isSharePayloadHash, viewFromHash, viewFromLocation } from './utils/viewRoute';
 import { Ep2350SerialClient, ep2350Serial } from './utils/webSerial';
 import { createMultiTabGuard } from './utils/tabGuard';
 import {
@@ -51,6 +51,7 @@ import {
 } from './utils/userPacks';
 
 import { TopBanner, type AppView } from './components/TopBanner';
+import { APP_TITLE, GUIDE_TITLE, HelpView, resolveMcpUrl } from './components/HelpView';
 import { LibraryView, type LibraryCard } from './components/LibraryView';
 import { SubmitPackDialog } from './components/SubmitPackDialog';
 import { recordCommunityUse, type CommunityPack } from './utils/communityLibrary';
@@ -213,15 +214,28 @@ export const App: React.FC = () => {
   const [activeSlot, setActiveSlot] = useState<number>(0);
   const [activeSampleSlot, setActiveSampleSlot] = useState<number>(0);
   const [handlePos, setHandlePos] = useState<number>(1.0);
-  /** Top-level view, kept in the hash (#/editor). A pack link (#pack= / #preset=) opens straight in the editor. */
-  const [view, setView] = useState<AppView>(() =>
-    (typeof window !== 'undefined' && viewFromHash(window.location.hash)) || 'library'
+  /** Top-level view: HELP at /guide, the others in the hash (#/editor). A pack link (#pack= / #preset=) opens the editor. */
+  const [view, setView] = useState<AppView>(
+    () => (typeof window !== 'undefined' && viewFromLocation(window.location.pathname, window.location.hash)) || 'library'
   );
+  const mcpUrl = useMemo(() => resolveMcpUrl(), []);
+  useEffect(() => {
+    document.title = view === 'help' ? GUIDE_TITLE : APP_TITLE;
+  }, [view]);
 
   // The view is the URL: tabs add history entries, so Back returns to the previous view
   useEffect(() => {
     const { hash, pathname, search } = window.location;
+    const onGuide = isGuidePath(pathname);
+    if (view === 'help') {
+      if (!onGuide) window.history.pushState(null, '', `${appRootPath(pathname)}guide`);
+      return;
+    }
     const target = hashForView(view);
+    if (onGuide) {
+      window.history.pushState(null, '', `${appRootPath(pathname)}${target}`);
+      return;
+    }
     if (hash === target || isSharePayloadHash(hash)) return;
     const url = `${pathname}${search}${target}`;
     if (viewFromHash(hash)) window.history.pushState(null, '', url);
@@ -233,8 +247,13 @@ export const App: React.FC = () => {
   useEffect(() => {
     const onNavigate = () => {
       const { hash, pathname, search } = window.location;
+      // On /guide the hash is a section anchor, not a view
+      if (isGuidePath(pathname)) {
+        setView('help');
+        return;
+      }
       if (isSharePayloadHash(hash)) return;
-      let next = viewFromHash(hash);
+      let next = viewFromHash(hash) ?? 'library';
       if (next === 'samples' && !isDeviceConnectedRef.current) {
         next = 'library';
         window.history.replaceState(null, '', `${pathname}${search}${hashForView(next)}`);
@@ -1059,7 +1078,9 @@ export const App: React.FC = () => {
           }
         />
 
-        {view === 'library' ? (
+        {view === 'help' ? (
+          <HelpView isDeviceConnected={isDeviceConnected} onChangeView={setView} mcpUrl={mcpUrl} />
+        ) : view === 'library' ? (
           <LibraryView
             yours={libraryYours}
             official={libraryOfficial}

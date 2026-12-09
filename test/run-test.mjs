@@ -40,7 +40,6 @@ function buildSourceModulesForTest() {
     'src/validation/presetCheck.ts',
     'src/validation/presetTools.ts',
     'src/mcp/formatGuide.ts',
-    'src/seo/guidePage.ts',
     'src/seo/geoDocs.ts'
   ];
 
@@ -145,7 +144,6 @@ const {
   renderSitemapXml,
   renderLlmsTxt,
   renderLlmsFullTxt,
-  renderGuidePage
 } = await import(pathToFileURL(path.join(TMP_TEST_BUILD, 'src/seo/geoDocs.mjs')).href);
 
 // Clean up on exit
@@ -703,8 +701,9 @@ assert.ok(
   topBannerSrc.includes('aria-label="Main"') &&
     ["'LIBRARY'", "'EDITOR'", "'SAMPLES'"].every((t) => topBannerSrc.includes(t)) &&
     topBannerSrc.includes('deviceConnector') &&
-    /<a\s+href="guide"[\s\S]*?data-testid="help-button"/.test(topBannerSrc),
-  'Top bar must have the main navigation, the connector slot and a Help link to the guide'
+    topBannerSrc.includes("'HELP'") &&
+    !topBannerSrc.includes('href="guide"'),
+  'Top bar must have the main navigation with a HELP tab, and the connector slot'
 );
 const libraryViewSrc = fs.readFileSync(path.join(ROOT_DIR, 'src/components/LibraryView.tsx'), 'utf8');
 assert.ok(
@@ -2121,9 +2120,17 @@ console.log('✓ Suite 15: Verbose validation (exact path, message, fix) and pla
   assert.ok(!fs.readFileSync(path.join(ROOT_DIR, 'vite.config.ts'), 'utf8').includes('__mcp_sync'));
   assert.ok(!appSrc.includes('__mcp_sync'), 'App.tsx has no MCP live-push bridge');
 
-  // 16e. Help is the guide (one indexable page): no separate in-app Help view
-  assert.ok(!fs.existsSync(path.join(ROOT_DIR, 'src/components/HelpView.tsx')), 'There must be no in-app Help view next to /guide');
-  assert.ok(!appSrc.includes("'help'"), 'App.tsx must not have a help view');
+  // 16e. HELP is a tab with the whole guide at /guide: one page, no separate static guide
+  assert.ok(!fs.existsSync(path.join(ROOT_DIR, 'src/seo/guidePage.ts')), 'There must be no separate static guide page');
+  assert.ok(appSrc.includes("view === 'help'") && appSrc.includes('<HelpView'), 'App.tsx must show the guide in the HELP tab');
+  const viewRouteSrc = fs.readFileSync(path.join(ROOT_DIR, 'src/utils/viewRoute.ts'), 'utf8');
+  assert.ok(viewRouteSrc.includes("isGuidePath ? ") || /isGuidePath\(pathname\) \? 'help'/.test(viewRouteSrc), 'The HELP tab must live at /guide');
+  assert.ok(
+    fs.readFileSync(path.join(ROOT_DIR, 'index.html'), 'utf8').includes(
+      `<title>${/APP_TITLE = '([^']+)'/.exec(fs.readFileSync(path.join(ROOT_DIR, 'src/components/HelpView.tsx'), 'utf8'))[1]}</title>`
+    ),
+    'APP_TITLE must match index.html <title>'
+  );
 }
 console.log('✓ Suite 16: Format guide, build and MCP panel verified');
 
@@ -3263,7 +3270,7 @@ console.log('✓ Suite 28: Mic opens only while the handle is squeezed; samples 
   const assets = buildGeoAssets();
   assert.deepStrictEqual(
     assets.map((a) => a.fileName),
-    ['robots.txt', 'sitemap.xml', 'llms.txt', 'llms-full.txt', 'guide.html']
+    ['robots.txt', 'sitemap.xml', 'llms.txt', 'llms-full.txt']
   );
 
   const robots = renderRobotsTxt();
@@ -3313,12 +3320,25 @@ console.log('✓ Suite 28: Mic opens only while the handle is squeezed; samples 
     assert.ok(llmsFull.includes(`### ${fxName}`), `llms-full.txt must include parameter table for ${fxName}`);
   }
 
-  // Verify static crawlable guide.html
-  const guideHtml = renderGuidePage();
+  // Verify /guide: the app shell with the HELP tab pre-rendered (scripts/build-worker.mjs)
+  const { bundleTs: bundleGuide } = await import(pathToFileURL(path.join(ROOT_DIR, 'scripts/bundle-ts.mjs')).href);
+  const { outFile: guideBundle } = await bundleGuide({
+    rootDir: ROOT_DIR,
+    entry: 'src/seo/prerenderGuide.tsx',
+    outFile: path.join(TMP_TEST_BUILD, 'seo/prerenderGuide.mjs'),
+    platform: 'node',
+    version: '9.9.9'
+  });
+  const { renderGuideDocument } = await import(pathToFileURL(guideBundle).href);
+  const guideHtml = renderGuideDocument(fs.readFileSync(path.join(ROOT_DIR, 'index.html'), 'utf8'));
+  assert.ok(guideHtml.includes('<div id="root"><div') && guideHtml.includes('data-testid="help-view"'), 'guide.html must pre-render the HELP tab into #root');
+  assert.ok(guideHtml.includes('src/main.tsx') || /assets\/index-/.test(guideHtml), 'guide.html must start the app');
+  assert.ok(!guideHtml.includes('<noscript>'), "guide.html must drop the home page's noscript summary");
+  assert.ok(/<title>EP-2350 FX Tool Guide/.test(guideHtml), 'guide.html must have the guide title');
   assert.ok(guideHtml.includes(`<link rel="canonical" href="${CANONICAL_GUIDE_URL}" />`), 'guide.html must declare its canonical URL');
   // Cloudflare 307-redirects /guide.html to /guide, so the canonical URL must be the extensionless one.
   assert.ok(CANONICAL_GUIDE_URL.endsWith('/guide') && !sitemap.includes('/guide.html'), 'Canonical guide URL must be /guide, not the redirecting /guide.html');
-  assert.ok(guideHtml.includes(CANONICAL_MCP_URL) && guideHtml.includes(PRESETS_LIBRARY_URL), 'guide.html must reference MCP and Presets Library');
+  assert.ok(guideHtml.includes(CANONICAL_MCP_URL), 'guide.html must show the MCP URL');
   const guideLdMatch = guideHtml.match(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/);
   assert.ok(guideLdMatch, 'guide.html must contain JSON-LD structured data');
   const guideLd = JSON.parse(guideLdMatch[1]);
@@ -3330,11 +3350,11 @@ console.log('✓ Suite 28: Mic opens only while the handle is squeezed; samples 
     assert.ok(guideHtml.includes(`id="${id}"`), `guide.html must have the ${id} section`);
   }
   for (const label of ['SUBMIT TO LIBRARY', 'SAVE TO MIC', 'EJECT', 'HELP']) {
-    assert.ok(guideHtml.includes(`<b>${label}</b>`), `guide.html must name the ${label} button the app has`);
+    assert.ok(new RegExp(`<b[^>]*>${label}</b>`).test(guideHtml), `guide.html must name the ${label} button the app has`);
   }
-  assert.ok(!/PUBLISH PACK|share button|SAMPLES<\/b> tab/.test(guideHtml), 'guide.html must not describe controls the app no longer has');
+  assert.ok(!/PUBLISH PACK|share button/.test(guideHtml), 'guide.html must not describe controls the app no longer has');
   assert.ok(!/id="(rules|example|scales|modulations|faq)"/.test(guideHtml), 'guide.html must not bring back the config.json format sections');
-  assert.ok(/eyebrow">Unofficial/.test(guideHtml) && guideHtml.replace(/\s+/g, ' ').includes('not made by, affiliated with or endorsed by Teenage Engineering'), 'guide.html must say near the top that it is unofficial and not affiliated with Teenage Engineering');
+  assert.ok(guideHtml.includes('Unofficial · for the Teenage Engineering EP-2350 (Ting)') && guideHtml.replace(/\s+/g, ' ').includes('not made by, affiliated with or endorsed by Teenage Engineering'), 'guide.html must say near the top that it is unofficial and not affiliated with Teenage Engineering');
   for (const fxName of Object.keys(EFFECTS_REGISTRY)) {
     assert.ok(guideHtml.includes(`id="fx-${fxName.toLowerCase()}"`), `guide.html must render effect section for ${fxName}`);
   }

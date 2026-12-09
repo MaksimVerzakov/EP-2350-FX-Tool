@@ -51,7 +51,7 @@ test.describe('EP-2350 FX Tool Smoke Tests', () => {
 
     await page.goto('/guide');
     await expect(page).toHaveTitle(/EP-2350 FX Tool Guide/i);
-    await expect(page.getByRole('heading', { level: 1 })).toContainText('EP-2350');
+    await expect(page.getByRole('heading', { name: 'EP-2350 FX Tool guide' })).toBeVisible();
     await expect(page.locator('#fx-delay')).toBeVisible();
     await expect(page.locator('#fx-equaliser')).toBeVisible();
     await expect(page.locator('#bus')).toBeVisible();
@@ -155,7 +155,7 @@ test.describe('EP-2350 FX Tool Smoke Tests', () => {
     await expect(mixInput).toHaveValue('50%');
   });
 
-  test('top nav switches the whole view, and HELP opens the Help view', async ({ page }) => {
+  test('top nav switches the whole view, and the HELP tab shows the whole guide at /guide', async ({ page }) => {
     await page.goto('/');
     const tabs = page.getByRole('navigation', { name: 'Main' });
     await expect(tabs.getByRole('button', { name: 'LIBRARY' })).toHaveAttribute('aria-current', 'page');
@@ -173,12 +173,28 @@ test.describe('EP-2350 FX Tool Smoke Tests', () => {
     await expect(header.getByRole('button', { name: 'Submit to library' })).toBeVisible();
     await expect(header.getByRole('button', { name: 'Save to the mic' })).toBeDisabled();
 
-    // HELP opens the guide: one static, indexable page with the views, the mic and MCP setup
-    await page.getByRole('link', { name: 'Help', exact: true }).click();
+    // HELP is a 4th tab with the same header style; it holds the whole guide, at /guide
+    await tabs.getByRole('button', { name: 'HELP' }).click();
+    await expect(tabs.getByRole('button', { name: 'HELP' })).toHaveAttribute('aria-current', 'page');
     await expect(page).toHaveURL(/\/guide$/);
     await expect(page).toHaveTitle(/EP-2350 FX Tool Guide/i);
-    await expect(page.locator('#views')).toContainText('Library');
-    await expect(page.locator('#mcp')).toContainText('/mcp');
+    const help = page.getByTestId('help-view');
+    await expect(help.getByRole('heading', { name: 'Help', level: 1 })).toBeVisible();
+    await expect(help.locator('#fx-reverb')).toContainText('REVERB');
+    await expect(help.getByTestId('mcp-url').locator('code')).toHaveText(/^http:\/\/[^/]+\/mcp$/);
+    await expect(help.getByRole('button', { name: 'Needs the mic' })).toBeDisabled();
+
+    // Contents links scroll within the guide and keep the HELP tab
+    await help.getByRole('link', { name: /AI design/ }).click();
+    await expect(page).toHaveURL(/\/guide#mcp$/);
+    await expect(help.locator('#mcp')).toBeInViewport();
+    await expect(tabs.getByRole('button', { name: 'HELP' })).toHaveAttribute('aria-current', 'page');
+
+    // Buttons in the guide jump to their tab
+    await help.getByRole('button', { name: 'Open library' }).click();
+    await expect(page.getByTestId('library-view')).toBeVisible();
+    await expect(page).toHaveURL(/\/#\/library$/);
+    await expect(page).not.toHaveTitle(/Guide/);
   });
 
   test('each view has its own address, and Back returns to the previous view', async ({ page }) => {
@@ -186,8 +202,22 @@ test.describe('EP-2350 FX Tool Smoke Tests', () => {
     await expect(page).toHaveURL(/#\/library$/);
     await nav(page, 'EDITOR');
     await expect(page).toHaveURL(/#\/editor$/);
+    await nav(page, 'HELP');
+    await expect(page).toHaveURL(/\/guide$/);
+    await page.goBack();
+    await expect(page.getByTestId('pack-header')).toBeVisible();
     await page.goBack();
     await expect(page.getByTestId('library-view')).toBeVisible();
+    await page.goForward();
+    await page.goForward();
+    await expect(page.getByTestId('help-view')).toBeVisible();
+
+    // /guide and its sections open directly, also after a reload
+    await page.goto('/guide#limits');
+    await expect(page.getByTestId('help-view')).toBeVisible();
+    await expect(page.locator('#limits')).toBeInViewport();
+    await page.reload();
+    await expect(page.getByTestId('help-view')).toBeVisible();
 
     // A view's address opens it directly, also after a reload
     await page.goto('/#/editor');
@@ -224,13 +254,12 @@ test.describe('EP-2350 FX Tool Smoke Tests', () => {
     // No version number in the banner
     await expect(page.getByText(/^V \d+\.\d+/)).toHaveCount(0);
 
-    // Logo, nav and the connector + HELP row line up with the FX card's face
+    // Logo, nav and the connector line up with the FX card's face
     const boxes = await page.evaluate(() =>
       [
         document.querySelector('[aria-label="Theme selector"]')!.closest('.h-\\[76px\\]')!,
         document.querySelector('nav[aria-label="Main"]')!,
-        document.querySelector('[data-testid="device-connector"] > div.border')!,
-        document.querySelector('[data-testid="help-button"]')!
+        document.querySelector('[data-testid="device-connector"] > div.border')!
       ].map((el) => {
         const r = el.getBoundingClientRect();
         return { x: Math.round(r.x), y: Math.round(r.y), r: Math.round(r.right) };
@@ -240,9 +269,7 @@ test.describe('EP-2350 FX Tool Smoke Tests', () => {
     const [left, right] = [Math.round(card!.x), Math.round(card!.x + card!.width)];
     expect(boxes[0]).toMatchObject({ x: left, r: right });
     expect(boxes[1]).toMatchObject({ x: left, r: right });
-    expect(boxes[2].x).toBe(left);
-    expect(boxes[3].r).toBe(right);
-    expect(boxes[3].y).toBe(boxes[2].y);
+    expect(boxes[2]).toMatchObject({ x: left, r: right });
 
     // Pack header buttons stay on one line
     for (const name of ['Submit to library', 'Save to the mic']) {

@@ -15,6 +15,25 @@ const ROOT_DIR = path.resolve(path.dirname(__filename), '..');
 
 export const WORKER_ENTRY = 'src/mcp/worker.ts';
 export const GEO_DOCS_ENTRY = 'src/seo/geoDocs.ts';
+export const GUIDE_ENTRY = 'src/seo/prerenderGuide.tsx';
+
+/**
+ * Writes dist/guide.html: the built app shell with the HELP tab (the guide) pre-rendered into it,
+ * so /guide is the app's own page and search engines still read the whole guide.
+ */
+export async function emitGuidePage(outDir = path.join(ROOT_DIR, 'dist')) {
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'ep2350-guide-'));
+  const bundleFile = path.join(tmpDir, 'prerenderGuide.mjs');
+  try {
+    await bundleTs({ rootDir: ROOT_DIR, entry: GUIDE_ENTRY, outFile: bundleFile, platform: 'node' });
+    const { renderGuideDocument } = await import(pathToFileURL(bundleFile).href);
+    const target = path.join(outDir, 'guide.html');
+    fs.writeFileSync(target, renderGuideDocument(fs.readFileSync(path.join(outDir, 'index.html'), 'utf8')), 'utf8');
+    return target;
+  } finally {
+    fs.rmSync(tmpDir, { recursive: true, force: true });
+  }
+}
 
 export async function emitGeoAssets(outDir = path.join(ROOT_DIR, 'dist')) {
   const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'ep2350-geo-'));
@@ -40,6 +59,7 @@ export async function buildWorker(outDir = path.join(ROOT_DIR, 'dist')) {
   await bundleTs({ rootDir: ROOT_DIR, entry: WORKER_ENTRY, outFile: workerPath, platform: 'neutral' });
   fs.writeFileSync(path.join(outDir, '.assetsignore'), '_worker.js\n', 'utf8');
   const geoFiles = await emitGeoAssets(outDir);
+  if (fs.existsSync(path.join(outDir, 'index.html'))) geoFiles.push(await emitGuidePage(outDir));
   return { workerPath, geoFiles };
 }
 

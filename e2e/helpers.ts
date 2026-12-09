@@ -59,7 +59,7 @@ export function installMockSerial() {
   });
 }
 
-export const nav = (page: Page, tab: 'LIBRARY' | 'EDITOR' | 'SAMPLES') =>
+export const nav = (page: Page, tab: 'LIBRARY' | 'EDITOR' | 'SAMPLES' | 'HELP') =>
   page.getByRole('navigation', { name: 'Main' }).getByRole('button', { name: tab, exact: true }).click();
 export const packCard = (page: Page, name: string | RegExp) =>
   page.getByTestId('library-view').locator('article').filter({ has: page.getByRole('heading', { name, exact: typeof name === 'string' }) });
