@@ -3,7 +3,7 @@
 A companion web workbench, DSP audio engine, hardware validator, community pack library, and **MCP server for AI assistants** for designing, auditioning, and deploying effect packs on the [Teenage Engineering EP-2350 (Ting) fx mic](https://teenage.engineering/guides/ep-2350).
 
 - **Web App (Canonical)**: [ep2350.fans](https://ep2350.fans/) (GitHub Pages mirror: [maksimverzakov.github.io/EP-2350-FX-Tool](https://maksimverzakov.github.io/EP-2350-FX-Tool/))
-- **Community packs**: the LIBRARY tab at [ep2350.fans](https://ep2350.fans/); each pack has its own page at `ep2350.fans/packs/<id>` (API: `ep2350.fans/api/presets`). The old `library.ep2350.fans` redirects there.
+- **Community packs**: the LIBRARY tab at [ep2350.fans](https://ep2350.fans/); each pack has its own page at `ep2350.fans/packs/<id>` (API: `ep2350.fans/api/presets`).
 - **EP-2350 FX Tool Guide** (effects, BUS routing, limits, import/export, connecting the mic, MCP): [ep2350.fans/guide](https://ep2350.fans/guide)
 - **MCP Server**: `https://ep2350.fans/mcp`
 - **LLM Documentation**: [`llms.txt`](https://ep2350.fans/llms.txt) · [`llms-full.txt`](https://ep2350.fans/llms-full.txt)
@@ -64,6 +64,19 @@ npm install
 npm run dev      # Web app at http://localhost:3000, MCP at http://localhost:3000/mcp
 npm test         # Run automated test suites
 npm run build    # Build the static app and the Cloudflare Worker into dist/
+npm run test:library  # Community pack API tests (in-memory SQLite)
+```
+
+`npm run dev` also serves a local, in-memory community pack API at `/api` (seeded with the official packs and a few examples).
+
+### Community pack database (Cloudflare D1)
+The Worker (`wrangler.jsonc`) serves `/api` and `/packs/<id>` from the D1 database `ep-2350-presets-library`. Schema: `migrations/`.
+
+```bash
+npx wrangler d1 migrations apply ep-2350-presets-library --remote
+npm run seed:library:sql && npx wrangler d1 execute ep-2350-presets-library --remote --file=seed-official.sql   # official TE packs, idempotent
+npx wrangler secret put TURNSTILE_SECRET_KEY   # Turnstile bot check for submissions
+npx wrangler secret put USE_HASH_SALT          # salt for the daily, anonymous use count
 ```
 
 ---
