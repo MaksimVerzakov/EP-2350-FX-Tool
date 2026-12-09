@@ -31,7 +31,7 @@ test.describe('YOUR PACKS', () => {
     await page.goto('/');
     const packName = page.getByPlaceholder('PACK NAME');
 
-    await expect(yourPacks(page)).toContainText(/no packs yet/i);
+    await expect(yourPacks(page)).toHaveCount(0);
     await newPack(page);
     await packName.fill('FIRST MINE');
 
@@ -82,7 +82,7 @@ test.describe('YOUR PACKS', () => {
     await openPack(page, /BROKEN RADIO PACK/);
     await expect(presetName).toHaveValue(original);
     await toLibrary(page);
-    await expect(yourPacks(page)).toContainText(/no packs yet/i);
+    await expect(yourPacks(page)).toHaveCount(0);
   });
 
   test('exporting an edited official pack keeps a copy in YOUR PACKS', async ({ page }) => {
@@ -95,7 +95,7 @@ test.describe('YOUR PACKS', () => {
 
     await toLibrary(page);
     await expect(card(yourPacks(page), 'MY RADIO')).toBeVisible();
-    await expect(card(page.getByTestId('official-packs'), /BROKEN RADIO PACK/)).toBeVisible();
+    await expect(card(page.getByTestId('packs'), 'BROKEN RADIO PACK')).toBeVisible();
   });
 
   test('a pack can be deleted', async ({ page }) => {
@@ -106,7 +106,7 @@ test.describe('YOUR PACKS', () => {
     await toLibrary(page);
     await page.getByRole('button', { name: 'Delete DOOMED' }).click();
     await page.getByRole('button', { name: 'Confirm delete DOOMED' }).click();
-    await expect(yourPacks(page)).toContainText(/no packs yet/i);
+    await expect(yourPacks(page)).toHaveCount(0);
     await toEditor(page);
     await expect(page.getByPlaceholder('PACK NAME')).toHaveValue('BROKEN RADIO PACK');
   });

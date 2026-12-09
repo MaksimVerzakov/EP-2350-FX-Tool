@@ -3,6 +3,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { bundleTs } from './bundle-ts.mjs';
+import { generateOfficialSeedSql } from './seed-library-sql.mjs';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const ROOT_DIR = path.resolve(__dirname, '..');
@@ -30,6 +31,8 @@ export function localLibraryApiPlugin(): Plugin {
       const sqlite = new DatabaseSync(':memory:');
       sqlite.exec('PRAGMA foreign_keys = ON;');
       sqlite.exec(fs.readFileSync(MIGRATION_PATH, 'utf8'));
+      // The official TE packs, seeded exactly as in production (`te-` ids)
+      sqlite.exec(generateOfficialSeedSql());
 
       const makeStatement = (query: string, boundValues: unknown[] = []) => ({
         bind(...values: unknown[]) {
@@ -87,39 +90,6 @@ export function localLibraryApiPlugin(): Plugin {
 
       // Seed official packs + example community packs for local browsing
       const seeds: Array<{ payload: Record<string, unknown>; uses: number }> = [
-        {
-          uses: 42,
-          payload: {
-            title: 'Dub Sound System Pack',
-            description: 'Official 4-slot dub pack featuring tape echo, spring reverb, and sub-heavy filter sweeps.',
-            authorName: 'teenage engineering',
-            configJson: fs.readFileSync(path.join(ROOT_DIR, 'packs/ep-2350_preset_pack-dub/config.json'), 'utf8')
-          }
-        },
-        {
-          uses: 31,
-          payload: {
-            title: 'Broken Radio Pack',
-            description: 'Official lo-fi radio static, ring modulation, and crushed megaphone vocal chains.',
-            authorName: 'teenage engineering',
-            configJson: fs.readFileSync(
-              path.join(ROOT_DIR, 'packs/ep-2350_preset_pack-broken_radio/config.json'),
-              'utf8'
-            )
-          }
-        },
-        {
-          uses: 19,
-          payload: {
-            title: 'Mysterious Pack',
-            description: 'Official dark pitch-shifted harmonies, eerie SSB frequency shifts, and cavernous reverb.',
-            authorName: 'teenage engineering',
-            configJson: fs.readFileSync(
-              path.join(ROOT_DIR, 'packs/ep-2350_preset_pack-mysterious/config.json'),
-              'utf8'
-            )
-          }
-        },
         {
           uses: 27,
           payload: {
