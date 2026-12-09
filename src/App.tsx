@@ -907,6 +907,11 @@ export const App: React.FC = () => {
     (import.meta.env.VITE_LIBRARY_URL as string | undefined) ||
     'https://library.ep2350.fans'
   ).replace(/\/+$/, '');
+  /** The community pack API: this site's own /api (the GitHub Pages copy is static, so it uses ep2350.fans). */
+  const apiBase = (
+    (import.meta.env.VITE_API_BASE as string | undefined) ??
+    (typeof window !== 'undefined' && window.location.hostname.endsWith('github.io') ? 'https://ep2350.fans' : '')
+  ).replace(/\/+$/, '');
 
   const [isSubmitOpen, setIsSubmitOpen] = useState(false);
   const handlePublishPack = () => setIsSubmitOpen(true);
@@ -996,7 +1001,7 @@ export const App: React.FC = () => {
   const handleOpenCard = (card: LibraryCard) => {
     if (card.ref.kind === 'community') {
       // Like a pack link: it lands in YOUR PACKS (asking first if one has the same name) and opens
-      recordCommunityUse(libraryUrl, card.ref.id);
+      recordCommunityUse(apiBase, card.ref.id);
       receivePack(card.pack);
       return;
     }
@@ -1065,6 +1070,7 @@ export const App: React.FC = () => {
             official={libraryOfficial}
             isDeviceConnected={isDeviceConnected}
             libraryUrl={libraryUrl}
+            apiBase={apiBase}
             toCommunityCard={toCommunityCard}
             onOpen={handleOpenCard}
             onSaveToMic={(card) => void handleSaveToDevice(card.pack)}
@@ -1150,6 +1156,7 @@ export const App: React.FC = () => {
       {isSubmitOpen && (
         <SubmitPackDialog
           libraryUrl={libraryUrl}
+          apiBase={apiBase}
           packName={pack.name}
           presetCount={pack.presets.length}
           configJson={serializeToConfigJson(pack)}

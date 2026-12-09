@@ -10,6 +10,8 @@ import { TurnstileWidget } from './TurnstileWidget';
 
 interface SubmitPackDialogProps {
   libraryUrl: string;
+  /** Where the community pack API lives: '' for this site's own /api. */
+  apiBase: string;
   packName: string;
   presetCount: number;
   /** The pack exactly as the mic would load it. */
@@ -37,6 +39,7 @@ const toTitle = (name: string) => name.toLowerCase().replace(/\b\p{L}/gu, (c) =>
 /** Shares the open pack in the community Presets Library without leaving the editor. */
 export const SubmitPackDialog: React.FC<SubmitPackDialogProps> = ({
   libraryUrl,
+  apiBase,
   packName,
   presetCount,
   configJson,
@@ -65,13 +68,13 @@ export const SubmitPackDialog: React.FC<SubmitPackDialogProps> = ({
 
   useEffect(() => {
     const ctrl = new AbortController();
-    fetchLibrarySubmitConfig(libraryUrl, ctrl.signal)
+    fetchLibrarySubmitConfig(apiBase, ctrl.signal)
       .then(setConfig)
       .catch(() => {
         if (!ctrl.signal.aborted) setConfigError('Could not reach the library. Check your connection and try again later.');
       });
     return () => ctrl.abort();
-  }, [libraryUrl]);
+  }, [apiBase]);
 
   const needsToken = !!config?.requiresTurnstile && !!config.turnstileSiteKey;
   const canSubmit =
@@ -81,7 +84,7 @@ export const SubmitPackDialog: React.FC<SubmitPackDialogProps> = ({
     e.preventDefault();
     if (!canSubmit) return;
     setOutcome({ kind: 'sending' });
-    const result = await submitCommunityPack(libraryUrl, {
+    const result = await submitCommunityPack(apiBase, {
       title: title.trim(),
       description: description.trim() || undefined,
       authorName: author.trim() || undefined,

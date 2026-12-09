@@ -45,7 +45,8 @@ async function mockLibrary(
   const json = (route: Route, status: number, body: unknown) =>
     route.fulfill({ status, contentType: 'application/json', headers: { 'Access-Control-Allow-Origin': '*' }, body: JSON.stringify(body) });
 
-  await page.route(`${LIBRARY}/api/**`, async (route) => {
+  // The app calls its own /api (ep2350.fans serves the pack library)
+  await page.route('**/api/**', async (route) => {
     const req = route.request();
     const url = new URL(req.url());
     if (req.method() === 'OPTIONS') return json(route, 204, {});

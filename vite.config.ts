@@ -2,6 +2,7 @@ import { defineConfig, type Plugin } from 'vite';
 import react from '@vitejs/plugin-react';
 import path from 'node:path';
 import { resolveAppVersion } from './scripts/app-version.mjs';
+import { localLibraryApiPlugin } from './library/devApiPlugin';
 
 const GEO_ASSET_PATHS = new Set(['/robots.txt', '/sitemap.xml', '/llms.txt', '/llms-full.txt', '/guide.html', '/guide']);
 /** Extensionless URLs served from a generated file, as Cloudflare and GitHub Pages do in production. */
@@ -102,7 +103,7 @@ const appVersion = resolveAppVersion(process.cwd());
 
 export default defineConfig({
   base: './',
-  plugins: [react(), serveDevMcpPlugin(), serveDevGeoPlugin(), serveDevLegalPagesPlugin()],
+  plugins: [react(), serveDevMcpPlugin(), localLibraryApiPlugin(), serveDevGeoPlugin(), serveDevLegalPagesPlugin()],
   define: {
     __APP_VERSION__: JSON.stringify(appVersion)
   },

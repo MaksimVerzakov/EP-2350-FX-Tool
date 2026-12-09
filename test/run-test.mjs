@@ -2281,6 +2281,18 @@ console.log('✓ Suite 16: Format guide, build and MCP panel verified');
   assert.strictEqual(await (await worker.fetch(new Request(`${ORIGIN}/assets/app.js`), env)).text(), 'asset');
   assert.deepStrictEqual(assetsHits, ['/assets/app.js'], 'Only non-/mcp paths reach the static assets');
 
+  // 17h2. The community pack library API is served on the same domain at /api
+  const apiConfig = await worker.fetch(new Request(`${ORIGIN}/api/config`), { ...env, TURNSTILE_SITE_KEY: 'site-key', TURNSTILE_SECRET_KEY: 'secret' });
+  assert.strictEqual(apiConfig.status, 200);
+  assert.deepStrictEqual(
+    (({ turnstileSiteKey, requiresTurnstile }) => ({ turnstileSiteKey, requiresTurnstile }))(await apiConfig.json()),
+    { turnstileSiteKey: 'site-key', requiresTurnstile: true }
+  );
+  const noDb = await worker.fetch(new Request(`${ORIGIN}/api/presets`), env);
+  assert.strictEqual(noDb.status, 503, '/api/presets needs the D1 binding');
+  assert.match((await noDb.json()).error, /DB/);
+  assert.deepStrictEqual(assetsHits, ['/assets/app.js'], '/api never falls through to the static assets');
+
   // 17i. EP2350_UI_URL overrides where share links point
   const pinned = await worker.fetch(
     new Request(`${ORIGIN}/mcp`, {
@@ -2291,10 +2303,12 @@ console.log('✓ Suite 16: Format guide, build and MCP panel verified');
   );
   assert.ok((await pinned.json()).result.structuredContent.shareUrl.startsWith('https://maksimverzakov.github.io/EP-2350-FX-Tool/#'));
 
-  // 17j. Hosting config: Worker runs only for /mcp; the bundle stays out of the public assets
+  // 17j. Hosting config: Worker runs for /mcp and /api with the pack library's D1 database; the bundle stays out of the public assets
   const wrangler = fs.readFileSync(path.join(ROOT_DIR, 'wrangler.jsonc'), 'utf8');
   assert.ok(wrangler.includes('"main": "dist/_worker.js"'));
-  assert.ok(wrangler.includes('"run_worker_first": ["/mcp", "/mcp/*"]'));
+  assert.ok(wrangler.includes('"run_worker_first": ["/mcp", "/mcp/*", "/api", "/api/*"]'));
+  assert.ok(wrangler.includes('"binding": "DB"') && wrangler.includes('"database_id": "13ff380e-fa6c-449e-827b-d322e90b972b"'), 'The Worker must bind the pack library D1 database');
+  assert.ok(!/TURNSTILE_SECRET_KEY"\s*:/.test(wrangler), 'The Turnstile secret must be a Worker secret, not a var');
   const { buildWorker } = await import(pathToFileURL(path.join(ROOT_DIR, 'scripts/build-worker.mjs')).href);
   const builtDir = path.join(mcpDir, 'dist');
   await buildWorker(builtDir);

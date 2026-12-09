@@ -33,6 +33,8 @@ interface LibraryViewProps {
   official: LibraryCard[];
   isDeviceConnected: boolean;
   libraryUrl: string;
+  /** Where the community pack API lives: '' for this site's own /api. */
+  apiBase: string;
   /** Builds a card for a community pack (the app knows how to label it). */
   toCommunityCard: (entry: CommunityPack) => LibraryCard;
   onOpen: (card: LibraryCard) => void;
@@ -153,10 +155,12 @@ const SORTS: Array<{ id: CommunitySort; label: string }> = [
 
 const CommunitySection: React.FC<{
   libraryUrl: string;
+  /** Where the community pack API lives: '' for this site's own /api. */
+  apiBase: string;
   toCard: LibraryViewProps['toCommunityCard'];
   renderGrid: (cards: LibraryCard[]) => React.ReactNode;
-}> = ({ libraryUrl, toCard, renderGrid }) => {
-  const c = useCommunityPacks(libraryUrl);
+}> = ({ libraryUrl, apiBase, toCard, renderGrid }) => {
+  const c = useCommunityPacks(apiBase);
   const message = (text: string) => <p className="font-mono text-te-sm uppercase text-te-muted">{text}</p>;
   return (
     <section className="flex flex-col gap-3" data-testid="community-packs">
@@ -241,6 +245,7 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
   official,
   isDeviceConnected,
   libraryUrl,
+  apiBase,
   toCommunityCard,
   onOpen,
   onSaveToMic,
@@ -320,7 +325,7 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
             {renderGrid(official)}
           </section>
 
-          <CommunitySection libraryUrl={libraryUrl} toCard={toCommunityCard} renderGrid={renderGrid} />
+          <CommunitySection libraryUrl={libraryUrl} apiBase={apiBase} toCard={toCommunityCard} renderGrid={renderGrid} />
         </div>
       </div>
     </div>
