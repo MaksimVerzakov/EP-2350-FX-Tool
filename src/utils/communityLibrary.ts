@@ -1,7 +1,7 @@
 import type { PackConfig } from '../types/config';
 import { decodeHashPayload } from './presetUrl';
 
-/** Talks to the Presets Library (library.ep2350.fans) API. It sends CORS headers for any origin. */
+/** Talks to the community pack library API (`/api` on ep2350.fans). It sends CORS headers for any origin. */
 
 export type CommunitySort = 'popular' | 'newest';
 
@@ -83,6 +83,16 @@ export async function fetchCommunityPacks(
   };
 }
 
+/** One community pack by id (GET /api/presets/:id), decoded. */
+export async function fetchCommunityPack(baseUrl: string, id: string, signal?: AbortSignal): Promise<CommunityPack> {
+  const res = await fetch(`${baseUrl}/api/presets/${encodeURIComponent(id)}`, { signal });
+  if (res.status === 404) throw new Error('This pack is not in the library.');
+  if (!res.ok) throw new Error(`The library did not answer (HTTP ${res.status}).`);
+  const pack = decodeCommunityEntry((await res.json()) as CommunityEntry);
+  if (!pack) throw new Error('This library entry is not a pack.');
+  return pack;
+}
+
 /** Counts one use of a library pack. Never throws. */
 export function recordCommunityUse(baseUrl: string, id: string): void {
   void fetch(`${baseUrl}/api/presets/${encodeURIComponent(id)}/use`, { method: 'POST', keepalive: true }).catch(
@@ -146,5 +156,5 @@ export async function submitCommunityPack(baseUrl: string, payload: SubmitPackRe
   return { ok: false, kind: 'error', error, details };
 }
 
-/** Link to one entry on the library site. */
-export const communityEntryUrl = (baseUrl: string, id: string) => `${baseUrl}/?preset=${encodeURIComponent(id)}`;
+/** A community pack's own page on ep2350.fans (`/packs/<id>`). */
+export const communityEntryUrl = (baseUrl: string, id: string) => `${baseUrl}/packs/${encodeURIComponent(id)}`;

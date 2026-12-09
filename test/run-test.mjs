@@ -40,7 +40,6 @@ function buildSourceModulesForTest() {
     'src/validation/presetCheck.ts',
     'src/validation/presetTools.ts',
     'src/mcp/formatGuide.ts',
-    'src/seo/guidePage.ts',
     'src/seo/geoDocs.ts'
   ];
 
@@ -138,14 +137,12 @@ const {
   CANONICAL_APP_URL,
   CANONICAL_GUIDE_URL,
   CANONICAL_MCP_URL,
-  PRESETS_LIBRARY_URL,
   LEGAL_PAGES_UPDATED,
   buildGeoAssets,
   renderRobotsTxt,
   renderSitemapXml,
   renderLlmsTxt,
   renderLlmsFullTxt,
-  renderGuidePage
 } = await import(pathToFileURL(path.join(TMP_TEST_BUILD, 'src/seo/geoDocs.mjs')).href);
 
 // Clean up on exit
@@ -703,8 +700,9 @@ assert.ok(
   topBannerSrc.includes('aria-label="Main"') &&
     ["'LIBRARY'", "'EDITOR'", "'SAMPLES'"].every((t) => topBannerSrc.includes(t)) &&
     topBannerSrc.includes('deviceConnector') &&
-    /<a\s+href="guide"[\s\S]*?data-testid="help-button"/.test(topBannerSrc),
-  'Top bar must have the main navigation, the connector slot and a Help link to the guide'
+    topBannerSrc.includes("'HELP'") &&
+    !topBannerSrc.includes('href="guide"'),
+  'Top bar must have the main navigation with a HELP tab, and the connector slot'
 );
 const libraryViewSrc = fs.readFileSync(path.join(ROOT_DIR, 'src/components/LibraryView.tsx'), 'utf8');
 assert.ok(
@@ -2121,9 +2119,17 @@ console.log('✓ Suite 15: Verbose validation (exact path, message, fix) and pla
   assert.ok(!fs.readFileSync(path.join(ROOT_DIR, 'vite.config.ts'), 'utf8').includes('__mcp_sync'));
   assert.ok(!appSrc.includes('__mcp_sync'), 'App.tsx has no MCP live-push bridge');
 
-  // 16e. Help is the guide (one indexable page): no separate in-app Help view
-  assert.ok(!fs.existsSync(path.join(ROOT_DIR, 'src/components/HelpView.tsx')), 'There must be no in-app Help view next to /guide');
-  assert.ok(!appSrc.includes("'help'"), 'App.tsx must not have a help view');
+  // 16e. HELP is a tab with the whole guide at /guide: one page, no separate static guide
+  assert.ok(!fs.existsSync(path.join(ROOT_DIR, 'src/seo/guidePage.ts')), 'There must be no separate static guide page');
+  assert.ok(appSrc.includes("view === 'help'") && appSrc.includes('<HelpView'), 'App.tsx must show the guide in the HELP tab');
+  const viewRouteSrc = fs.readFileSync(path.join(ROOT_DIR, 'src/utils/viewRoute.ts'), 'utf8');
+  assert.ok(viewRouteSrc.includes("isGuidePath ? ") || /isGuidePath\(pathname\) \? 'help'/.test(viewRouteSrc), 'The HELP tab must live at /guide');
+  assert.ok(
+    fs.readFileSync(path.join(ROOT_DIR, 'index.html'), 'utf8').includes(
+      `<title>${/APP_TITLE = '([^']+)'/.exec(fs.readFileSync(path.join(ROOT_DIR, 'src/components/HelpView.tsx'), 'utf8'))[1]}</title>`
+    ),
+    'APP_TITLE must match index.html <title>'
+  );
 }
 console.log('✓ Suite 16: Format guide, build and MCP panel verified');
 
@@ -2281,6 +2287,64 @@ console.log('✓ Suite 16: Format guide, build and MCP panel verified');
   assert.strictEqual(await (await worker.fetch(new Request(`${ORIGIN}/assets/app.js`), env)).text(), 'asset');
   assert.deepStrictEqual(assetsHits, ['/assets/app.js'], 'Only non-/mcp paths reach the static assets');
 
+  // 17h2. The community pack library API is served on the same domain at /api
+  const apiConfig = await worker.fetch(new Request(`${ORIGIN}/api/config`), { ...env, TURNSTILE_SITE_KEY: 'site-key', TURNSTILE_SECRET_KEY: 'secret' });
+  assert.strictEqual(apiConfig.status, 200);
+  assert.deepStrictEqual(
+    (({ turnstileSiteKey, requiresTurnstile }) => ({ turnstileSiteKey, requiresTurnstile }))(await apiConfig.json()),
+    { turnstileSiteKey: 'site-key', requiresTurnstile: true }
+  );
+  const noDb = await worker.fetch(new Request(`${ORIGIN}/api/presets`), env);
+  assert.strictEqual(noDb.status, 503, '/api/presets needs the D1 binding');
+  assert.match((await noDb.json()).error, /DB/);
+  assert.deepStrictEqual(assetsHits, ['/assets/app.js'], '/api never falls through to the static assets');
+
+  // 17h3. Community pack pages (/packs/<id>) and the sitemap that lists them
+  {
+    const shell = fs.readFileSync(path.join(ROOT_DIR, 'index.html'), 'utf8');
+    const packCfg = JSON.parse(fs.readFileSync(path.join(ROOT_DIR, 'packs/ep-2350_preset_pack-dub/config.json'), 'utf8'));
+    const row = { id: 'night-bus', title: 'Night <Bus>', description: 'Dark city echoes.', author_name: 'Tess', config_json: JSON.stringify(packCfg), use_count: 12, created_at: Date.UTC(2026, 11, 1) };
+    const sitemapRows = [{ id: 'night-bus', created_at: Date.UTC(2026, 11, 1) }];
+    const queries = [];
+    const fakeDb = {
+      prepare(sql) {
+        queries.push(sql);
+        const stmt = {
+          bind: (...args) => ((stmt.args = args), stmt),
+          first: async () => (stmt.args?.[0] === 'night-bus' ? row : null),
+          all: async () => ({ results: sitemapRows, success: true, meta: { changes: 0 } }),
+          run: async () => ({ results: [], success: true, meta: { changes: 0 } })
+        };
+        return stmt;
+      }
+    };
+    const staticSitemap = '<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n  <url>\n    <loc>https://ep2350.fans/</loc>\n  </url>\n</urlset>\n';
+    const pageEnv = {
+      DB: fakeDb,
+      FX_TOOL_URL: 'https://ep2350.fans',
+      ASSETS: { fetch: async (req) => new Response(new URL(req.url).pathname === '/sitemap.xml' ? staticSitemap : shell) }
+    };
+    const pageRes = await worker.fetch(new Request(`${ORIGIN}/packs/night-bus`), pageEnv);
+    assert.strictEqual(pageRes.status, 200);
+    const pageHtml = await pageRes.text();
+    assert.ok(pageHtml.includes('<base href="/" />'), 'pack pages fix the relative asset paths with <base href="/">');
+    assert.ok(pageHtml.includes('<title>Night &lt;Bus&gt; · EP-2350 pack by Tess | EP-2350 FX Tool</title>'), 'pack page title (escaped)');
+    assert.ok(pageHtml.includes('<link rel="canonical" href="https://ep2350.fans/packs/night-bus" />'), 'pack page canonical URL');
+    assert.ok(pageHtml.includes('data-testid="pack-page"') && pageHtml.includes('SPACE ECHO') && pageHtml.includes('classic dub delay'), 'pack page has its presets and notes in the HTML');
+    assert.ok(pageHtml.includes('href="/#pack='), 'pack page links to the pack in the app');
+    assert.ok(!pageHtml.includes('<noscript>'), "pack page drops the home page's noscript summary");
+    const packLd = JSON.parse(pageHtml.match(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/)[1]);
+    assert.ok(packLd['@graph'].some((n) => n['@type'] === 'CreativeWork' && n.author.name === 'Tess' && n.url.endsWith('/packs/night-bus')), 'pack page JSON-LD');
+    const missing = await worker.fetch(new Request(`${ORIGIN}/packs/nope`), pageEnv);
+    assert.strictEqual(missing.status, 404);
+    assert.ok((await missing.text()).includes('content="noindex"'), 'an unknown pack page is noindex');
+    const sm = await (await worker.fetch(new Request(`${ORIGIN}/sitemap.xml`), pageEnv)).text();
+    assert.ok(sm.includes('<loc>https://ep2350.fans/</loc>') && sm.includes('<loc>https://ep2350.fans/packs/night-bus</loc>\n    <lastmod>2026-12-01</lastmod>'), 'sitemap keeps the static entries and adds pack pages');
+    assert.ok(queries.some((q) => /NOT LIKE 'te-%'/.test(q)), 'the official TE packs get no sitemap entry');
+    const smNoDb = await (await worker.fetch(new Request(`${ORIGIN}/sitemap.xml`), { ...pageEnv, DB: undefined })).text();
+    assert.strictEqual(smNoDb, staticSitemap, 'without D1 the static sitemap is served');
+  }
+
   // 17i. EP2350_UI_URL overrides where share links point
   const pinned = await worker.fetch(
     new Request(`${ORIGIN}/mcp`, {
@@ -2291,10 +2355,13 @@ console.log('✓ Suite 16: Format guide, build and MCP panel verified');
   );
   assert.ok((await pinned.json()).result.structuredContent.shareUrl.startsWith('https://maksimverzakov.github.io/EP-2350-FX-Tool/#'));
 
-  // 17j. Hosting config: Worker runs only for /mcp; the bundle stays out of the public assets
+  // 17j. Hosting config: Worker runs for /mcp and /api with the pack library's D1 database; the bundle stays out of the public assets
   const wrangler = fs.readFileSync(path.join(ROOT_DIR, 'wrangler.jsonc'), 'utf8');
   assert.ok(wrangler.includes('"main": "dist/_worker.js"'));
-  assert.ok(wrangler.includes('"run_worker_first": ["/mcp", "/mcp/*"]'));
+  assert.ok(wrangler.includes('"run_worker_first": ["/mcp", "/mcp/*", "/api", "/api/*", "/packs/*", "/sitemap.xml"]'));
+  assert.ok(wrangler.includes('"binding": "DB"') && wrangler.includes('"database_id": "13ff380e-fa6c-449e-827b-d322e90b972b"'), 'The Worker must bind the pack library D1 database');
+  assert.ok(wrangler.includes('"migrations_dir": "migrations"') && fs.existsSync(path.join(ROOT_DIR, 'migrations/0001_init.sql')), 'D1 migrations live in migrations/');
+  assert.ok(!/TURNSTILE_SECRET_KEY"\s*:/.test(wrangler), 'The Turnstile secret must be a Worker secret, not a var');
   const { buildWorker } = await import(pathToFileURL(path.join(ROOT_DIR, 'scripts/build-worker.mjs')).href);
   const builtDir = path.join(mcpDir, 'dist');
   await buildWorker(builtDir);
@@ -2460,7 +2527,7 @@ console.log('✓ Suite 19: Design system (colour tokens) verified');
   }
   const app = fs.readFileSync(path.join(srcDir, 'App.tsx'), 'utf8');
   assert.ok(app.includes('<Toast toast={toast} onDismiss={dismissToast} />'), 'App must render the Toast');
-  assert.strictEqual((app.match(/showToast\('error'/g) || []).length, 7, 'Connect, save (incl. not enough space on the mic), import and sample-load failures (not a WAV, cannot convert, no preview) must show an error toast');
+  assert.strictEqual((app.match(/showToast\('error'/g) || []).length, 8, 'Connect, save (incl. not enough space on the mic), import, sample-load failures (not a WAV, cannot convert, no preview) and an unknown pack page must show an error toast');
   assert.strictEqual((app.match(/showToast\('success'/g) || []).length, 7, 'Import, export copy, save to the mic, sending samples, converting a WAV, fitting the disk and a library submit must show a confirmation toast');
   const toast = fs.readFileSync(path.join(srcDir, 'components/Toast.tsx'), 'utf8');
   assert.ok(toast.includes("role={isError ? 'alert' : 'status'}"), 'Errors must be announced as alerts and confirmations as status');
@@ -3263,7 +3330,7 @@ console.log('✓ Suite 28: Mic opens only while the handle is squeezed; samples 
   const assets = buildGeoAssets();
   assert.deepStrictEqual(
     assets.map((a) => a.fileName),
-    ['robots.txt', 'sitemap.xml', 'llms.txt', 'llms-full.txt', 'guide.html']
+    ['robots.txt', 'sitemap.xml', 'llms.txt', 'llms-full.txt']
   );
 
   const robots = renderRobotsTxt();
@@ -3300,8 +3367,8 @@ console.log('✓ Suite 28: Mic opens only while the handle is squeezed; samples 
   const llms = renderLlmsTxt();
   assert.ok(llms.startsWith('# EP-2350 FX Tool'), 'llms.txt must start with H1 title');
   assert.ok(
-    llms.includes(CANONICAL_MCP_URL) && llms.includes(PRESETS_LIBRARY_URL) && llms.includes(CANONICAL_GUIDE_URL),
-    'llms.txt must link MCP, Presets Library, and guide.html'
+    llms.includes(CANONICAL_MCP_URL) && !llms.includes('library.ep2350.fans') && llms.includes(CANONICAL_GUIDE_URL),
+    'llms.txt must link MCP and the guide, and not the retired library site'
   );
   for (const fxName of Object.keys(EFFECTS_REGISTRY)) {
     assert.ok(llms.includes(`\`${fxName}\``), `llms.txt must list effect ${fxName}`);
@@ -3313,12 +3380,25 @@ console.log('✓ Suite 28: Mic opens only while the handle is squeezed; samples 
     assert.ok(llmsFull.includes(`### ${fxName}`), `llms-full.txt must include parameter table for ${fxName}`);
   }
 
-  // Verify static crawlable guide.html
-  const guideHtml = renderGuidePage();
+  // Verify /guide: the app shell with the HELP tab pre-rendered (scripts/build-worker.mjs)
+  const { bundleTs: bundleGuide } = await import(pathToFileURL(path.join(ROOT_DIR, 'scripts/bundle-ts.mjs')).href);
+  const { outFile: guideBundle } = await bundleGuide({
+    rootDir: ROOT_DIR,
+    entry: 'src/seo/prerenderGuide.tsx',
+    outFile: path.join(TMP_TEST_BUILD, 'seo/prerenderGuide.mjs'),
+    platform: 'node',
+    version: '9.9.9'
+  });
+  const { renderGuideDocument } = await import(pathToFileURL(guideBundle).href);
+  const guideHtml = renderGuideDocument(fs.readFileSync(path.join(ROOT_DIR, 'index.html'), 'utf8'));
+  assert.ok(guideHtml.includes('<div id="root"><div') && guideHtml.includes('data-testid="help-view"'), 'guide.html must pre-render the HELP tab into #root');
+  assert.ok(guideHtml.includes('src/main.tsx') || /assets\/index-/.test(guideHtml), 'guide.html must start the app');
+  assert.ok(!guideHtml.includes('<noscript>'), "guide.html must drop the home page's noscript summary");
+  assert.ok(/<title>EP-2350 FX Tool Guide/.test(guideHtml), 'guide.html must have the guide title');
   assert.ok(guideHtml.includes(`<link rel="canonical" href="${CANONICAL_GUIDE_URL}" />`), 'guide.html must declare its canonical URL');
   // Cloudflare 307-redirects /guide.html to /guide, so the canonical URL must be the extensionless one.
   assert.ok(CANONICAL_GUIDE_URL.endsWith('/guide') && !sitemap.includes('/guide.html'), 'Canonical guide URL must be /guide, not the redirecting /guide.html');
-  assert.ok(guideHtml.includes(CANONICAL_MCP_URL) && guideHtml.includes(PRESETS_LIBRARY_URL), 'guide.html must reference MCP and Presets Library');
+  assert.ok(guideHtml.includes(CANONICAL_MCP_URL), 'guide.html must show the MCP URL');
   const guideLdMatch = guideHtml.match(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/);
   assert.ok(guideLdMatch, 'guide.html must contain JSON-LD structured data');
   const guideLd = JSON.parse(guideLdMatch[1]);
@@ -3330,27 +3410,22 @@ console.log('✓ Suite 28: Mic opens only while the handle is squeezed; samples 
     assert.ok(guideHtml.includes(`id="${id}"`), `guide.html must have the ${id} section`);
   }
   for (const label of ['SUBMIT TO LIBRARY', 'SAVE TO MIC', 'EJECT', 'HELP']) {
-    assert.ok(guideHtml.includes(`<b>${label}</b>`), `guide.html must name the ${label} button the app has`);
+    assert.ok(new RegExp(`<b[^>]*>${label}</b>`).test(guideHtml), `guide.html must name the ${label} button the app has`);
   }
-  assert.ok(!/PUBLISH PACK|share button|SAMPLES<\/b> tab/.test(guideHtml), 'guide.html must not describe controls the app no longer has');
+  assert.ok(!/PUBLISH PACK|share button/.test(guideHtml), 'guide.html must not describe controls the app no longer has');
   assert.ok(!/id="(rules|example|scales|modulations|faq)"/.test(guideHtml), 'guide.html must not bring back the config.json format sections');
-  assert.ok(/eyebrow">Unofficial/.test(guideHtml) && guideHtml.replace(/\s+/g, ' ').includes('not made by, affiliated with or endorsed by Teenage Engineering'), 'guide.html must say near the top that it is unofficial and not affiliated with Teenage Engineering');
+  assert.ok(guideHtml.includes('Unofficial · for the Teenage Engineering EP-2350 (Ting)') && guideHtml.replace(/\s+/g, ' ').includes('not made by, affiliated with or endorsed by Teenage Engineering'), 'guide.html must say near the top that it is unofficial and not affiliated with Teenage Engineering');
   for (const fxName of Object.keys(EFFECTS_REGISTRY)) {
     assert.ok(guideHtml.includes(`id="fx-${fxName.toLowerCase()}"`), `guide.html must render effect section for ${fxName}`);
   }
 
-  // Verify IndexNow verification key files match scripts/ping-indexnow.mjs on both apps
+  // Verify the IndexNow verification key file matches scripts/ping-indexnow.mjs
   const { INDEXNOW_KEY } = await import(pathToFileURL(path.join(ROOT_DIR, 'scripts/ping-indexnow.mjs')).href);
   assert.match(INDEXNOW_KEY, /^[a-f0-9]{32}$/, 'INDEXNOW_KEY must be a 32-char hex string');
   assert.strictEqual(
     fs.readFileSync(path.join(ROOT_DIR, `public/${INDEXNOW_KEY}.txt`), 'utf8').trim(),
     INDEXNOW_KEY,
     'FX Tool public IndexNow key file must match INDEXNOW_KEY'
-  );
-  assert.strictEqual(
-    fs.readFileSync(path.join(ROOT_DIR, `library/public/${INDEXNOW_KEY}.txt`), 'utf8').trim(),
-    INDEXNOW_KEY,
-    'Presets Library public IndexNow key file must match INDEXNOW_KEY'
   );
 }
 console.log('✓ Suite 29: SEO & GEO metadata, JSON-LD, OG image, IndexNow, robots.txt, sitemap.xml, llms.txt, llms-full.txt & guide.html verified');

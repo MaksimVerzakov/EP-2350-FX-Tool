@@ -1,31 +1,27 @@
-import { defineConfig, type Plugin } from 'vite';
-import react from '@vitejs/plugin-react';
+import type { Plugin } from 'vite';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import { resolveAppVersion } from '../scripts/app-version.mjs';
-import { buildLibraryWorker } from '../scripts/build-library-worker.mjs';
+import { bundleTs } from './bundle-ts.mjs';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const ROOT_DIR = path.resolve(__dirname, '..');
-const MIGRATION_PATH = path.resolve(__dirname, 'migrations/0001_init.sql');
+
+const MIGRATION_PATH = path.resolve(ROOT_DIR, 'migrations/0001_init.sql');
 
 /**
- * Local dev middleware that mounts the real Library Worker API on `/api/*`
- * backed by an in-memory `node:sqlite` database seeded with the official packs
- * and example presets. Not included in production builds.
+ * Local dev middleware that mounts the real community pack API (src/library/api.ts) on `/api/*`,
+ * backed by an in-memory `node:sqlite` database seeded with the official packs and example packs.
+ * Not included in production builds.
  */
-function localLibraryApiPlugin(): Plugin {
+export function localLibraryApiPlugin(): Plugin {
   return {
     name: 'ep2350-local-library-api',
     async configureServer(server) {
       const { DatabaseSync } = await import('node:sqlite');
       const cacheDir = path.resolve(ROOT_DIR, 'node_modules/.cache/ep2350-library-dev');
-      const { workerPath } = await buildLibraryWorker(cacheDir);
-      const workerMod = await import(`${pathToFileURL(workerPath).href}?t=${Date.now()}`);
-      const workerDefault = workerMod.default as {
-        fetch: (request: Request, env?: Record<string, unknown>) => Promise<Response>;
-      };
+      const { outFile } = await bundleTs({ rootDir: ROOT_DIR, entry: 'src/library/api.ts', outFile: path.join(cacheDir, 'api.mjs'), platform: 'node' });
+      const workerMod = await import(`${pathToFileURL(outFile).href}?t=${Date.now()}`);
       const handleLibraryRequest = workerMod.handleLibraryRequest as (
         request: Request,
         env?: Record<string, unknown>
@@ -200,12 +196,10 @@ function localLibraryApiPlugin(): Plugin {
         }
       }
 
-      const SEO_DEV_PATHS = new Set(['/robots.txt', '/sitemap.xml', '/llms.txt']);
       server.middlewares.use(async (req, res, next) => {
         const reqPath = (req.url || '').split('?')[0];
         const isApi = reqPath === '/api' || reqPath.startsWith('/api/');
-        const isSeo = SEO_DEV_PATHS.has(reqPath);
-        if (!isApi && !isSeo) {
+        if (!isApi) {
           next();
           return;
         }
@@ -226,9 +220,7 @@ function localLibraryApiPlugin(): Plugin {
             headers,
             body: chunks.length > 0 ? Buffer.concat(chunks) : undefined
           });
-          const webRes = isSeo
-            ? await workerDefault.fetch(webReq, devEnv)
-            : await handleLibraryRequest(webReq, devEnv);
+          const webRes = await handleLibraryRequest(webReq, devEnv);
           res.statusCode = webRes.status;
           webRes.headers.forEach((value, key) => res.setHeader(key, value));
           const buf = Buffer.from(await webRes.arrayBuffer());
@@ -240,25 +232,3 @@ function localLibraryApiPlugin(): Plugin {
     }
   };
 }
-
-const appVersion = resolveAppVersion(ROOT_DIR);
-
-export default defineConfig({
-  root: __dirname,
-  base: '/',
-  plugins: [react(), localLibraryApiPlugin()],
-  define: {
-    __APP_VERSION__: JSON.stringify(appVersion)
-  },
-  css: {
-    postcss: path.resolve(__dirname, 'postcss.config.js')
-  },
-  build: {
-    outDir: path.resolve(__dirname, 'dist'),
-    emptyOutDir: true
-  },
-  server: {
-    port: 3001,
-    strictPort: false
-  }
-});

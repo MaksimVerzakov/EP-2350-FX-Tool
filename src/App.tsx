@@ -5,7 +5,7 @@ import { audioEngine } from './dsp/AudioEngine';
 import { serializeToConfigJson } from './utils/serializer';
 import { parseConfigJson } from './utils/parser';
 import { decodeHashPayload } from './utils/presetUrl';
-import { hashForView, isSharePayloadHash, viewFromHash } from './utils/viewRoute';
+import { appRootPath, hashForView, isGuidePath, isSharePayloadHash, packIdFromPath, viewFromHash, viewFromLocation } from './utils/viewRoute';
 import { Ep2350SerialClient, ep2350Serial } from './utils/webSerial';
 import { createMultiTabGuard } from './utils/tabGuard';
 import {
@@ -51,9 +51,10 @@ import {
 } from './utils/userPacks';
 
 import { TopBanner, type AppView } from './components/TopBanner';
+import { APP_TITLE, GUIDE_TITLE, HelpView, resolveMcpUrl } from './components/HelpView';
 import { LibraryView, type LibraryCard } from './components/LibraryView';
 import { SubmitPackDialog } from './components/SubmitPackDialog';
-import { recordCommunityUse, type CommunityPack } from './utils/communityLibrary';
+import { fetchCommunityPack, recordCommunityUse, type CommunityPack } from './utils/communityLibrary';
 import { PackHeader } from './components/PackHeader';
 import { MicDevice } from './components/MicDevice';
 import { AudioPlayerCompact } from './components/AudioPlayerCompact';
@@ -213,15 +214,30 @@ export const App: React.FC = () => {
   const [activeSlot, setActiveSlot] = useState<number>(0);
   const [activeSampleSlot, setActiveSampleSlot] = useState<number>(0);
   const [handlePos, setHandlePos] = useState<number>(1.0);
-  /** Top-level view, kept in the hash (#/editor). A pack link (#pack= / #preset=) opens straight in the editor. */
-  const [view, setView] = useState<AppView>(() =>
-    (typeof window !== 'undefined' && viewFromHash(window.location.hash)) || 'library'
+  /** Top-level view: HELP at /guide, the others in the hash (#/editor). A pack link (#pack= / #preset=) opens the editor. */
+  const [view, setView] = useState<AppView>(
+    () => (typeof window !== 'undefined' && viewFromLocation(window.location.pathname, window.location.hash)) || 'library'
   );
+  const mcpUrl = useMemo(() => resolveMcpUrl(), []);
+  useEffect(() => {
+    document.title = view === 'help' ? GUIDE_TITLE : APP_TITLE;
+  }, [view]);
 
   // The view is the URL: tabs add history entries, so Back returns to the previous view
   useEffect(() => {
     const { hash, pathname, search } = window.location;
+    // A pack page moves to the editor's address once the pack is open (see the /packs/<id> effect)
+    if (packIdFromPath(pathname)) return;
+    const onGuide = isGuidePath(pathname);
+    if (view === 'help') {
+      if (!onGuide) window.history.pushState(null, '', `${appRootPath(pathname)}guide`);
+      return;
+    }
     const target = hashForView(view);
+    if (onGuide) {
+      window.history.pushState(null, '', `${appRootPath(pathname)}${target}`);
+      return;
+    }
     if (hash === target || isSharePayloadHash(hash)) return;
     const url = `${pathname}${search}${target}`;
     if (viewFromHash(hash)) window.history.pushState(null, '', url);
@@ -233,8 +249,13 @@ export const App: React.FC = () => {
   useEffect(() => {
     const onNavigate = () => {
       const { hash, pathname, search } = window.location;
+      // On /guide the hash is a section anchor, not a view
+      if (isGuidePath(pathname)) {
+        setView('help');
+        return;
+      }
       if (isSharePayloadHash(hash)) return;
-      let next = viewFromHash(hash);
+      let next = viewFromHash(hash) ?? 'library';
       if (next === 'samples' && !isDeviceConnectedRef.current) {
         next = 'library';
         window.history.replaceState(null, '', `${pathname}${search}${hashForView(next)}`);
@@ -903,10 +924,35 @@ export const App: React.FC = () => {
     }
   };
 
-  const libraryUrl = (
-    (import.meta.env.VITE_LIBRARY_URL as string | undefined) ||
-    'https://library.ep2350.fans'
+  /** The community pack API: this site's own /api (the GitHub Pages copy is static, so it uses ep2350.fans). */
+  const apiBase = (
+    (import.meta.env.VITE_API_BASE as string | undefined) ??
+    (typeof window !== 'undefined' && window.location.hostname.endsWith('github.io') ? 'https://ep2350.fans' : '')
   ).replace(/\/+$/, '');
+
+  // /packs/<id>: a community pack's page. Open it like VIEW IN EDITOR, then move to the editor's address
+  useEffect(() => {
+    const id = packIdFromPath(window.location.pathname);
+    if (!id) return;
+    const root = appRootPath(window.location.pathname);
+    const ctrl = new AbortController();
+    fetchCommunityPack(apiBase, id, ctrl.signal)
+      .then((community) => {
+        recordCommunityUse(apiBase, id);
+        window.history.replaceState(null, '', `${root}${hashForView('editor')}`);
+        receivePack(community.pack);
+        setView('editor');
+      })
+      .catch((err: unknown) => {
+        if (ctrl.signal.aborted) return;
+        window.history.replaceState(null, '', `${root}${hashForView('library')}`);
+        setView('library');
+        showToast('error', 'Pack not found', err instanceof Error ? err.message : 'This pack is not in the library.');
+      });
+    return () => ctrl.abort();
+    // Runs once for the address the app was opened at
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   const [isSubmitOpen, setIsSubmitOpen] = useState(false);
   const handlePublishPack = () => setIsSubmitOpen(true);
@@ -996,7 +1042,7 @@ export const App: React.FC = () => {
   const handleOpenCard = (card: LibraryCard) => {
     if (card.ref.kind === 'community') {
       // Like a pack link: it lands in YOUR PACKS (asking first if one has the same name) and opens
-      recordCommunityUse(libraryUrl, card.ref.id);
+      recordCommunityUse(apiBase, card.ref.id);
       receivePack(card.pack);
       return;
     }
@@ -1059,12 +1105,14 @@ export const App: React.FC = () => {
           }
         />
 
-        {view === 'library' ? (
+        {view === 'help' ? (
+          <HelpView isDeviceConnected={isDeviceConnected} onChangeView={setView} mcpUrl={mcpUrl} />
+        ) : view === 'library' ? (
           <LibraryView
             yours={libraryYours}
             official={libraryOfficial}
             isDeviceConnected={isDeviceConnected}
-            libraryUrl={libraryUrl}
+            apiBase={apiBase}
             toCommunityCard={toCommunityCard}
             onOpen={handleOpenCard}
             onSaveToMic={(card) => void handleSaveToDevice(card.pack)}
@@ -1149,7 +1197,7 @@ export const App: React.FC = () => {
       {isMultiTabBlocked && <MultiTabBanner theme={theme} />}
       {isSubmitOpen && (
         <SubmitPackDialog
-          libraryUrl={libraryUrl}
+          apiBase={apiBase}
           packName={pack.name}
           presetCount={pack.presets.length}
           configJson={serializeToConfigJson(pack)}

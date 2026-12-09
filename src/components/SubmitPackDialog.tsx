@@ -9,7 +9,8 @@ import {
 import { TurnstileWidget } from './TurnstileWidget';
 
 interface SubmitPackDialogProps {
-  libraryUrl: string;
+  /** Where the community pack API lives: '' for this site's own /api. */
+  apiBase: string;
   packName: string;
   presetCount: number;
   /** The pack exactly as the mic would load it. */
@@ -34,9 +35,9 @@ const LABEL = 'flex flex-col gap-1 font-mono text-te-xs font-bold uppercase trac
 /** Title-case a pack name for the library ("DUB ECHO" → "Dub Echo"). */
 const toTitle = (name: string) => name.toLowerCase().replace(/\b\p{L}/gu, (c) => c.toUpperCase()).trim();
 
-/** Shares the open pack in the community Presets Library without leaving the editor. */
+/** Shares the open pack with the community packs without leaving the editor. */
 export const SubmitPackDialog: React.FC<SubmitPackDialogProps> = ({
-  libraryUrl,
+  apiBase,
   packName,
   presetCount,
   configJson,
@@ -65,13 +66,13 @@ export const SubmitPackDialog: React.FC<SubmitPackDialogProps> = ({
 
   useEffect(() => {
     const ctrl = new AbortController();
-    fetchLibrarySubmitConfig(libraryUrl, ctrl.signal)
+    fetchLibrarySubmitConfig(apiBase, ctrl.signal)
       .then(setConfig)
       .catch(() => {
         if (!ctrl.signal.aborted) setConfigError('Could not reach the library. Check your connection and try again later.');
       });
     return () => ctrl.abort();
-  }, [libraryUrl]);
+  }, [apiBase]);
 
   const needsToken = !!config?.requiresTurnstile && !!config.turnstileSiteKey;
   const canSubmit =
@@ -81,7 +82,7 @@ export const SubmitPackDialog: React.FC<SubmitPackDialogProps> = ({
     e.preventDefault();
     if (!canSubmit) return;
     setOutcome({ kind: 'sending' });
-    const result = await submitCommunityPack(libraryUrl, {
+    const result = await submitCommunityPack(apiBase, {
       title: title.trim(),
       description: description.trim() || undefined,
       authorName: author.trim() || undefined,
@@ -89,7 +90,7 @@ export const SubmitPackDialog: React.FC<SubmitPackDialogProps> = ({
       turnstileToken: token || undefined
     });
     if (result.ok) {
-      onSubmitted(result.title, communityEntryUrl(libraryUrl, result.id));
+      onSubmitted(result.title, communityEntryUrl(apiBase, result.id));
       return;
     }
     // A Turnstile token works once: get a fresh one for the next try
@@ -99,7 +100,7 @@ export const SubmitPackDialog: React.FC<SubmitPackDialogProps> = ({
       setOutcome({
         kind: 'exists',
         title: result.existingTitle || 'this pack',
-        url: communityEntryUrl(libraryUrl, result.existingId)
+        url: communityEntryUrl(apiBase, result.existingId)
       });
     } else {
       setOutcome({ kind: 'error', error: result.error, details: result.details });

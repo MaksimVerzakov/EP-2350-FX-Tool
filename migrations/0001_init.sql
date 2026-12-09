@@ -1,4 +1,4 @@
--- EP-2350 Presets Library initial D1 schema
+-- EP-2350 community pack library: initial D1 schema
 -- JSON-only presets and 4-preset packs, plus privacy-friendly daily-deduped usage counts.
 
 CREATE TABLE IF NOT EXISTS presets (

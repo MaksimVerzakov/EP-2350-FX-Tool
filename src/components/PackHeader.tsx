@@ -7,7 +7,7 @@ interface PackHeaderProps {
   packName: string;
   onUpdatePackName: (name: string) => void;
   onDownload: () => void;
-  /** Opens the Presets Library submit form pre-filled with this pack. */
+  /** Opens the submit dialog for this pack (community packs). */
   onSubmitToLibrary: () => void;
   isDeviceConnected: boolean;
   /** The open pack differs from what the mic has. */

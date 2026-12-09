@@ -149,7 +149,7 @@ export const DeviceConnector: React.FC<DeviceConnectorProps> = ({
   );
 
   return (
-    <div ref={wrapRef} className="w-full sm:w-auto relative -left-[5px] -top-[5px] pr-[5px] pb-[5px]" data-testid="device-connector">
+    <div ref={wrapRef} className="w-full lg:w-auto relative -left-[5px] -top-[5px] pr-[5px] pb-[5px]" data-testid="device-connector">
       {/* 45° axonometric bevels (bottom & right), colour-matched to the faces beside them */}
       <svg
         className="absolute inset-0 pointer-events-none"
@@ -166,7 +166,7 @@ export const DeviceConnector: React.FC<DeviceConnectorProps> = ({
         {bevel(rightBevelPoints(W, HEADER_H, H - 1), lightBevel, 'right-bottom')}
       </svg>
 
-      <div className="relative z-10 border border-te-edge flex w-full sm:w-[251px]" style={{ height: H }}>
+      <div className="relative z-10 border border-te-edge flex w-full lg:w-[251px]" style={{ height: H }}>
         {!isConnected ? (
           <button
             type="button"

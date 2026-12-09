@@ -4,8 +4,8 @@ import {
   decodeHashPayload,
   encodePackToHash,
   encodePresetToHash
-} from '../../src/utils/presetUrl';
-import { validatePresetInput } from '../../src/validation/presetTools';
+} from '../utils/presetUrl';
+import { validatePresetInput } from '../validation/presetTools';
 
 export type LibraryEntryType = 'preset' | 'pack';
 

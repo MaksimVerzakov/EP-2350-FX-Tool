@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 /**
- * Notifies IndexNow (Bing / ChatGPT Search, Yandex, Naver, Seznam) whenever FX Tool or
- * Presets Library URLs are updated. Reads current URLs directly from each site's live
+ * Notifies IndexNow (Bing / ChatGPT Search, Yandex, Naver, Seznam) whenever FX Tool URLs
+ * (the app, the guide, community pack pages) are updated. Reads current URLs from the live
  * sitemap.xml and submits them using the hosted IndexNow key file (<INDEXNOW_KEY>.txt).
  *
  * Usage: npm run seo:indexnow
@@ -17,11 +17,6 @@ const SITES = [
       'https://ep2350.fans/',
       'https://ep2350.fans/guide'
     ]
-  },
-  {
-    name: 'EP-2350 Presets Library',
-    host: 'library.ep2350.fans',
-    fallbackUrls: ['https://library.ep2350.fans/']
   }
 ];
 

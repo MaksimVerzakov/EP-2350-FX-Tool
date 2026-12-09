@@ -3,13 +3,14 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import { buildLibraryWorker } from '../../scripts/build-library-worker.mjs';
-import { generateOfficialSeedSql } from '../../scripts/seed-library-sql.mjs';
+import { buildLibraryWorker } from '../scripts/build-library-worker.mjs';
+import { bundleTs } from '../scripts/bundle-ts.mjs';
+import { generateOfficialSeedSql } from '../scripts/seed-library-sql.mjs';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
-const ROOT_DIR = path.resolve(__dirname, '../..');
-const MIGRATION_PATH = path.join(ROOT_DIR, 'library/migrations/0001_init.sql');
+const ROOT_DIR = path.resolve(__dirname, '..');
+const MIGRATION_PATH = path.join(ROOT_DIR, 'migrations/0001_init.sql');
 
 /**
  * Minimal Cloudflare D1 adapter backed by Node's built-in `node:sqlite` DatabaseSync.
@@ -73,19 +74,17 @@ function createSqliteD1Adapter() {
 
 console.log('=== RUNNING EP-2350 PRESETS LIBRARY API TEST SUITE ===\n');
 
-// 1. Bundle the actual Cloudflare Worker and import it
-const { workerPath } = await buildLibraryWorker();
-assert.ok(fs.existsSync(workerPath), 'library/dist/_worker.js must exist');
-assert.ok(
-  fs.existsSync(path.join(path.dirname(workerPath), '.assetsignore')),
-  'library/dist/.assetsignore must exist'
-);
-
-const workerMod = await import(`${pathToFileURL(workerPath).href}?t=${Date.now()}`);
-const worker = workerMod.default;
-const handleLibraryRequest = workerMod.handleLibraryRequest;
-assert.strictEqual(typeof worker.fetch, 'function', 'Worker must export default.fetch');
-assert.strictEqual(typeof handleLibraryRequest, 'function', 'Worker must export handleLibraryRequest');
+// 1. Bundle the community pack API (served by the main Worker at ep2350.fans/api) and import it
+const { outFile: apiPath } = await bundleTs({
+  rootDir: ROOT_DIR,
+  entry: 'src/library/api.ts',
+  outFile: path.join(ROOT_DIR, 'node_modules/.cache/ep2350-library-test/api.mjs'),
+  platform: 'node'
+});
+const apiMod = await import(`${pathToFileURL(apiPath).href}?t=${Date.now()}`);
+const handleLibraryRequest = apiMod.handleLibraryRequest;
+assert.strictEqual(typeof handleLibraryRequest, 'function', 'src/library/api.ts must export handleLibraryRequest');
+const worker = { fetch: (request, env) => handleLibraryRequest(request, env) };
 
 const { db, sqlite } = createSqliteD1Adapter();
 
@@ -495,81 +494,27 @@ let preset2Id = '';
   console.log('✓ 9. Listing, filtering, search, sorting & detail endpoints verified');
 }
 
-// 10. Dynamic SEO & GEO endpoints (/robots.txt, /sitemap.xml, /llms.txt) and HTML metadata enrichment
+// 10. The retired library.ep2350.fans Worker only redirects to ep2350.fans
 {
-  const libraryOrigin = 'https://library.ep2350.fans';
-  const rawIndexHtml = fs.readFileSync(path.join(ROOT_DIR, 'library/index.html'), 'utf8');
-  const seoEnv = {
-    ...baseEnv,
-    LIBRARY_URL: libraryOrigin,
-    ASSETS: {
-      async fetch() {
-        return new Response(rawIndexHtml, {
-          status: 200,
-          headers: { 'Content-Type': 'text/html; charset=utf-8' }
-        });
-      }
-    }
+  const { workerPath } = await buildLibraryWorker();
+  const redirectWorker = (await import(`${pathToFileURL(workerPath).href}?t=${Date.now()}`)).default;
+  const go = async (url, init) => {
+    const res = await redirectWorker.fetch(new Request(url, init), { FX_TOOL_URL: 'https://ep2350.fans' });
+    return [res.status, res.headers.get('location')];
   };
-
-  // Static OG image must exist and be a valid PNG
-  const ogBytes = fs.readFileSync(path.join(ROOT_DIR, 'library/public/og-image.png'));
-  assert.deepStrictEqual([...ogBytes.subarray(0, 4)], [0x89, 0x50, 0x4e, 0x47], 'library/public/og-image.png must be a valid PNG');
-
-  // /robots.txt
-  const robotsRes = await worker.fetch(new Request(`${libraryOrigin}/robots.txt`), seoEnv);
-  assert.strictEqual(robotsRes.status, 200);
-  const robotsText = await robotsRes.text();
-  for (const agent of ['Googlebot', 'Bingbot', 'OAI-SearchBot', 'ChatGPT-User', 'PerplexityBot', 'ClaudeBot']) {
-    assert.ok(robotsText.includes(`User-agent: ${agent}`), `library robots.txt must welcome ${agent}`);
-  }
-  assert.ok(robotsText.includes(`Sitemap: ${libraryOrigin}/sitemap.xml`));
-
-  // /sitemap.xml dynamically includes homepage and D1 packs
-  const sitemapRes = await worker.fetch(new Request(`${libraryOrigin}/sitemap.xml`), seoEnv);
-  assert.strictEqual(sitemapRes.status, 200);
-  assert.ok((sitemapRes.headers.get('content-type') || '').includes('application/xml'));
-  const sitemapXml = await sitemapRes.text();
-  assert.ok(sitemapXml.includes(`<loc>${libraryOrigin}/</loc>`));
-  assert.ok(sitemapXml.includes(`<loc>${libraryOrigin}/?preset=${preset1Id}</loc>`));
-  assert.ok(sitemapXml.includes(`<loc>${libraryOrigin}/?preset=${preset2Id}</loc>`));
-  const lastmods = [...sitemapXml.matchAll(/<lastmod>([^<]+)<\/lastmod>/g)].map((m) => m[1]);
-  assert.ok(lastmods.length >= 2, 'sitemap.xml must include <lastmod> dates for packs');
-  for (const d of lastmods) {
-    assert.match(d, /^20\d{2}-\d{2}-\d{2}$/, `sitemap <lastmod> must be YYYY-MM-DD (got ${d})`);
-  }
-
-  // /llms.txt dynamically lists published packs & API endpoints
-  const llmsRes = await worker.fetch(new Request(`${libraryOrigin}/llms.txt`), seoEnv);
-  assert.strictEqual(llmsRes.status, 200);
-  const llmsTxt = await llmsRes.text();
-  assert.ok(llmsTxt.startsWith('# EP-2350 Presets Library'));
-  assert.ok(llmsTxt.includes(`${libraryOrigin}/api/presets`));
-  assert.ok(llmsTxt.includes(`${baseEnv.FX_TOOL_URL}/guide`));
-  assert.ok(llmsTxt.includes(`${libraryOrigin}/?preset=${preset1Id}`));
-
-  // Homepage / enriches <noscript> with featured packs from D1
-  const homeRes = await worker.fetch(new Request(`${libraryOrigin}/`), seoEnv);
-  assert.strictEqual(homeRes.status, 200);
-  const homeHtml = await homeRes.text();
-  assert.ok(homeHtml.includes('Featured Community Packs'), 'Homepage <noscript> must include featured packs');
-  assert.ok(homeHtml.includes(`${libraryOrigin}/?preset=${preset1Id}`), 'Homepage <noscript> must link packs');
-
-  // Shared pack URL /?preset=<id> rewrites title, canonical, OG, Twitter, JSON-LD, and <noscript>
-  const packPageRes = await worker.fetch(new Request(`${libraryOrigin}/?preset=${preset1Id}`), seoEnv);
-  assert.strictEqual(packPageRes.status, 200);
-  const packHtml = await packPageRes.text();
-  assert.ok(packHtml.includes(`<link rel="canonical" href="${libraryOrigin}/?preset=${preset1Id}" />`));
-  assert.ok(packHtml.includes(`<meta property="og:url" content="${libraryOrigin}/?preset=${preset1Id}" />`));
-  assert.ok(packHtml.includes('— EP-2350 Presets Library</title>'));
-  assert.ok(packHtml.includes('Open this pack in EP-2350 FX Tool'));
-  const ldMatch = packHtml.match(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/);
-  assert.ok(ldMatch, 'Pack HTML must include JSON-LD');
-  const packLd = JSON.parse(ldMatch[1]);
-  assert.strictEqual(packLd['@type'], 'CreativeWork');
-  assert.strictEqual(packLd.url, `${libraryOrigin}/?preset=${preset1Id}`);
-
-  console.log('✓ 10. Dynamic SEO & GEO (/robots.txt, /sitemap.xml, /llms.txt & pack HTML injection) verified');
+  const old = 'https://library.ep2350.fans';
+  assert.deepStrictEqual(await go(`${old}/?preset=${preset1Id}`), [301, `https://ep2350.fans/packs/${preset1Id}`], 'a pack link goes to its page');
+  assert.deepStrictEqual(await go(`${old}/`), [301, 'https://ep2350.fans/']);
+  assert.deepStrictEqual(await go(`${old}/?preset=../../x`), [301, 'https://ep2350.fans/'], 'a bad id goes home');
+  assert.deepStrictEqual(await go(`${old}/anything/else?x=1`), [301, 'https://ep2350.fans/']);
+  assert.deepStrictEqual(await go(`${old}/sitemap.xml`), [301, 'https://ep2350.fans/sitemap.xml']);
+  assert.deepStrictEqual(await go(`${old}/llms.txt`), [301, 'https://ep2350.fans/llms.txt']);
+  assert.deepStrictEqual(
+    await go(`${old}/api/presets?sort=newest`, { method: 'POST', body: '{}' }),
+    [308, 'https://ep2350.fans/api/presets?sort=newest'],
+    'API calls keep their method and body (308)'
+  );
+  console.log('✓ 10. library.ep2350.fans redirects to ep2350.fans (packs → /packs/<id>, API → 308)');
 }
 
 sqlite.close();
