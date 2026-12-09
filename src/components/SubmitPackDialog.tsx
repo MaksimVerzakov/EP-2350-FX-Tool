@@ -9,7 +9,6 @@ import {
 import { TurnstileWidget } from './TurnstileWidget';
 
 interface SubmitPackDialogProps {
-  libraryUrl: string;
   /** Where the community pack API lives: '' for this site's own /api. */
   apiBase: string;
   packName: string;
@@ -36,9 +35,8 @@ const LABEL = 'flex flex-col gap-1 font-mono text-te-xs font-bold uppercase trac
 /** Title-case a pack name for the library ("DUB ECHO" → "Dub Echo"). */
 const toTitle = (name: string) => name.toLowerCase().replace(/\b\p{L}/gu, (c) => c.toUpperCase()).trim();
 
-/** Shares the open pack in the community Presets Library without leaving the editor. */
+/** Shares the open pack with the community packs without leaving the editor. */
 export const SubmitPackDialog: React.FC<SubmitPackDialogProps> = ({
-  libraryUrl,
   apiBase,
   packName,
   presetCount,
@@ -92,7 +90,7 @@ export const SubmitPackDialog: React.FC<SubmitPackDialogProps> = ({
       turnstileToken: token || undefined
     });
     if (result.ok) {
-      onSubmitted(result.title, communityEntryUrl(libraryUrl, result.id));
+      onSubmitted(result.title, communityEntryUrl(apiBase, result.id));
       return;
     }
     // A Turnstile token works once: get a fresh one for the next try
@@ -102,7 +100,7 @@ export const SubmitPackDialog: React.FC<SubmitPackDialogProps> = ({
       setOutcome({
         kind: 'exists',
         title: result.existingTitle || 'this pack',
-        url: communityEntryUrl(libraryUrl, result.existingId)
+        url: communityEntryUrl(apiBase, result.existingId)
       });
     } else {
       setOutcome({ kind: 'error', error: result.error, details: result.details });

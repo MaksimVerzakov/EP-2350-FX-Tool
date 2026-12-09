@@ -1,6 +1,7 @@
 import { MCP_PATH, handleMcpRequest } from './mcpServer';
 import { handleLibraryRequest } from '../../library/worker/api';
 import type { LibraryWorkerEnv } from '../../library/worker/d1Types';
+import { PACK_PATH, handlePackPage, handleSitemap } from './packPages';
 
 /**
  * Cloudflare Worker: serves the built web app (dist/) as static assets, the MCP endpoint at /mcp,
@@ -21,6 +22,10 @@ export default {
       // One JSON line per MCP message; Workers Logs indexes the fields (see observability in wrangler.jsonc).
       return handleMcpRequest(request, { appUrl, log: (entry) => console.log(JSON.stringify(entry)) });
     }
+    const isRead = request.method === 'GET' || request.method === 'HEAD';
+    const packMatch = isRead ? PACK_PATH.exec(url.pathname) : null;
+    if (packMatch) return handlePackPage(request, packMatch[1], env, env.FX_TOOL_URL || url.origin);
+    if (isRead && pathname === '/sitemap.xml') return handleSitemap(request, env, env.FX_TOOL_URL || url.origin);
     if (pathname === '/api' || pathname.startsWith('/api/')) {
       return handleLibraryRequest(request, env, { log: (entry) => console.log(JSON.stringify(entry)) });
     }

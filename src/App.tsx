@@ -5,7 +5,7 @@ import { audioEngine } from './dsp/AudioEngine';
 import { serializeToConfigJson } from './utils/serializer';
 import { parseConfigJson } from './utils/parser';
 import { decodeHashPayload } from './utils/presetUrl';
-import { appRootPath, hashForView, isGuidePath, isSharePayloadHash, viewFromHash, viewFromLocation } from './utils/viewRoute';
+import { appRootPath, hashForView, isGuidePath, isSharePayloadHash, packIdFromPath, viewFromHash, viewFromLocation } from './utils/viewRoute';
 import { Ep2350SerialClient, ep2350Serial } from './utils/webSerial';
 import { createMultiTabGuard } from './utils/tabGuard';
 import {
@@ -54,7 +54,7 @@ import { TopBanner, type AppView } from './components/TopBanner';
 import { APP_TITLE, GUIDE_TITLE, HelpView, resolveMcpUrl } from './components/HelpView';
 import { LibraryView, type LibraryCard } from './components/LibraryView';
 import { SubmitPackDialog } from './components/SubmitPackDialog';
-import { recordCommunityUse, type CommunityPack } from './utils/communityLibrary';
+import { fetchCommunityPack, recordCommunityUse, type CommunityPack } from './utils/communityLibrary';
 import { PackHeader } from './components/PackHeader';
 import { MicDevice } from './components/MicDevice';
 import { AudioPlayerCompact } from './components/AudioPlayerCompact';
@@ -226,6 +226,8 @@ export const App: React.FC = () => {
   // The view is the URL: tabs add history entries, so Back returns to the previous view
   useEffect(() => {
     const { hash, pathname, search } = window.location;
+    // A pack page moves to the editor's address once the pack is open (see the /packs/<id> effect)
+    if (packIdFromPath(pathname)) return;
     const onGuide = isGuidePath(pathname);
     if (view === 'help') {
       if (!onGuide) window.history.pushState(null, '', `${appRootPath(pathname)}guide`);
@@ -922,15 +924,35 @@ export const App: React.FC = () => {
     }
   };
 
-  const libraryUrl = (
-    (import.meta.env.VITE_LIBRARY_URL as string | undefined) ||
-    'https://library.ep2350.fans'
-  ).replace(/\/+$/, '');
   /** The community pack API: this site's own /api (the GitHub Pages copy is static, so it uses ep2350.fans). */
   const apiBase = (
     (import.meta.env.VITE_API_BASE as string | undefined) ??
     (typeof window !== 'undefined' && window.location.hostname.endsWith('github.io') ? 'https://ep2350.fans' : '')
   ).replace(/\/+$/, '');
+
+  // /packs/<id>: a community pack's page. Open it like VIEW IN EDITOR, then move to the editor's address
+  useEffect(() => {
+    const id = packIdFromPath(window.location.pathname);
+    if (!id) return;
+    const root = appRootPath(window.location.pathname);
+    const ctrl = new AbortController();
+    fetchCommunityPack(apiBase, id, ctrl.signal)
+      .then((community) => {
+        recordCommunityUse(apiBase, id);
+        window.history.replaceState(null, '', `${root}${hashForView('editor')}`);
+        receivePack(community.pack);
+        setView('editor');
+      })
+      .catch((err: unknown) => {
+        if (ctrl.signal.aborted) return;
+        window.history.replaceState(null, '', `${root}${hashForView('library')}`);
+        setView('library');
+        showToast('error', 'Pack not found', err instanceof Error ? err.message : 'This pack is not in the library.');
+      });
+    return () => ctrl.abort();
+    // Runs once for the address the app was opened at
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   const [isSubmitOpen, setIsSubmitOpen] = useState(false);
   const handlePublishPack = () => setIsSubmitOpen(true);
@@ -1090,7 +1112,6 @@ export const App: React.FC = () => {
             yours={libraryYours}
             official={libraryOfficial}
             isDeviceConnected={isDeviceConnected}
-            libraryUrl={libraryUrl}
             apiBase={apiBase}
             toCommunityCard={toCommunityCard}
             onOpen={handleOpenCard}
@@ -1176,7 +1197,6 @@ export const App: React.FC = () => {
       {isMultiTabBlocked && <MultiTabBanner theme={theme} />}
       {isSubmitOpen && (
         <SubmitPackDialog
-          libraryUrl={libraryUrl}
           apiBase={apiBase}
           packName={pack.name}
           presetCount={pack.presets.length}

@@ -2300,6 +2300,52 @@ console.log('✓ Suite 16: Format guide, build and MCP panel verified');
   assert.match((await noDb.json()).error, /DB/);
   assert.deepStrictEqual(assetsHits, ['/assets/app.js'], '/api never falls through to the static assets');
 
+  // 17h3. Community pack pages (/packs/<id>) and the sitemap that lists them
+  {
+    const shell = fs.readFileSync(path.join(ROOT_DIR, 'index.html'), 'utf8');
+    const packCfg = JSON.parse(fs.readFileSync(path.join(ROOT_DIR, 'packs/ep-2350_preset_pack-dub/config.json'), 'utf8'));
+    const row = { id: 'night-bus', title: 'Night <Bus>', description: 'Dark city echoes.', author_name: 'Tess', config_json: JSON.stringify(packCfg), use_count: 12, created_at: Date.UTC(2026, 11, 1) };
+    const sitemapRows = [{ id: 'night-bus', created_at: Date.UTC(2026, 11, 1) }];
+    const queries = [];
+    const fakeDb = {
+      prepare(sql) {
+        queries.push(sql);
+        const stmt = {
+          bind: (...args) => ((stmt.args = args), stmt),
+          first: async () => (stmt.args?.[0] === 'night-bus' ? row : null),
+          all: async () => ({ results: sitemapRows, success: true, meta: { changes: 0 } }),
+          run: async () => ({ results: [], success: true, meta: { changes: 0 } })
+        };
+        return stmt;
+      }
+    };
+    const staticSitemap = '<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n  <url>\n    <loc>https://ep2350.fans/</loc>\n  </url>\n</urlset>\n';
+    const pageEnv = {
+      DB: fakeDb,
+      FX_TOOL_URL: 'https://ep2350.fans',
+      ASSETS: { fetch: async (req) => new Response(new URL(req.url).pathname === '/sitemap.xml' ? staticSitemap : shell) }
+    };
+    const pageRes = await worker.fetch(new Request(`${ORIGIN}/packs/night-bus`), pageEnv);
+    assert.strictEqual(pageRes.status, 200);
+    const pageHtml = await pageRes.text();
+    assert.ok(pageHtml.includes('<base href="/" />'), 'pack pages fix the relative asset paths with <base href="/">');
+    assert.ok(pageHtml.includes('<title>Night &lt;Bus&gt; · EP-2350 pack by Tess | EP-2350 FX Tool</title>'), 'pack page title (escaped)');
+    assert.ok(pageHtml.includes('<link rel="canonical" href="https://ep2350.fans/packs/night-bus" />'), 'pack page canonical URL');
+    assert.ok(pageHtml.includes('data-testid="pack-page"') && pageHtml.includes('SPACE ECHO') && pageHtml.includes('classic dub delay'), 'pack page has its presets and notes in the HTML');
+    assert.ok(pageHtml.includes('href="/#pack='), 'pack page links to the pack in the app');
+    assert.ok(!pageHtml.includes('<noscript>'), "pack page drops the home page's noscript summary");
+    const packLd = JSON.parse(pageHtml.match(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/)[1]);
+    assert.ok(packLd['@graph'].some((n) => n['@type'] === 'CreativeWork' && n.author.name === 'Tess' && n.url.endsWith('/packs/night-bus')), 'pack page JSON-LD');
+    const missing = await worker.fetch(new Request(`${ORIGIN}/packs/nope`), pageEnv);
+    assert.strictEqual(missing.status, 404);
+    assert.ok((await missing.text()).includes('content="noindex"'), 'an unknown pack page is noindex');
+    const sm = await (await worker.fetch(new Request(`${ORIGIN}/sitemap.xml`), pageEnv)).text();
+    assert.ok(sm.includes('<loc>https://ep2350.fans/</loc>') && sm.includes('<loc>https://ep2350.fans/packs/night-bus</loc>\n    <lastmod>2026-12-01</lastmod>'), 'sitemap keeps the static entries and adds pack pages');
+    assert.ok(queries.some((q) => /NOT LIKE 'te-%'/.test(q)), 'the official TE packs get no sitemap entry');
+    const smNoDb = await (await worker.fetch(new Request(`${ORIGIN}/sitemap.xml`), { ...pageEnv, DB: undefined })).text();
+    assert.strictEqual(smNoDb, staticSitemap, 'without D1 the static sitemap is served');
+  }
+
   // 17i. EP2350_UI_URL overrides where share links point
   const pinned = await worker.fetch(
     new Request(`${ORIGIN}/mcp`, {
@@ -2313,7 +2359,7 @@ console.log('✓ Suite 16: Format guide, build and MCP panel verified');
   // 17j. Hosting config: Worker runs for /mcp and /api with the pack library's D1 database; the bundle stays out of the public assets
   const wrangler = fs.readFileSync(path.join(ROOT_DIR, 'wrangler.jsonc'), 'utf8');
   assert.ok(wrangler.includes('"main": "dist/_worker.js"'));
-  assert.ok(wrangler.includes('"run_worker_first": ["/mcp", "/mcp/*", "/api", "/api/*"]'));
+  assert.ok(wrangler.includes('"run_worker_first": ["/mcp", "/mcp/*", "/api", "/api/*", "/packs/*", "/sitemap.xml"]'));
   assert.ok(wrangler.includes('"binding": "DB"') && wrangler.includes('"database_id": "13ff380e-fa6c-449e-827b-d322e90b972b"'), 'The Worker must bind the pack library D1 database');
   assert.ok(!/TURNSTILE_SECRET_KEY"\s*:/.test(wrangler), 'The Turnstile secret must be a Worker secret, not a var');
   const { buildWorker } = await import(pathToFileURL(path.join(ROOT_DIR, 'scripts/build-worker.mjs')).href);
@@ -2481,7 +2527,7 @@ console.log('✓ Suite 19: Design system (colour tokens) verified');
   }
   const app = fs.readFileSync(path.join(srcDir, 'App.tsx'), 'utf8');
   assert.ok(app.includes('<Toast toast={toast} onDismiss={dismissToast} />'), 'App must render the Toast');
-  assert.strictEqual((app.match(/showToast\('error'/g) || []).length, 7, 'Connect, save (incl. not enough space on the mic), import and sample-load failures (not a WAV, cannot convert, no preview) must show an error toast');
+  assert.strictEqual((app.match(/showToast\('error'/g) || []).length, 8, 'Connect, save (incl. not enough space on the mic), import, sample-load failures (not a WAV, cannot convert, no preview) and an unknown pack page must show an error toast');
   assert.strictEqual((app.match(/showToast\('success'/g) || []).length, 7, 'Import, export copy, save to the mic, sending samples, converting a WAV, fitting the disk and a library submit must show a confirmation toast');
   const toast = fs.readFileSync(path.join(srcDir, 'components/Toast.tsx'), 'utf8');
   assert.ok(toast.includes("role={isError ? 'alert' : 'status'}"), 'Errors must be announced as alerts and confirmations as status');

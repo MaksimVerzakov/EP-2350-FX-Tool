@@ -1,5 +1,5 @@
 import React, { useRef, useState } from 'react';
-import { Download, ExternalLink, Plus, Search, Trash2, Upload } from 'lucide-react';
+import { Download, Plus, Search, Trash2, Upload } from 'lucide-react';
 import type { PackConfig } from '../types/config';
 import type { PackSelection } from '../utils/userPacks';
 import type { CommunityPack, CommunitySort } from '../utils/communityLibrary';
@@ -32,7 +32,6 @@ interface LibraryViewProps {
   yours: LibraryCard[];
   official: LibraryCard[];
   isDeviceConnected: boolean;
-  libraryUrl: string;
   /** Where the community pack API lives: '' for this site's own /api. */
   apiBase: string;
   /** Builds a card for a community pack (the app knows how to label it). */
@@ -154,19 +153,18 @@ const SORTS: Array<{ id: CommunitySort; label: string }> = [
 ];
 
 const CommunitySection: React.FC<{
-  libraryUrl: string;
   /** Where the community pack API lives: '' for this site's own /api. */
   apiBase: string;
   toCard: LibraryViewProps['toCommunityCard'];
   renderGrid: (cards: LibraryCard[]) => React.ReactNode;
-}> = ({ libraryUrl, apiBase, toCard, renderGrid }) => {
+}> = ({ apiBase, toCard, renderGrid }) => {
   const c = useCommunityPacks(apiBase);
   const message = (text: string) => <p className="font-mono text-te-sm uppercase text-te-muted">{text}</p>;
   return (
     <section className="flex flex-col gap-3" data-testid="community-packs">
       <div className="flex flex-wrap items-center gap-2">
         <div className="mr-auto">
-          <SectionTitle title="Community packs" note="from the Presets Library" />
+          <SectionTitle title="Community packs" note="shared by EP-2350 owners" />
         </div>
         <label className="h-8 w-full sm:w-[220px] flex items-center gap-1.5 px-2 border border-te-edge bg-te-field">
           <Search className="w-3.5 h-3.5 text-te-muted shrink-0" />
@@ -194,15 +192,6 @@ const CommunitySection: React.FC<{
             </button>
           ))}
         </div>
-        <a
-          href={libraryUrl}
-          target="_blank"
-          rel="noopener noreferrer"
-          title="Open the Presets Library website"
-          className="h-8 px-2 flex items-center gap-1 font-mono text-te-sm font-bold uppercase tracking-wider text-te-ink underline underline-offset-2 hover:text-te-accent"
-        >
-          Website <ExternalLink className="w-3 h-3" />
-        </a>
       </div>
 
       {c.status === 'loading' && message('Loading community packs…')}
@@ -244,7 +233,6 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
   yours,
   official,
   isDeviceConnected,
-  libraryUrl,
   apiBase,
   toCommunityCard,
   onOpen,
@@ -325,7 +313,7 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
             {renderGrid(official)}
           </section>
 
-          <CommunitySection libraryUrl={libraryUrl} apiBase={apiBase} toCard={toCommunityCard} renderGrid={renderGrid} />
+          <CommunitySection apiBase={apiBase} toCard={toCommunityCard} renderGrid={renderGrid} />
         </div>
       </div>
     </div>

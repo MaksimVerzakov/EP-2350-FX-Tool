@@ -1,8 +1,6 @@
 import { test, expect, type Page, type Route } from '@playwright/test';
 import { nav } from './helpers';
 
-const LIBRARY = 'https://library.ep2350.fans';
-
 const communityPack = {
   name: 'NIGHT BUS',
   presets: [
@@ -63,6 +61,10 @@ async function mockLibrary(
       const shown = q ? items.filter((i) => i.title.toLowerCase().includes(q)) : items;
       return json(route, 200, { items: shown, total: shown.length, libraryTotal: 2, limit: 24, offset: 0, sort: 'popular' });
     }
+    const item = /^\/api\/presets\/([\w-]+)$/.exec(url.pathname);
+    if (item && req.method() === 'GET') {
+      return item[1] === 'night-bus' ? json(route, 200, entry('night-bus', 'Night Bus', communityPack)) : json(route, 404, { error: 'Preset not found.' });
+    }
     if (url.pathname === '/api/presets' && req.method() === 'POST') {
       mock.submits.push(req.postDataJSON());
       return json(route, opts.submitStatus ?? 201, opts.submitBody ?? { id: 'my-new-pack', title: 'Broken Radio Pack' });
@@ -75,6 +77,22 @@ async function mockLibrary(
 const community = (page: Page) => page.getByTestId('community-packs');
 
 test.describe('Community packs in the Library', () => {
+  test("a pack's page (/packs/<id>) opens the pack in the editor and counts a use", async ({ page }) => {
+    const mock = await mockLibrary(page);
+    await page.goto('/packs/night-bus');
+    await expect(page.getByPlaceholder('PACK NAME')).toHaveValue('NIGHT BUS');
+    await expect(page).toHaveURL(/\/#\/editor$/);
+    expect(mock.uses).toEqual(['night-bus']);
+    await page.getByRole('navigation', { name: 'Main' }).getByRole('button', { name: 'LIBRARY' }).click();
+    await expect(page.getByTestId('library-view').getByRole('heading', { name: 'NIGHT BUS', exact: true })).toBeVisible();
+
+    // An unknown pack lands in the Library with a message
+    await page.goto('/packs/nope');
+    await expect(page.getByTestId('library-view')).toBeVisible();
+    await expect(page).toHaveURL(/\/#\/library$/);
+    await expect(page.getByText('Pack not found')).toBeVisible();
+  });
+
   test('lists library packs with author, uses and presets, without repeating the official ones', async ({ page }) => {
     await mockLibrary(page);
     await page.goto('/');
@@ -151,7 +169,7 @@ test.describe('Submit to library', () => {
     const dialog = await openDialog(page);
     await dialog.getByRole('button', { name: 'Submit' }).click();
     const link = dialog.getByRole('link', { name: /Broken Radio Pack/ });
-    await expect(link).toHaveAttribute('href', `${LIBRARY}/?preset=te-broken-radio`);
+    await expect(link).toHaveAttribute('href', '/packs/te-broken-radio');
     await dialog.getByRole('button', { name: 'Cancel' }).click();
     await expect(dialog).toHaveCount(0);
   });
