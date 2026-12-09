@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 /**
- * Builds the EP-2350 Presets Library Cloudflare Worker (`library/dist/_worker.js`)
- * from `library/worker/index.ts`. `library/wrangler.jsonc` points at it.
+ * Builds the retired library.ep2350.fans Worker (`library/dist/_worker.js`) from
+ * `library/worker/index.ts`: it only redirects to ep2350.fans. `library/wrangler.jsonc` points at it.
  */
 import fs from 'node:fs';
 import path from 'node:path';
@@ -21,7 +21,6 @@ export async function buildLibraryWorker(outDir = path.join(ROOT_DIR, 'library/d
     outFile: workerPath,
     platform: 'neutral'
   });
-  fs.writeFileSync(path.join(outDir, '.assetsignore'), '_worker.js\n', 'utf8');
   return { workerPath };
 }
 

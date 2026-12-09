@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * Generates an idempotent SQL seed file (`library/migrations/0002_seed_official_packs.sql` or a custom --out path)
+ * Generates an idempotent SQL seed file (`library/seed-official.sql` or a custom --out path)
  * for the 3 official Teenage Engineering EP-2350 preset packs in `packs/`.
  *
  * Usage:

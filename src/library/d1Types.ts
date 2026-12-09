@@ -41,7 +41,6 @@ export interface LibraryWorkerEnv {
   DB?: D1Database;
   ASSETS?: AssetFetcher;
   FX_TOOL_URL?: string;
-  LIBRARY_URL?: string;
   TURNSTILE_SITE_KEY?: string;
   TURNSTILE_SECRET_KEY?: string;
   USE_HASH_SALT?: string;

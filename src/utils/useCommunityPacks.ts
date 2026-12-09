@@ -5,7 +5,7 @@ const PAGE_SIZE = 24;
 
 export type CommunityStatus = 'loading' | 'ready' | 'error';
 
-/** Packs from the Presets Library: search, sort and paging. Loads when first used. */
+/** Community packs (ep2350.fans/api): search, sort and paging. Loads when first used. */
 export function useCommunityPacks(baseUrl: string) {
   const [query, setQuery] = useState('');
   const [debouncedQuery, setDebouncedQuery] = useState('');

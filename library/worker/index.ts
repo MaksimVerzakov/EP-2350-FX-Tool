@@ -1,55 +1,43 @@
-import type { LibraryWorkerEnv } from './d1Types';
-import { handleLibraryRequest } from './api';
-import {
-  enrichLibraryHtmlResponse,
-  handleLibraryLlmsTxt,
-  handleLibraryRobotsTxt,
-  handleLibrarySitemapXml,
-  resolveFxToolBaseUrl,
-  resolveLibraryBaseUrl
-} from './seo';
-
 /**
- * Cloudflare Worker entrypoint for the EP-2350 Presets Library.
- * Serves /api/* via D1 + shared hardware validator, dynamic SEO/GEO endpoints
- * (/robots.txt, /sitemap.xml, /llms.txt), and enriches / & /?preset=<id> HTML
- * with live pack metadata for search engines, social cards, and LLM crawlers.
+ * library.ep2350.fans is retired: the community packs live in the EP-2350 FX Tool at ep2350.fans.
+ * This Worker keeps the old addresses working and passes their search ranking on:
+ *   - /?preset=<id>      → 301 https://ep2350.fans/packs/<id>   (each pack's own page)
+ *   - /api/*             → 308 https://ep2350.fans/api/*         (same method and body, for old clients)
+ *   - /robots.txt, /sitemap.xml, /llms.txt → 301 the FX Tool's files
+ *   - anything else      → 301 https://ep2350.fans/
  */
+
+export interface RedirectEnv {
+  /** Where everything goes. Defaults to https://ep2350.fans. */
+  FX_TOOL_URL?: string;
+}
+
+const ID = /^[a-zA-Z0-9_-]{1,64}$/;
+
+export function redirectTarget(requestUrl: string, fxToolUrl = 'https://ep2350.fans'): { location: string; status: 301 | 308 } {
+  const url = new URL(requestUrl);
+  const base = fxToolUrl.replace(/\/+$/, '');
+  const pathname = url.pathname.replace(/\/+$/, '') || '/';
+
+  if (pathname === '/api' || pathname.startsWith('/api/')) {
+    return { location: `${base}${url.pathname}${url.search}`, status: 308 };
+  }
+  if (pathname === '/robots.txt' || pathname === '/sitemap.xml' || pathname === '/llms.txt') {
+    return { location: `${base}${pathname}`, status: 301 };
+  }
+  const preset = url.searchParams.get('preset');
+  if (pathname === '/' && preset && ID.test(preset)) {
+    return { location: `${base}/packs/${preset}`, status: 301 };
+  }
+  return { location: `${base}/`, status: 301 };
+}
+
 export default {
-  async fetch(request: Request, env: LibraryWorkerEnv = {}): Promise<Response> {
-    const url = new URL(request.url);
-    if (url.pathname === '/api' || url.pathname.startsWith('/api/')) {
-      return handleLibraryRequest(request, env, {
-        log: (entry) => console.log(JSON.stringify(entry))
-      });
-    }
-
-    const libraryBaseUrl = resolveLibraryBaseUrl(url, env);
-    const fxToolBaseUrl = resolveFxToolBaseUrl(env);
-
-    if (url.pathname === '/robots.txt' && (request.method === 'GET' || request.method === 'HEAD')) {
-      return handleLibraryRobotsTxt(libraryBaseUrl);
-    }
-    if (url.pathname === '/sitemap.xml' && (request.method === 'GET' || request.method === 'HEAD')) {
-      return handleLibrarySitemapXml(libraryBaseUrl, env.DB);
-    }
-    if (url.pathname === '/llms.txt' && (request.method === 'GET' || request.method === 'HEAD')) {
-      return handleLibraryLlmsTxt(libraryBaseUrl, fxToolBaseUrl, env.DB);
-    }
-
-    if (env.ASSETS) {
-      const assetRes = await env.ASSETS.fetch(request);
-      if (
-        (url.pathname === '/' || url.pathname === '/index.html') &&
-        (request.method === 'GET' || request.method === 'HEAD')
-      ) {
-        return enrichLibraryHtmlResponse(assetRes, url, env);
-      }
-      return assetRes;
-    }
-
-    return new Response('Not Found', { status: 404 });
+  async fetch(request: Request, env: RedirectEnv = {}): Promise<Response> {
+    const { location, status } = redirectTarget(request.url, env.FX_TOOL_URL);
+    return new Response(null, {
+      status,
+      headers: { Location: location, 'Access-Control-Allow-Origin': '*', 'Cache-Control': 'public, max-age=86400' }
+    });
   }
 };
-
-export { handleLibraryRequest };

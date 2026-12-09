@@ -1,39 +1,16 @@
 {
   "$schema": "../node_modules/wrangler/config-schema.json",
+  // library.ep2350.fans is retired: this Worker only redirects to ep2350.fans (see worker/index.ts).
+  // The community pack API and its D1 database moved to the main Worker (../wrangler.jsonc).
   "name": "ep-2350-presets-library",
-  // Built by `npm run build:library:worker` (scripts/build-library-worker.mjs from library/worker/index.ts).
+  // Built by `npm run build:library` (scripts/build-library-worker.mjs from library/worker/index.ts).
   "main": "dist/_worker.js",
   "compatibility_date": "2026-11-28",
-  // Static SPA assets + dynamic Worker routes (/api/*, SEO/GEO endpoints, and / HTML metadata enrichment).
-  "assets": {
-    "directory": "./dist",
-    "binding": "ASSETS",
-    "run_worker_first": ["/", "/robots.txt", "/sitemap.xml", "/llms.txt", "/api", "/api/*"]
-  },
-  // Create the D1 database once with:
-  //   npx wrangler d1 create ep-2350-presets-library
-  // then replace database_id below and apply migrations with:
-  //   npx wrangler d1 migrations apply ep-2350-presets-library --remote
-  "d1_databases": [
-    {
-      "binding": "DB",
-      "database_name": "ep-2350-presets-library",
-      "database_id": "13ff380e-fa6c-449e-827b-d322e90b972b",
-      "migrations_dir": "migrations"
-    }
-  ],
   "vars": {
-    "FX_TOOL_URL": "https://ep2350.fans",
-    "LIBRARY_URL": "https://library.ep2350.fans",
-    "TURNSTILE_SITE_KEY": "0x4AAAAAAGWf2InBrmFP4IEu"
+    "FX_TOOL_URL": "https://ep2350.fans"
   },
   "observability": {
     "enabled": true,
-    "head_sampling_rate": 1,
-    "traces": {
-      "enabled": true,
-      "head_sampling_rate": 1
-    }
-  },
-  "previews": {}
+    "head_sampling_rate": 1
+  }
 }

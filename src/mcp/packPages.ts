@@ -1,4 +1,4 @@
-import type { D1Database } from '../../library/worker/d1Types';
+import type { D1Database } from '../library/d1Types';
 import { encodePackToHash } from '../utils/presetUrl';
 
 /**

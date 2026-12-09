@@ -2,7 +2,7 @@ import { defineConfig, type Plugin } from 'vite';
 import react from '@vitejs/plugin-react';
 import path from 'node:path';
 import { resolveAppVersion } from './scripts/app-version.mjs';
-import { localLibraryApiPlugin } from './library/devApiPlugin';
+import { localLibraryApiPlugin } from './scripts/vite-library-api';
 
 const GEO_ASSET_PATHS = new Set(['/robots.txt', '/sitemap.xml', '/llms.txt', '/llms-full.txt']);
 

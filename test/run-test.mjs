@@ -137,7 +137,6 @@ const {
   CANONICAL_APP_URL,
   CANONICAL_GUIDE_URL,
   CANONICAL_MCP_URL,
-  PRESETS_LIBRARY_URL,
   LEGAL_PAGES_UPDATED,
   buildGeoAssets,
   renderRobotsTxt,
@@ -2361,6 +2360,7 @@ console.log('✓ Suite 16: Format guide, build and MCP panel verified');
   assert.ok(wrangler.includes('"main": "dist/_worker.js"'));
   assert.ok(wrangler.includes('"run_worker_first": ["/mcp", "/mcp/*", "/api", "/api/*", "/packs/*", "/sitemap.xml"]'));
   assert.ok(wrangler.includes('"binding": "DB"') && wrangler.includes('"database_id": "13ff380e-fa6c-449e-827b-d322e90b972b"'), 'The Worker must bind the pack library D1 database');
+  assert.ok(wrangler.includes('"migrations_dir": "migrations"') && fs.existsSync(path.join(ROOT_DIR, 'migrations/0001_init.sql')), 'D1 migrations live in migrations/');
   assert.ok(!/TURNSTILE_SECRET_KEY"\s*:/.test(wrangler), 'The Turnstile secret must be a Worker secret, not a var');
   const { buildWorker } = await import(pathToFileURL(path.join(ROOT_DIR, 'scripts/build-worker.mjs')).href);
   const builtDir = path.join(mcpDir, 'dist');
@@ -3367,8 +3367,8 @@ console.log('✓ Suite 28: Mic opens only while the handle is squeezed; samples 
   const llms = renderLlmsTxt();
   assert.ok(llms.startsWith('# EP-2350 FX Tool'), 'llms.txt must start with H1 title');
   assert.ok(
-    llms.includes(CANONICAL_MCP_URL) && llms.includes(PRESETS_LIBRARY_URL) && llms.includes(CANONICAL_GUIDE_URL),
-    'llms.txt must link MCP, Presets Library, and guide.html'
+    llms.includes(CANONICAL_MCP_URL) && !llms.includes('library.ep2350.fans') && llms.includes(CANONICAL_GUIDE_URL),
+    'llms.txt must link MCP and the guide, and not the retired library site'
   );
   for (const fxName of Object.keys(EFFECTS_REGISTRY)) {
     assert.ok(llms.includes(`\`${fxName}\``), `llms.txt must list effect ${fxName}`);
@@ -3419,18 +3419,13 @@ console.log('✓ Suite 28: Mic opens only while the handle is squeezed; samples 
     assert.ok(guideHtml.includes(`id="fx-${fxName.toLowerCase()}"`), `guide.html must render effect section for ${fxName}`);
   }
 
-  // Verify IndexNow verification key files match scripts/ping-indexnow.mjs on both apps
+  // Verify the IndexNow verification key file matches scripts/ping-indexnow.mjs
   const { INDEXNOW_KEY } = await import(pathToFileURL(path.join(ROOT_DIR, 'scripts/ping-indexnow.mjs')).href);
   assert.match(INDEXNOW_KEY, /^[a-f0-9]{32}$/, 'INDEXNOW_KEY must be a 32-char hex string');
   assert.strictEqual(
     fs.readFileSync(path.join(ROOT_DIR, `public/${INDEXNOW_KEY}.txt`), 'utf8').trim(),
     INDEXNOW_KEY,
     'FX Tool public IndexNow key file must match INDEXNOW_KEY'
-  );
-  assert.strictEqual(
-    fs.readFileSync(path.join(ROOT_DIR, `library/public/${INDEXNOW_KEY}.txt`), 'utf8').trim(),
-    INDEXNOW_KEY,
-    'Presets Library public IndexNow key file must match INDEXNOW_KEY'
   );
 }
 console.log('✓ Suite 29: SEO & GEO metadata, JSON-LD, OG image, IndexNow, robots.txt, sitemap.xml, llms.txt, llms-full.txt & guide.html verified');

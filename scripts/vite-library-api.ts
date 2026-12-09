@@ -2,31 +2,26 @@ import type { Plugin } from 'vite';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import { buildLibraryWorker } from '../scripts/build-library-worker.mjs';
+import { bundleTs } from './bundle-ts.mjs';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const ROOT_DIR = path.resolve(__dirname, '..');
 
-const MIGRATION_PATH = path.resolve(__dirname, 'migrations/0001_init.sql');
+const MIGRATION_PATH = path.resolve(ROOT_DIR, 'migrations/0001_init.sql');
 
 /**
- * Local dev middleware that mounts the real Library Worker API on `/api/*`
- * backed by an in-memory `node:sqlite` database seeded with the official packs
- * and example presets. Not included in production builds.
- * `seo` also answers the library site's own /robots.txt, /sitemap.xml and /llms.txt; the FX Tool
- * serves its own, so it mounts only /api.
+ * Local dev middleware that mounts the real community pack API (src/library/api.ts) on `/api/*`,
+ * backed by an in-memory `node:sqlite` database seeded with the official packs and example packs.
+ * Not included in production builds.
  */
-export function localLibraryApiPlugin({ seo = false }: { seo?: boolean } = {}): Plugin {
+export function localLibraryApiPlugin(): Plugin {
   return {
     name: 'ep2350-local-library-api',
     async configureServer(server) {
       const { DatabaseSync } = await import('node:sqlite');
       const cacheDir = path.resolve(ROOT_DIR, 'node_modules/.cache/ep2350-library-dev');
-      const { workerPath } = await buildLibraryWorker(cacheDir);
-      const workerMod = await import(`${pathToFileURL(workerPath).href}?t=${Date.now()}`);
-      const workerDefault = workerMod.default as {
-        fetch: (request: Request, env?: Record<string, unknown>) => Promise<Response>;
-      };
+      const { outFile } = await bundleTs({ rootDir: ROOT_DIR, entry: 'src/library/api.ts', outFile: path.join(cacheDir, 'api.mjs'), platform: 'node' });
+      const workerMod = await import(`${pathToFileURL(outFile).href}?t=${Date.now()}`);
       const handleLibraryRequest = workerMod.handleLibraryRequest as (
         request: Request,
         env?: Record<string, unknown>
@@ -201,12 +196,10 @@ export function localLibraryApiPlugin({ seo = false }: { seo?: boolean } = {}): 
         }
       }
 
-      const SEO_DEV_PATHS = new Set(['/robots.txt', '/sitemap.xml', '/llms.txt']);
       server.middlewares.use(async (req, res, next) => {
         const reqPath = (req.url || '').split('?')[0];
         const isApi = reqPath === '/api' || reqPath.startsWith('/api/');
-        const isSeo = seo && SEO_DEV_PATHS.has(reqPath);
-        if (!isApi && !isSeo) {
+        if (!isApi) {
           next();
           return;
         }
@@ -227,9 +220,7 @@ export function localLibraryApiPlugin({ seo = false }: { seo?: boolean } = {}): 
             headers,
             body: chunks.length > 0 ? Buffer.concat(chunks) : undefined
           });
-          const webRes = isSeo
-            ? await workerDefault.fetch(webReq, devEnv)
-            : await handleLibraryRequest(webReq, devEnv);
+          const webRes = await handleLibraryRequest(webReq, devEnv);
           res.statusCode = webRes.status;
           webRes.headers.forEach((value, key) => res.setHeader(key, value));
           const buf = Buffer.from(await webRes.arrayBuffer());

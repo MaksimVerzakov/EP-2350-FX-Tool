@@ -1,6 +1,6 @@
 import { MCP_PATH, handleMcpRequest } from './mcpServer';
-import { handleLibraryRequest } from '../../library/worker/api';
-import type { LibraryWorkerEnv } from '../../library/worker/d1Types';
+import { handleLibraryRequest } from '../library/api';
+import type { LibraryWorkerEnv } from '../library/d1Types';
 import { PACK_PATH, handlePackPage, handleSitemap } from './packPages';
 
 /**

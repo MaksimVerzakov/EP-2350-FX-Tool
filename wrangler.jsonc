@@ -11,13 +11,13 @@
     "binding": "ASSETS",
     "run_worker_first": ["/mcp", "/mcp/*", "/api", "/api/*", "/packs/*", "/sitemap.xml"]
   },
-  // Community packs: the same D1 database the Presets Library used (library/migrations).
+  // Community packs: the D1 database ep-2350-presets-library (schema in migrations/).
   "d1_databases": [
     {
       "binding": "DB",
       "database_name": "ep-2350-presets-library",
       "database_id": "13ff380e-fa6c-449e-827b-d322e90b972b",
-      "migrations_dir": "library/migrations"
+      "migrations_dir": "migrations"
     }
   ],
   // TURNSTILE_SECRET_KEY (and optionally USE_HASH_SALT) are secrets: npx wrangler secret put TURNSTILE_SECRET_KEY

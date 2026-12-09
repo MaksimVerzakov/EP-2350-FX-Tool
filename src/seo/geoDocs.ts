@@ -15,7 +15,6 @@ import { renderFormatGuide, TE_GUIDE_URL } from '../mcp/formatGuide';
 export const CANONICAL_APP_URL = 'https://ep2350.fans';
 export const CANONICAL_GUIDE_URL = `${CANONICAL_APP_URL}/guide`;
 export const CANONICAL_MCP_URL = `${CANONICAL_APP_URL}/mcp`;
-export const PRESETS_LIBRARY_URL = 'https://library.ep2350.fans';
 export const GITHUB_REPO_URL = 'https://github.com/MaksimVerzakov/EP-2350-FX-Tool';
 
 export interface GeoAsset {
@@ -124,7 +123,7 @@ export function renderLlmsTxt(canonicalUrl: string = CANONICAL_APP_URL): string 
     `- [EP-2350 FX Tool Guide (HTML)](${base}/guide): How to use the FX Tool: all ${effects.length} effects and their controls, BUS routing, limits, import/export, saving to the mic over USB-C, and MCP setup.`,
     `- [Complete EP-2350 config.json Reference](${base}/llms-full.txt): Full technical specification of every effect, parameter range, modulation depth, bus routing rule, and JSON example.`,
     `- [Remote MCP Server](${base}/mcp): Stateless Streamable HTTP MCP endpoint for Claude, ChatGPT, Claude Code, Cursor, and Gemini CLI.`,
-    `- [EP-2350 Community Presets Library](${PRESETS_LIBRARY_URL}/): Browse, search, open, and publish community 4-slot EP-2350 preset packs.`,
+    `- [Community Packs API](${base}/api/presets): JSON list of community 4-preset EP-2350 packs (search with \`q\`, sort with \`sort=popular|newest\`); each pack has its own page at \`${base}/packs/<id>\`.`,
     `- [GitHub Repository](${GITHUB_REPO_URL}): Open-source codebase, DSP engine, validator, and official preset packs.`,
     `- [Official Teenage Engineering EP-2350 Guide](${TE_GUIDE_URL}): Hardware overview and official documentation.`,
     '',
@@ -134,7 +133,7 @@ export function renderLlmsTxt(canonicalUrl: string = CANONICAL_APP_URL): string 
     '- **Real-Time Browser Auditioning**: Web Audio DSP engine modeled on the EP-2350 effects with interactive squeeze handle lever, shake trigger, sample trigger, built-in speech/samples, and custom WAV loading.',
     `- **Hardware Validator**: Checks strict JSON, 16-row hardware ceiling, single-instance limits (${singleInstance.join(', ')}), modulation targets/ranges, and required \`SAMPLE\` routing.`,
     '- **USB-C Hardware Sync**: Connect directly in Chrome or Edge via Web Serial (**Connect the mic**) for live parameter control and saving, or export `config.json` to copy onto the `fx-mic` USB disk.',
-    `- **Pack Library**: Your packs, the official Teenage Engineering packs and community packs from the [Presets Library](${PRESETS_LIBRARY_URL}/) in one view, with search and in-app submitting.`,
+    `- **Pack Library**: Your packs, the official Teenage Engineering packs and community packs shared by EP-2350 owners in one view (each with its own page at \`/packs/<id>\`), with search and in-app submitting.`,
     '- **Instant Account-Free Sharing**: Share full packs or single presets via `#pack=` and `#preset=` URLs.',
     '',
     '## Remote MCP Server for AI Assistants',
