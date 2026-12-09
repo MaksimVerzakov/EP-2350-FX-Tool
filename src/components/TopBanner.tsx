@@ -1,10 +1,9 @@
 import React from 'react';
-import { HelpCircle } from 'lucide-react';
 import { ThemeMode } from '../types/config';
 import { bottomBevelPoints, rightBevelPoints, useBlockWidth } from './useBlockWidth';
 import { themeColor } from '../theme/tokens';
 
-export type AppView = 'library' | 'editor' | 'samples';
+export type AppView = 'library' | 'editor' | 'samples' | 'help';
 
 interface TopBannerProps {
   theme: ThemeMode;
@@ -20,7 +19,8 @@ interface TopBannerProps {
 const TABS: { id: AppView; label: string; title: string }[] = [
   { id: 'library', label: 'LIBRARY', title: 'Find a pack, import one or start a new one' },
   { id: 'editor', label: 'EDITOR', title: 'Edit the open pack' },
-  { id: 'samples', label: 'SAMPLES', title: 'Load your own WAVs into the four sample slots' }
+  { id: 'samples', label: 'SAMPLES', title: 'Load your own WAVs into the four sample slots' },
+  { id: 'help', label: 'HELP', title: 'How the tool works: every effect, the buses, the mic and the AI connector' }
 ];
 
 export const TopBanner: React.FC<TopBannerProps> = ({
@@ -35,10 +35,10 @@ export const TopBanner: React.FC<TopBannerProps> = ({
   const [logoRef, logoW] = useBlockWidth<HTMLDivElement>();
 
   return (
-    <div className="w-full flex flex-col md:flex-row items-stretch sm:items-center md:items-start justify-between gap-0 sm:gap-4 pb-3 md:pb-0 md:h-[100px] select-none transition-colors">
+    <div className="w-full flex flex-col lg:flex-row items-stretch lg:items-center lg:items-start justify-between gap-0 lg:gap-4 pb-3 lg:pb-0 lg:h-[100px] select-none transition-colors">
       {/* 1. Iconic TE Modular Badge with Integrated [TING] [FX] Theme Switcher */}
-      <div className="w-full sm:w-auto flex flex-col items-start">
-        <div ref={logoRef} className="w-full sm:w-auto relative -left-[5px] -top-[5px] pr-[5px] pb-[5px]">
+      <div className="w-full lg:w-auto flex flex-col items-start">
+        <div ref={logoRef} className="w-full lg:w-auto relative -left-[5px] -top-[5px] pr-[5px] pb-[5px]">
           {/* 45° Axonometric Extruded 3D Bevels (Bottom & Right) */}
           <svg
             className="absolute inset-0 pointer-events-none"
@@ -81,7 +81,7 @@ export const TopBanner: React.FC<TopBannerProps> = ({
           </svg>
 
           {/* Front Modular Blocks: 10 x 3 grid cells of 25px (251px x 76px, borders on the grid lines) */}
-          <div className="relative z-10 flex w-full sm:w-[251px] h-[76px] border border-te-edge">
+          <div className="relative z-10 flex w-full lg:w-[251px] h-[76px] border border-te-edge">
             {/* Left [EP] Block (4 cells wide, 2 rows tall) */}
             <div className="w-[100px] h-full flex items-center justify-center relative border-r border-te-edge bg-te-accent">
               {/* 4 Corner Modular Circles */}
@@ -99,7 +99,7 @@ export const TopBanner: React.FC<TopBannerProps> = ({
             <div className="flex-1 min-w-0 h-full flex flex-col">
               {/* Row 1: [TING] and [FX] Theme Picker Blocks */}
               <div
-                className="h-[25px] grid grid-cols-2 sm:grid-cols-[75px_1fr] border-b border-te-edge"
+                className="h-[25px] grid grid-cols-2 lg:grid-cols-[75px_1fr] border-b border-te-edge"
                 role="group"
                 aria-label="Theme selector"
               >
@@ -198,7 +198,7 @@ export const TopBanner: React.FC<TopBannerProps> = ({
       {/* 2. Main navigation: the dock buttons that used to switch the right card, now switching the whole view */}
       <nav
         aria-label="Main"
-        className="flex items-end self-stretch md:self-auto md:h-[76px] mt-[19px] md:mt-0 md:mr-auto max-sm:relative max-sm:-left-[5px] max-sm:w-[calc(100%-5px)]"
+        className="flex items-end self-stretch lg:self-auto lg:h-[76px] mt-[19px] lg:mt-0 lg:mr-auto max-lg:relative max-lg:-left-[5px] max-lg:w-[calc(100%-5px)]"
       >
         {TABS.map((tab) => {
           const isActive = view === tab.id;
@@ -212,7 +212,7 @@ export const TopBanner: React.FC<TopBannerProps> = ({
               aria-current={isActive ? 'page' : undefined}
               aria-label={tab.label}
               title={disabled ? 'Connect the mic to manage its samples' : tab.title}
-              className={`te-dock-btn h-[30px] flex-1 md:flex-none md:w-[100px] px-[5px] flex items-center justify-center gap-[5px] font-mono text-te-sm font-bold tracking-normal uppercase bg-te-control text-te-ink cursor-pointer disabled:cursor-not-allowed disabled:text-te-muted ${
+              className={`te-dock-btn h-[30px] flex-1 lg:flex-none lg:w-[100px] px-[5px] flex items-center justify-center gap-[5px] font-mono text-te-sm font-bold tracking-normal uppercase bg-te-control text-te-ink cursor-pointer disabled:cursor-not-allowed disabled:text-te-muted ${
                 isActive ? 'te-dock-btn--pressed z-0' : 'z-10 hover:brightness-105'
               }`}
             >
@@ -227,19 +227,9 @@ export const TopBanner: React.FC<TopBannerProps> = ({
         })}
       </nav>
 
-      {/* 3. Right group: Device Connector block ("Plug in") + Help */}
-      <div className="w-full sm:w-auto mt-[19px] md:mt-0 flex flex-row items-stretch sm:items-start gap-[19px] max-sm:w-[calc(100%-5px)] sm:mr-[5px]">
-        <div className="flex-1 sm:flex-none">{deviceConnector}</div>
-        {/* Help is the guide: one static page that search engines can index. */}
-        <a
-          href="guide"
-          data-testid="help-button"
-          title="How the library, editor, mic and AI connector work, and every effect"
-          className="te-dock-btn relative -top-[5px] -left-[5px] w-[76px] h-[76px] shrink-0 flex flex-col items-center justify-center gap-1 bg-te-control text-te-ink hover:brightness-105 font-mono text-te-sm font-bold uppercase"
-        >
-          <HelpCircle className="w-5 h-5" />
-          Help
-        </a>
+      {/* 3. Right group: Device Connector block ("Plug in") */}
+      <div className="w-full lg:w-auto mt-[19px] lg:mt-0 flex flex-row items-stretch lg:items-start gap-[19px] lg:mr-[5px]">
+        <div className="flex-1 lg:flex-none">{deviceConnector}</div>
       </div>
     </div>
   );

@@ -1,6 +1,5 @@
 import { EFFECTS_REGISTRY, MAX_EFFECTS_PER_PRESET } from '../constants/effectsRegistry';
 import { renderFormatGuide, TE_GUIDE_URL } from '../mcp/formatGuide';
-import { renderGuideHtml } from './guidePage';
 
 /**
  * Generates crawlable SEO and GEO (Generative Engine Optimization) files for the FX Tool:
@@ -8,7 +7,6 @@ import { renderGuideHtml } from './guidePage';
  *   - sitemap.xml
  *   - llms.txt       (concise index following llmstxt.org)
  *   - llms-full.txt  (complete EP-2350 config.json specification from renderFormatGuide)
- *   - guide.html     (static crawlable guide: effects, BUS, limits, import/export, connecting, MCP)
  *
  * All effect metadata and config rules are derived directly from EFFECTS_REGISTRY and
  * src/mcp/formatGuide.ts so published documentation can never drift from the editor.
@@ -171,16 +169,6 @@ export function renderLlmsFullTxt(canonicalUrl: string = CANONICAL_APP_URL): str
   ].join('\n');
 }
 
-export function renderGuidePage(canonicalUrl: string = CANONICAL_APP_URL): string {
-  const base = canonicalUrl.replace(/\/+$/, '');
-  return renderGuideHtml({
-    canonicalAppUrl: base,
-    mcpUrl: `${base}/mcp`,
-    libraryUrl: PRESETS_LIBRARY_URL,
-    githubUrl: GITHUB_REPO_URL
-  });
-}
-
 export function buildGeoAssets(canonicalUrl: string = CANONICAL_APP_URL): GeoAsset[] {
   return [
     {
@@ -202,11 +190,6 @@ export function buildGeoAssets(canonicalUrl: string = CANONICAL_APP_URL): GeoAss
       fileName: 'llms-full.txt',
       contentType: 'text/plain; charset=utf-8',
       source: renderLlmsFullTxt(canonicalUrl)
-    },
-    {
-      fileName: 'guide.html',
-      contentType: 'text/html; charset=utf-8',
-      source: renderGuidePage(canonicalUrl)
     }
   ];
 }

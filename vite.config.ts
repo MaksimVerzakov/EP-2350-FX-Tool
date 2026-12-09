@@ -4,9 +4,7 @@ import path from 'node:path';
 import { resolveAppVersion } from './scripts/app-version.mjs';
 import { localLibraryApiPlugin } from './library/devApiPlugin';
 
-const GEO_ASSET_PATHS = new Set(['/robots.txt', '/sitemap.xml', '/llms.txt', '/llms-full.txt', '/guide.html', '/guide']);
-/** Extensionless URLs served from a generated file, as Cloudflare and GitHub Pages do in production. */
-const GEO_ASSET_ALIASES: Record<string, string> = { '/guide': '/guide.html' };
+const GEO_ASSET_PATHS = new Set(['/robots.txt', '/sitemap.xml', '/llms.txt', '/llms-full.txt']);
 
 /**
  * Serves SEO/GEO discovery files (robots.txt, sitemap.xml, llms.txt, llms-full.txt) in `vite dev`
@@ -19,14 +17,19 @@ function serveDevGeoPlugin(): Plugin {
     configureServer(server) {
       server.middlewares.use(async (req, res, next) => {
         const reqPath = (req.url || '/').split('?')[0];
+        // /guide is the app's HELP tab; production pre-renders it (scripts/build-worker.mjs), dev serves the app.
+        if (reqPath === '/guide' || reqPath === '/guide/') {
+          req.url = '/';
+          next();
+          return;
+        }
         if (!GEO_ASSET_PATHS.has(reqPath)) {
           next();
           return;
         }
         try {
           const { buildGeoAssets } = await server.ssrLoadModule('/src/seo/geoDocs.ts');
-          const filePath = GEO_ASSET_ALIASES[reqPath] ?? reqPath;
-          const asset = buildGeoAssets().find((a: { fileName: string }) => `/${a.fileName}` === filePath);
+          const asset = buildGeoAssets().find((a: { fileName: string }) => `/${a.fileName}` === reqPath);
           if (!asset) {
             next();
             return;

@@ -1,18 +1,29 @@
 import type { AppView } from '../components/TopBanner';
 
 /**
- * Views live in the hash (`#/library`, `#/editor`, `#/samples`) so they work the same on
- * the Cloudflare Worker and the static GitHub Pages copy, which has no server-side routes.
- * Share links (`#pack=` / `#preset=`) use the hash too and always open the editor.
+ * Where each view lives in the URL:
+ *   - HELP is a real path, `/guide`, so search engines index it (the build pre-renders it, see
+ *     scripts/build-worker.mjs). On that path the hash is a section anchor (`/guide#effects`).
+ *   - The working views live in the hash on the app root (`#/library`, `#/editor`, `#/samples`):
+ *     they have nothing to index. Share links (`#pack=` / `#preset=`) open the editor.
+ * Paths are kept relative to the app root, so the GitHub Pages copy under /EP-2350-FX-Tool/ works too.
  */
-const VIEWS: readonly AppView[] = ['library', 'editor', 'samples'];
+const HASH_VIEWS: readonly AppView[] = ['library', 'editor', 'samples'];
 
 export const isSharePayloadHash = (hash: string) => /^#(pack|preset)=/.test(hash);
+
+export const isGuidePath = (pathname: string) => /\/guide\/?$/.test(pathname);
+
+/** The app root for the current path: `/` on ep2350.fans, `/EP-2350-FX-Tool/` on GitHub Pages. */
+export const appRootPath = (pathname: string) => pathname.replace(/guide\/?$/, '').replace(/[^/]*$/, '') || '/';
 
 export function viewFromHash(hash: string): AppView | null {
   if (isSharePayloadHash(hash)) return 'editor';
   const m = /^#\/([a-z]+)\/?$/.exec(hash);
-  return m && (VIEWS as readonly string[]).includes(m[1]) ? (m[1] as AppView) : null;
+  return m && (HASH_VIEWS as readonly string[]).includes(m[1]) ? (m[1] as AppView) : null;
 }
+
+export const viewFromLocation = (pathname: string, hash: string): AppView | null =>
+  isGuidePath(pathname) ? 'help' : viewFromHash(hash);
 
 export const hashForView = (view: AppView) => `#/${view}`;
