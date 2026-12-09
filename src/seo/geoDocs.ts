@@ -65,24 +65,41 @@ export function renderRobotsTxt(canonicalUrl: string = CANONICAL_APP_URL): strin
   ].join('\n');
 }
 
-export function renderSitemapXml(canonicalUrl: string = CANONICAL_APP_URL): string {
+/** The legal pages' "Last updated" dates. Bump with the page. */
+export const LEGAL_PAGES_UPDATED: Record<'privacy' | 'terms', string> = {
+  privacy: '2026-12-08',
+  terms: '2026-12-03'
+};
+
+/**
+ * The app's views live in the URL hash (`#/library`, `#/editor`), which search engines ignore, so the
+ * sitemap lists only real pages. `lastmod` for the app and the guide is the build date: both are
+ * rebuilt on every deploy.
+ */
+export function renderSitemapXml(
+  canonicalUrl: string = CANONICAL_APP_URL,
+  buildDate: string = new Date().toISOString().slice(0, 10)
+): string {
   const base = canonicalUrl.replace(/\/+$/, '');
   return [
     '<?xml version="1.0" encoding="UTF-8"?>',
     '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">',
     '  <url>',
     `    <loc>${base}/</loc>`,
+    `    <lastmod>${buildDate}</lastmod>`,
     '    <changefreq>weekly</changefreq>',
     '    <priority>1.0</priority>',
     '  </url>',
     '  <url>',
     `    <loc>${base}/guide</loc>`,
+    `    <lastmod>${buildDate}</lastmod>`,
     '    <changefreq>weekly</changefreq>',
     '    <priority>0.9</priority>',
     '  </url>',
-    ...['privacy', 'terms'].flatMap((page) => [
+    ...(['privacy', 'terms'] as const).flatMap((page) => [
       '  <url>',
       `    <loc>${base}/${page}/</loc>`,
+      `    <lastmod>${LEGAL_PAGES_UPDATED[page]}</lastmod>`,
       '    <changefreq>yearly</changefreq>',
       '    <priority>0.2</priority>',
       '  </url>'
@@ -119,6 +136,7 @@ export function renderLlmsTxt(canonicalUrl: string = CANONICAL_APP_URL): string 
     '- **Real-Time Browser Auditioning**: Web Audio DSP engine modeled on the EP-2350 effects with interactive squeeze handle lever, shake trigger, sample trigger, built-in speech/samples, and custom WAV loading.',
     `- **Hardware Validator**: Checks strict JSON, 16-row hardware ceiling, single-instance limits (${singleInstance.join(', ')}), modulation targets/ranges, and required \`SAMPLE\` routing.`,
     '- **USB-C Hardware Sync**: Connect directly in Chrome or Edge via Web Serial (**Connect the mic**) for live parameter control and saving, or export `config.json` to copy onto the `fx-mic` USB disk.',
+    `- **Pack Library**: Your packs, the official Teenage Engineering packs and community packs from the [Presets Library](${PRESETS_LIBRARY_URL}/) in one view, with search and in-app submitting.`,
     '- **Instant Account-Free Sharing**: Share full packs or single presets via `#pack=` and `#preset=` URLs.',
     '',
     '## Remote MCP Server for AI Assistants',

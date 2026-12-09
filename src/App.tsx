@@ -6,7 +6,6 @@ import { serializeToConfigJson } from './utils/serializer';
 import { parseConfigJson } from './utils/parser';
 import { decodeHashPayload } from './utils/presetUrl';
 import { hashForView, isSharePayloadHash, viewFromHash } from './utils/viewRoute';
-import { HelpView } from './components/HelpView';
 import { Ep2350SerialClient, ep2350Serial } from './utils/webSerial';
 import { createMultiTabGuard } from './utils/tabGuard';
 import {
@@ -1060,9 +1059,7 @@ export const App: React.FC = () => {
           }
         />
 
-        {view === 'help' ? (
-          <HelpView isDeviceConnected={isDeviceConnected} onChangeView={setView} />
-        ) : view === 'library' ? (
+        {view === 'library' ? (
           <LibraryView
             yours={libraryYours}
             official={libraryOfficial}

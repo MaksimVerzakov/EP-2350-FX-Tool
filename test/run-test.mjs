@@ -139,6 +139,7 @@ const {
   CANONICAL_GUIDE_URL,
   CANONICAL_MCP_URL,
   PRESETS_LIBRARY_URL,
+  LEGAL_PAGES_UPDATED,
   buildGeoAssets,
   renderRobotsTxt,
   renderSitemapXml,
@@ -702,8 +703,8 @@ assert.ok(
   topBannerSrc.includes('aria-label="Main"') &&
     ["'LIBRARY'", "'EDITOR'", "'SAMPLES'"].every((t) => topBannerSrc.includes(t)) &&
     topBannerSrc.includes('deviceConnector') &&
-    topBannerSrc.includes("onChangeView('help')"),
-  'Top bar must have the main navigation, the connector slot and a Help button that opens the Help view'
+    /<a\s+href="guide"[\s\S]*?data-testid="help-button"/.test(topBannerSrc),
+  'Top bar must have the main navigation, the connector slot and a Help link to the guide'
 );
 const libraryViewSrc = fs.readFileSync(path.join(ROOT_DIR, 'src/components/LibraryView.tsx'), 'utf8');
 assert.ok(
@@ -2120,11 +2121,9 @@ console.log('✓ Suite 15: Verbose validation (exact path, message, fix) and pla
   assert.ok(!fs.readFileSync(path.join(ROOT_DIR, 'vite.config.ts'), 'utf8').includes('__mcp_sync'));
   assert.ok(!appSrc.includes('__mcp_sync'), 'App.tsx has no MCP live-push bridge');
 
-  // 16e. The Help view explains how to connect an AI (MCP) and links the full guide
-  const helpSrc = fs.readFileSync(path.join(ROOT_DIR, 'src/components/HelpView.tsx'), 'utf8');
-  for (const needle of ['HOW IT WORKS', 'HOW TO CONNECT', 'DEFAULT_MCP_URL', '/mcp', 'href="guide"']) {
-    assert.ok(helpSrc.includes(needle), `HelpView.tsx must contain ${needle}`);
-  }
+  // 16e. Help is the guide (one indexable page): no separate in-app Help view
+  assert.ok(!fs.existsSync(path.join(ROOT_DIR, 'src/components/HelpView.tsx')), 'There must be no in-app Help view next to /guide');
+  assert.ok(!appSrc.includes("'help'"), 'App.tsx must not have a help view');
 }
 console.log('✓ Suite 16: Format guide, build and MCP panel verified');
 
@@ -2390,7 +2389,6 @@ console.log('✓ Suite 17: Remote MCP server (Streamable HTTP) and Cloudflare Wo
   const titleStyle = 'font-te-bold text-te-md uppercase tracking-tight';
   const ledgerSrc = fs.readFileSync(path.join(ROOT_DIR, 'src/components/PresetLedger.tsx'), 'utf8');
   assert.ok(ledgerSrc.split(titleStyle).length - 1 >= 6, 'effect, modulation and empty-state titles must use the shared title style');
-  assert.ok(fs.readFileSync(path.join(ROOT_DIR, 'src/components/HelpView.tsx'), 'utf8').includes(titleStyle), 'Help card titles must use the shared title style');
 
   // 18d. Only the web fonts that are used: IBM Plex Mono 400, 700 and 400 italic; no Inter
   const indexHtml = fs.readFileSync(path.join(ROOT_DIR, 'index.html'), 'utf8');
@@ -2434,7 +2432,7 @@ console.log('✓ Suite 18: Design system (type scale and font roles) verified');
   // 19c. UI components pick colours with tokens, not TING/FX ternaries over raw colours
   // (MicDevice is a drawing of the hardware and keeps its own illustration colours)
   const ternary = /isTing\s*\?\s*(['`])((?:(?!\1).)*?)\1\s*:\s*\1((?:(?!\1).)*?)\1/gs;
-  for (const name of ['App.tsx', 'components/PresetLedger.tsx', 'components/TopBanner.tsx', 'components/HelpView.tsx', 'components/DeviceConnector.tsx', 'components/AudioPlayerCompact.tsx', 'components/MultiTabBanner.tsx']) {
+  for (const name of ['App.tsx', 'components/PresetLedger.tsx', 'components/TopBanner.tsx', 'components/DeviceConnector.tsx', 'components/AudioPlayerCompact.tsx', 'components/MultiTabBanner.tsx']) {
     const src = fs.readFileSync(path.join(ROOT_DIR, 'src', name), 'utf8');
     const colourTernaries = [...src.matchAll(ternary)].filter((m) => /#[0-9a-fA-F]{6}/.test(m[2] + m[3])).map((m) => m[0].replace(/\s+/g, ' ').slice(0, 80));
     assert.deepStrictEqual(colourTernaries, [], `${name} must use colour tokens instead of TING/FX ternaries`);
@@ -3275,11 +3273,17 @@ console.log('✓ Suite 28: Mic opens only while the handle is squeezed; samples 
   assert.ok(robots.includes(`Sitemap: ${CANONICAL_APP_URL}/sitemap.xml`), 'robots.txt must declare sitemap URL');
 
   const sitemap = renderSitemapXml();
+  assert.ok(renderSitemapXml(CANONICAL_APP_URL, '2026-01-02').includes(`<loc>${CANONICAL_GUIDE_URL}</loc>\n    <lastmod>2026-01-02</lastmod>`), 'sitemap.xml must give the guide a lastmod');
+  assert.ok(!sitemap.includes('#'), 'sitemap.xml must not list hash routes (search engines ignore them)');
   assert.ok(sitemap.includes(`<loc>${CANONICAL_APP_URL}/</loc>`), 'sitemap.xml must list the canonical homepage');
   assert.ok(sitemap.includes(`<loc>${CANONICAL_GUIDE_URL}</loc>`), 'sitemap.xml must list the guide (/guide)');
   for (const page of ['privacy', 'terms']) {
     assert.ok(sitemap.includes(`<loc>${CANONICAL_APP_URL}/${page}/</loc>`), `sitemap.xml must list /${page}/`);
     const html = fs.readFileSync(path.join(ROOT_DIR, 'public', page, 'index.html'), 'utf8');
+    const updated = /Last updated (\d{1,2} \w+ \d{4})/.exec(html);
+    assert.ok(updated, `public/${page}/index.html must show a "Last updated" date`);
+    const d = new Date(`${updated[1]} UTC`);
+    assert.strictEqual(LEGAL_PAGES_UPDATED[page], d.toISOString().slice(0, 10), `sitemap lastmod for /${page}/ must match its "Last updated" date`);
     assert.ok(html.startsWith('<!doctype html>') && html.includes('../legal.css'), `public/${page}/index.html must be a styled page`);
     assert.ok(html.includes('github.com/MaksimVerzakov/EP-2350-FX-Tool/issues'), `${page} page must give a contact`);
   }
@@ -3322,9 +3326,13 @@ console.log('✓ Suite 28: Mic opens only while the handle is squeezed; samples 
   assert.ok(guideLd['@graph'].some((n) => n['@type'] === 'BreadcrumbList'), 'guide.html JSON-LD must include BreadcrumbList');
   // FAQPage needs its questions visible on the page; the guide has no FAQ section, so it must not claim one.
   assert.ok(!guideLd['@graph'].some((n) => n['@type'] === 'FAQPage'), 'guide.html must not declare FAQPage JSON-LD');
-  for (const id of ['effects', 'bus', 'limits', 'import-export', 'connect', 'mcp']) {
+  for (const id of ['views', 'effects', 'bus', 'limits', 'import-export', 'connect', 'mcp']) {
     assert.ok(guideHtml.includes(`id="${id}"`), `guide.html must have the ${id} section`);
   }
+  for (const label of ['SUBMIT TO LIBRARY', 'SAVE TO MIC', 'EJECT', 'HELP']) {
+    assert.ok(guideHtml.includes(`<b>${label}</b>`), `guide.html must name the ${label} button the app has`);
+  }
+  assert.ok(!/PUBLISH PACK|share button|SAMPLES<\/b> tab/.test(guideHtml), 'guide.html must not describe controls the app no longer has');
   assert.ok(!/id="(rules|example|scales|modulations|faq)"/.test(guideHtml), 'guide.html must not bring back the config.json format sections');
   assert.ok(/eyebrow">Unofficial/.test(guideHtml) && guideHtml.replace(/\s+/g, ' ').includes('not made by, affiliated with or endorsed by Teenage Engineering'), 'guide.html must say near the top that it is unofficial and not affiliated with Teenage Engineering');
   for (const fxName of Object.keys(EFFECTS_REGISTRY)) {

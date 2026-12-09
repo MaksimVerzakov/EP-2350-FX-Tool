@@ -173,22 +173,12 @@ test.describe('EP-2350 FX Tool Smoke Tests', () => {
     await expect(header.getByRole('button', { name: 'Submit to library' })).toBeVisible();
     await expect(header.getByRole('button', { name: 'Save to the mic' })).toBeDisabled();
 
-    const help = page.getByRole('button', { name: 'Help', exact: true });
-    await help.click();
-    await expect(help).toHaveAttribute('aria-current', 'page');
-    const view = page.getByTestId('help-view');
-    await expect(view).toContainText('HOW IT WORKS');
-    await expect(view).toContainText('HOW TO CONNECT');
-    await expect(view.getByTestId('mcp-url').locator('code')).toHaveText(/^http:\/\/[^/]+\/mcp$/);
-    await expect(view.getByRole('button', { name: 'Needs the mic' })).toBeDisabled();
-
-    // Cards jump to their view; the full guide is one link away
-    await view.getByRole('button', { name: 'Open library' }).click();
-    await expect(page.getByTestId('library-view')).toBeVisible();
-    await help.click();
-    await page.getByRole('link', { name: /Full guide/ }).click();
+    // HELP opens the guide: one static, indexable page with the views, the mic and MCP setup
+    await page.getByRole('link', { name: 'Help', exact: true }).click();
     await expect(page).toHaveURL(/\/guide$/);
     await expect(page).toHaveTitle(/EP-2350 FX Tool Guide/i);
+    await expect(page.locator('#views')).toContainText('Library');
+    await expect(page.locator('#mcp')).toContainText('/mcp');
   });
 
   test('each view has its own address, and Back returns to the previous view', async ({ page }) => {
@@ -196,19 +186,14 @@ test.describe('EP-2350 FX Tool Smoke Tests', () => {
     await expect(page).toHaveURL(/#\/library$/);
     await nav(page, 'EDITOR');
     await expect(page).toHaveURL(/#\/editor$/);
-    await page.getByRole('button', { name: 'Help', exact: true }).click();
-    await expect(page).toHaveURL(/#\/help$/);
-
-    await page.goBack();
-    await expect(page.getByTestId('pack-header')).toBeVisible();
     await page.goBack();
     await expect(page.getByTestId('library-view')).toBeVisible();
 
     // A view's address opens it directly, also after a reload
-    await page.goto('/#/help');
-    await expect(page.getByTestId('help-view')).toBeVisible();
+    await page.goto('/#/editor');
+    await expect(page.getByTestId('pack-header')).toBeVisible();
     await page.reload();
-    await expect(page.getByTestId('help-view')).toBeVisible();
+    await expect(page.getByTestId('pack-header')).toBeVisible();
 
     // SAMPLES needs the mic, so its address falls back to the Library
     await page.goto('/#/samples');
