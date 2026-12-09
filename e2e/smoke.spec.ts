@@ -184,10 +184,13 @@ test.describe('EP-2350 FX Tool Smoke Tests', () => {
     await expect(help.getByTestId('mcp-url').locator('code')).toHaveText(/^http:\/\/[^/]+\/mcp$/);
     await expect(help.getByRole('button', { name: 'Needs the mic' })).toBeDisabled();
 
-    // Contents links scroll within the guide and keep the HELP tab
-    await help.getByRole('link', { name: /AI design/ }).click();
+    // Contents float beside the guide: links scroll within it, keep the HELP tab and mark the section
+    const contents = page.getByTestId('help-contents');
+    await contents.getByRole('link', { name: /AI design/ }).click();
     await expect(page).toHaveURL(/\/guide#mcp$/);
     await expect(help.locator('#mcp')).toBeInViewport();
+    await expect(contents).toBeInViewport();
+    await expect(contents.locator('[aria-current="location"]')).toContainText('AI design');
     await expect(tabs.getByRole('button', { name: 'HELP' })).toHaveAttribute('aria-current', 'page');
 
     // Buttons in the guide jump to their tab

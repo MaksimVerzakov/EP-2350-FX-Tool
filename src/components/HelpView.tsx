@@ -210,7 +210,7 @@ const CopyField: React.FC<{ label: string; value: string; testId?: string }> = (
 };
 
 /** In-page links (contents, effect chips, section #) scroll to their section without changing the view. */
-function handleInPageLink(e: React.MouseEvent<HTMLDivElement>) {
+function handleInPageLink(e: React.MouseEvent<HTMLElement>) {
   const a = (e.target as HTMLElement).closest('a');
   const href = a?.getAttribute('href');
   if (!href?.startsWith('#')) return;
@@ -222,6 +222,32 @@ function handleInPageLink(e: React.MouseEvent<HTMLDivElement>) {
 }
 
 export const HelpView: React.FC<HelpViewProps> = ({ isDeviceConnected, onChangeView, mcpUrl }) => {
+  // The section being read, highlighted in the contents: the last one whose top has passed the upper third
+  const [activeId, setActiveId] = useState<string>(HELP_SECTIONS[0].id);
+  useEffect(() => {
+    let ticking = false;
+    const mark = () => {
+      ticking = false;
+      const line = window.innerHeight / 3;
+      const atEnd = window.innerHeight + window.scrollY >= document.documentElement.scrollHeight - 2;
+      let current: string = HELP_SECTIONS[0].id;
+      for (const sec of HELP_SECTIONS) {
+        const el = document.getElementById(sec.id);
+        if (el && el.getBoundingClientRect().top <= line) current = sec.id;
+      }
+      setActiveId(atEnd ? HELP_SECTIONS[HELP_SECTIONS.length - 1].id : current);
+    };
+    const onScroll = () => {
+      if (!ticking) {
+        ticking = true;
+        requestAnimationFrame(mark);
+      }
+    };
+    mark();
+    window.addEventListener('scroll', onScroll, { passive: true });
+    return () => window.removeEventListener('scroll', onScroll);
+  }, []);
+
   // Opened at /guide#section: go to that section once the view is on screen
   useEffect(() => {
     const id = window.location.hash.slice(1);
@@ -238,7 +264,56 @@ export const HelpView: React.FC<HelpViewProps> = ({ isDeviceConnected, onChangeV
     'self-start h-8 px-3 border border-te-edge bg-te-ink text-white font-mono text-te-sm font-bold uppercase tracking-wider hover:bg-te-ink-hover cursor-pointer disabled:cursor-not-allowed disabled:bg-te-face disabled:text-te-muted disabled:border-te-line-strong';
 
   return (
-    <div className="te-bevel-frame w-full" data-testid="help-view">
+    <div
+      className="flex flex-col lg:flex-row items-stretch lg:items-start justify-between gap-[25px] w-full"
+      data-testid="help-view"
+      onClick={handleInPageLink}
+    >
+      {/* Contents: floats beside the guide on wide screens, like the mic beside the FX card in the editor */}
+      <aside className="w-full lg:w-[275px] shrink-0 lg:sticky lg:top-4 self-start">
+        <nav aria-label="Guide sections" className="te-bevel-frame w-full" data-testid="help-contents">
+          <div className="relative z-10 bg-te-surface border border-te-edge flex flex-col">
+            <span className="bg-te-header border-b border-te-edge px-3 py-2 font-mono text-te-sm font-bold uppercase tracking-wider text-white">
+              Contents
+            </span>
+            <ol className="flex flex-col py-1">
+              {HELP_SECTIONS.map((s, i) => {
+                const isActive = activeId === s.id;
+                return (
+                  <li key={s.id}>
+                    <a
+                      href={`#${s.id}`}
+                      aria-current={isActive ? 'location' : undefined}
+                      className={`flex gap-2 px-3 py-1 font-mono text-te-sm no-underline border-l-2 ${
+                        isActive ? 'border-te-accent bg-te-face text-te-ink font-bold' : 'border-transparent text-te-ink hover:text-te-accent-deep'
+                      }`}
+                    >
+                      <span className="text-te-accent font-bold">{pad2(i + 1)}</span>
+                      {s.short}
+                    </a>
+                  </li>
+                );
+              })}
+            </ol>
+            <div className="border-t border-te-rule px-3 py-2 flex flex-col gap-1.5">
+              <span className="font-mono text-te-xs font-bold uppercase tracking-wider text-te-muted">Jump to effect</span>
+              <div className="flex flex-wrap gap-1">
+                {effects.map((e) => (
+                  <a
+                    key={e.type}
+                    href={`#fx-${e.type.toLowerCase()}`}
+                    className="px-1.5 py-px border border-te-line-strong font-mono text-te-xs uppercase text-te-ink hover:border-te-edge no-underline"
+                  >
+                    {e.type}
+                  </a>
+                ))}
+              </div>
+            </div>
+          </div>
+        </nav>
+      </aside>
+
+      <div className="te-bevel-frame flex-1 min-w-0 max-w-[756px] w-full">
       <div className="te-ledger-card w-full flex flex-col relative z-10">
         <div className="bg-te-header border-b border-te-edge px-3 py-2 flex flex-wrap items-center gap-2 min-h-[48px]">
           <h1 className="font-mono text-te-md font-bold uppercase tracking-wider text-white mr-auto">Help</h1>
@@ -252,9 +327,9 @@ export const HelpView: React.FC<HelpViewProps> = ({ isDeviceConnected, onChangeV
           </a>
         </div>
 
-        <div className="flex flex-col gap-[25px] p-4 sm:p-5 bg-te-canvas" onClick={handleInPageLink}>
-          {/* Intro and contents */}
-          <div className="grid grid-cols-1 md:grid-cols-[1fr_280px] gap-[25px]">
+        <div className="flex flex-col gap-[25px] p-4 sm:p-5 bg-te-canvas">
+          {/* Intro */}
+          <div>
             <div className={cardClass}>
               <p className="font-mono text-te-xs font-bold uppercase tracking-wider text-te-accent-deep">
                 Unofficial · for the Teenage Engineering EP-2350 (Ting)
@@ -286,31 +361,6 @@ export const HelpView: React.FC<HelpViewProps> = ({ isDeviceConnected, onChangeV
                 ))}
               </dl>
             </div>
-            <nav aria-label="Guide sections" className={cardClass}>
-              <span className="font-mono text-te-xs font-bold uppercase tracking-wider text-te-muted">Contents</span>
-              <ol className="flex flex-col gap-0.5">
-                {HELP_SECTIONS.map((s, i) => (
-                  <li key={s.id}>
-                    <a href={`#${s.id}`} className="flex gap-2 font-mono text-te-sm text-te-ink hover:text-te-accent-deep no-underline">
-                      <span className="text-te-accent font-bold">{pad2(i + 1)}</span>
-                      {s.short}
-                    </a>
-                  </li>
-                ))}
-              </ol>
-              <span className="pt-1 font-mono text-te-xs font-bold uppercase tracking-wider text-te-muted">Jump to effect</span>
-              <div className="flex flex-wrap gap-1">
-                {effects.map((e) => (
-                  <a
-                    key={e.type}
-                    href={`#fx-${e.type.toLowerCase()}`}
-                    className="px-1.5 py-px border border-te-line-strong font-mono text-te-xs uppercase text-te-ink hover:border-te-edge no-underline"
-                  >
-                    {e.type}
-                  </a>
-                ))}
-              </div>
-            </nav>
           </div>
 
           <Section id="views">
@@ -571,6 +621,7 @@ export const HelpView: React.FC<HelpViewProps> = ({ isDeviceConnected, onChangeV
             </span>
           </nav>
         </div>
+      </div>
       </div>
     </div>
   );
