@@ -20,7 +20,9 @@ test.describe('EP-2350 FX Tool Smoke Tests', () => {
 
     // Opens on the Library with the official packs; the editor holds BROKEN RADIO PACK
     await expect(page.getByTestId('library-view')).toBeVisible();
-    await expect(page.getByTestId('official-packs').locator('article')).toHaveCount(3);
+    await expect(page.getByTestId('packs').locator('article').filter({ hasText: 'By Teenage Engineering' })).toHaveCount(3);
+    // Nothing saved yet: no YOUR PACKS section
+    await expect(page.getByTestId('your-packs')).toHaveCount(0);
     await nav(page, 'EDITOR');
     const packInput = page.getByPlaceholder('PACK NAME');
     await expect(packInput).toHaveValue('BROKEN RADIO PACK');
@@ -64,7 +66,7 @@ test.describe('EP-2350 FX Tool Smoke Tests', () => {
     const packInput = page.getByPlaceholder('PACK NAME');
 
     // Each card lists its four presets with their notes
-    const dub = page.getByTestId('official-packs').locator('article').filter({ hasText: 'DUB PACK' });
+    const dub = page.getByTestId('packs').locator('article').filter({ hasText: 'By Teenage Engineering' }).filter({ hasText: 'DUB PACK' });
     await expect(dub.getByRole('list', { name: /Presets in/ }).locator('li')).toHaveCount(4);
     await expect(dub).toContainText('SPACE ECHO');
 

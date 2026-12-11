@@ -152,82 +152,24 @@ const SORTS: Array<{ id: CommunitySort; label: string }> = [
   { id: 'newest', label: 'Newest' }
 ];
 
-const CommunitySection: React.FC<{
-  /** Where the community pack API lives: '' for this site's own /api. */
-  apiBase: string;
-  toCard: LibraryViewProps['toCommunityCard'];
-  renderGrid: (cards: LibraryCard[]) => React.ReactNode;
-}> = ({ apiBase, toCard, renderGrid }) => {
-  const c = useCommunityPacks(apiBase);
-  const message = (text: string) => <p className="font-mono text-te-sm uppercase text-te-muted">{text}</p>;
-  return (
-    <section className="flex flex-col gap-3" data-testid="community-packs">
-      <div className="flex flex-wrap items-center gap-2">
-        <div className="mr-auto">
-          <SectionTitle title="Community packs" note="shared by EP-2350 owners" />
-        </div>
-        <label className="h-8 w-full sm:w-[220px] flex items-center gap-1.5 px-2 border border-te-edge bg-te-field">
-          <Search className="w-3.5 h-3.5 text-te-muted shrink-0" />
-          <input
-            type="search"
-            value={c.query}
-            onChange={(e) => c.setQuery(e.target.value)}
-            placeholder="Search packs, effects, authors"
-            aria-label="Search community packs"
-            className="flex-1 min-w-0 bg-transparent font-mono text-te-sm text-te-ink placeholder:text-te-muted focus:outline-none"
-          />
-        </label>
-        <div className="flex" role="group" aria-label="Sort community packs">
-          {SORTS.map((s) => (
-            <button
-              key={s.id}
-              type="button"
-              onClick={() => c.setSort(s.id)}
-              aria-pressed={c.sort === s.id}
-              className={`h-8 px-3 border border-te-edge -ml-px first:ml-0 font-mono text-te-sm font-bold uppercase tracking-wider cursor-pointer ${
-                c.sort === s.id ? 'bg-te-ink text-white' : 'bg-te-surface text-te-ink hover:bg-te-face'
-              }`}
-            >
-              {s.label}
-            </button>
-          ))}
-        </div>
-      </div>
+/** Every word of the search must appear in the card: title, author line, description, preset names, notes or effects. */
+export function cardMatches(card: LibraryCard, query: string): boolean {
+  const words = query.toLowerCase().split(/\s+/).filter(Boolean);
+  if (words.length === 0) return true;
+  const text = [
+    card.title,
+    card.pack.name,
+    card.meta,
+    card.description,
+    ...card.pack.presets.flatMap((p) => [p.name, p.comment, ...p.list.map((fx) => fx.effect)])
+  ]
+    .filter(Boolean)
+    .join(' ')
+    .toLowerCase();
+  return words.every((w) => text.includes(w));
+}
 
-      {c.status === 'loading' && message('Loading community packs…')}
-      {c.status === 'error' && (
-        <div className="flex flex-wrap items-center gap-3">
-          {message(c.error || 'Could not load the library.')}
-          <button
-            type="button"
-            onClick={c.retry}
-            className="h-8 px-3 border border-te-edge bg-te-surface text-te-ink font-mono text-te-sm font-bold uppercase tracking-wider hover:bg-te-face cursor-pointer"
-          >
-            Try again
-          </button>
-        </div>
-      )}
-      {c.status === 'ready' &&
-        (c.items.length === 0
-          ? message(
-              c.query.trim()
-                ? 'No community packs match this search.'
-                : 'No community packs yet. Open a pack in the editor and press SUBMIT TO LIBRARY to share the first one.'
-            )
-          : renderGrid(c.items.map(toCard)))}
-      {c.hasMore && (
-        <button
-          type="button"
-          onClick={() => void c.loadMore()}
-          disabled={c.loadingMore}
-          className="self-center h-8 px-4 border border-te-edge bg-te-surface text-te-ink font-mono text-te-sm font-bold uppercase tracking-wider hover:bg-te-face cursor-pointer disabled:cursor-wait disabled:text-te-muted"
-        >
-          {c.loadingMore ? 'Loading…' : `Show more (${c.total - c.items.length})`}
-        </button>
-      )}
-    </section>
-  );
-};
+const message = (text: string) => <p className="font-mono text-te-sm uppercase text-te-muted">{text}</p>;
 
 export const LibraryView: React.FC<LibraryViewProps> = ({
   yours,
@@ -243,6 +185,14 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
   onCreateNewPack
 }) => {
   const fileInputRef = useRef<HTMLInputElement>(null);
+  // One search for every pack: yours and TE's are filtered here, the community's by the library API
+  const c = useCommunityPacks(apiBase);
+  const searching = c.query.trim() !== '';
+  const shownYours = yours.filter((card) => cardMatches(card, c.query));
+  const shownOfficial = official.filter((card) => cardMatches(card, c.query));
+  const shownCommunity = c.status === 'ready' ? c.items.map(toCommunityCard) : [];
+  const packs = [...shownOfficial, ...shownCommunity];
+  const nothingFound = searching && c.status === 'ready' && shownYours.length === 0 && packs.length === 0;
 
   const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
@@ -299,21 +249,73 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
         </div>
 
         <div className="flex flex-col gap-6 p-4 sm:p-5">
-          <section className="flex flex-col gap-3" data-testid="your-packs">
-            <SectionTitle title="Your packs" note="saved in this browser" />
-            {yours.length > 0 ? (
-              renderGrid(yours)
-            ) : (
-              <p className="font-mono text-te-sm uppercase text-te-muted">No packs yet. Import a config.json or start a new pack.</p>
-            )}
-          </section>
+          <div className="flex flex-wrap items-center gap-2">
+            <label className="h-8 flex-1 min-w-[200px] flex items-center gap-1.5 px-2 border border-te-edge bg-te-field">
+              <Search className="w-3.5 h-3.5 text-te-muted shrink-0" />
+              <input
+                type="search"
+                value={c.query}
+                onChange={(e) => c.setQuery(e.target.value)}
+                placeholder="Search packs, presets, effects, authors"
+                aria-label="Search packs"
+                className="flex-1 min-w-0 bg-transparent font-mono text-te-sm text-te-ink placeholder:text-te-muted focus:outline-none"
+              />
+            </label>
+            <div className="flex" role="group" aria-label="Sort packs">
+              {SORTS.map((s) => (
+                <button
+                  key={s.id}
+                  type="button"
+                  onClick={() => c.setSort(s.id)}
+                  aria-pressed={c.sort === s.id}
+                  className={`h-8 px-3 border border-te-edge -ml-px first:ml-0 font-mono text-te-sm font-bold uppercase tracking-wider cursor-pointer ${
+                    c.sort === s.id ? 'bg-te-ink text-white' : 'bg-te-surface text-te-ink hover:bg-te-face'
+                  }`}
+                >
+                  {s.label}
+                </button>
+              ))}
+            </div>
+          </div>
 
-          <section className="flex flex-col gap-3" data-testid="official-packs">
-            <SectionTitle title="Official packs" note="by Teenage Engineering" />
-            {renderGrid(official)}
-          </section>
+          {nothingFound && message('No packs match this search.')}
 
-          <CommunitySection apiBase={apiBase} toCard={toCommunityCard} renderGrid={renderGrid} />
+          {shownYours.length > 0 && (
+            <section className="flex flex-col gap-3" data-testid="your-packs">
+              <SectionTitle title="Your packs" note="saved in this browser" />
+              {renderGrid(shownYours)}
+            </section>
+          )}
+
+          {(packs.length > 0 || c.status !== 'ready') && (
+            <section className="flex flex-col gap-3" data-testid="packs">
+              {shownYours.length > 0 && <SectionTitle title="Packs" note="by Teenage Engineering and EP-2350 owners" />}
+              {packs.length > 0 && renderGrid(packs)}
+              {c.status === 'loading' && message('Loading community packs…')}
+              {c.status === 'error' && (
+                <div className="flex flex-wrap items-center gap-3">
+                  {message(c.error || 'Could not load the community packs.')}
+                  <button
+                    type="button"
+                    onClick={c.retry}
+                    className="h-8 px-3 border border-te-edge bg-te-surface text-te-ink font-mono text-te-sm font-bold uppercase tracking-wider hover:bg-te-face cursor-pointer"
+                  >
+                    Try again
+                  </button>
+                </div>
+              )}
+              {c.hasMore && (
+                <button
+                  type="button"
+                  onClick={() => void c.loadMore()}
+                  disabled={c.loadingMore}
+                  className="self-center h-8 px-4 border border-te-edge bg-te-surface text-te-ink font-mono text-te-sm font-bold uppercase tracking-wider hover:bg-te-face cursor-pointer disabled:cursor-wait disabled:text-te-muted"
+                >
+                  {c.loadingMore ? 'Loading…' : `Show more (${c.total - c.items.length})`}
+                </button>
+              )}
+            </section>
+          )}
         </div>
       </div>
     </div>

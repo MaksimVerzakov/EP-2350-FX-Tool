@@ -74,7 +74,8 @@ async function mockLibrary(
   return mock;
 }
 
-const community = (page: Page) => page.getByTestId('community-packs');
+const packs = (page: Page) => page.getByTestId('packs');
+const nightBus = (page: Page) => packs(page).locator('article').filter({ hasText: 'Night Bus' });
 
 test.describe('Community packs in the Library', () => {
   test("a pack's page (/packs/<id>) opens the pack in the editor and counts a use", async ({ page }) => {
@@ -93,11 +94,12 @@ test.describe('Community packs in the Library', () => {
     await expect(page.getByText('Pack not found')).toBeVisible();
   });
 
-  test('lists library packs with author, uses and presets, without repeating the official ones', async ({ page }) => {
+  test('lists community packs next to the official ones, without repeating them', async ({ page }) => {
     await mockLibrary(page);
     await page.goto('/');
-    const card = community(page).locator('article');
-    await expect(card).toHaveCount(1);
+    await expect(packs(page).locator('article')).toHaveCount(4);
+    await expect(packs(page).locator('article').filter({ hasText: 'By Teenage Engineering' })).toHaveCount(3);
+    const card = nightBus(page);
     await expect(card).toContainText('Night Bus');
     await expect(card).toContainText(/by tess · 12 uses/i);
     await expect(card).toContainText('Dark city echoes for late rides.');
@@ -109,7 +111,7 @@ test.describe('Community packs in the Library', () => {
   test('VIEW IN EDITOR adds the pack to YOUR PACKS, opens it and counts a use', async ({ page }) => {
     const mock = await mockLibrary(page);
     await page.goto('/');
-    await community(page).getByRole('button', { name: 'View in editor' }).click();
+    await nightBus(page).getByRole('button', { name: 'View in editor' }).click();
     await expect(page.getByPlaceholder('PACK NAME')).toHaveValue('NIGHT BUS');
     await expect(page.getByPlaceholder('PRESET NAME')).toHaveValue('LATE STOP');
     await expect.poll(() => mock.uses).toEqual(['night-bus']);
@@ -117,22 +119,27 @@ test.describe('Community packs in the Library', () => {
     await expect(page.getByTestId('your-packs')).toContainText('NIGHT BUS');
   });
 
-  test('search and sort go to the library', async ({ page }) => {
+  test('one search covers every pack; sort goes to the library', async ({ page }) => {
     const mock = await mockLibrary(page);
     await page.goto('/');
-    await expect(community(page).locator('article')).toHaveCount(1);
-    await page.getByLabel('Search community packs').fill('nothing like this');
-    await expect(community(page)).toContainText(/no community packs match/i);
-    await expect.poll(() => mock.listQueries.at(-1)?.get('q')).toBe('nothing like this');
-    await community(page).getByRole('button', { name: 'Newest' }).click();
+    await expect(nightBus(page)).toBeVisible();
+    // An official pack matches by a preset name, the community list by the library's search
+    await page.getByLabel('Search packs').fill('space echo');
+    await expect(packs(page).locator('article').filter({ hasText: 'By Teenage Engineering' })).toHaveCount(1);
+    await expect.poll(() => mock.listQueries.at(-1)?.get('q')).toBe('space echo');
+    await page.getByLabel('Search packs').fill('nothing like this');
+    await expect(page.getByTestId('library-view')).toContainText(/no packs match this search/i);
+    await page.getByRole('group', { name: 'Sort packs' }).getByRole('button', { name: 'Newest' }).click();
     await expect.poll(() => mock.listQueries.at(-1)?.get('sort')).toBe('newest');
   });
 
   test('a library that does not answer shows an error and TRY AGAIN', async ({ page }) => {
     await mockLibrary(page, { failList: true });
     await page.goto('/');
-    await expect(community(page)).toContainText(/did not answer/i);
-    await expect(community(page).getByRole('button', { name: 'Try again' })).toBeVisible();
+    await expect(packs(page)).toContainText(/did not answer/i);
+    await expect(packs(page).getByRole('button', { name: 'Try again' })).toBeVisible();
+    // The official packs are bundled, so they still show
+    await expect(packs(page).locator('article').filter({ hasText: 'By Teenage Engineering' })).toHaveCount(3);
   });
 });
 
