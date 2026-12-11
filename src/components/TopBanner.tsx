@@ -35,7 +35,7 @@ export const TopBanner: React.FC<TopBannerProps> = ({
   const [logoRef, logoW] = useBlockWidth<HTMLDivElement>();
 
   return (
-    <div className="w-full flex flex-col lg:flex-row items-stretch lg:items-center lg:items-start justify-between gap-0 lg:gap-4 pb-3 lg:pb-0 lg:h-[100px] select-none transition-colors">
+    <div className="relative w-full flex flex-col lg:flex-row items-stretch lg:items-center justify-between gap-0 lg:gap-4 pb-3 lg:pb-0 lg:h-[100px] select-none transition-colors">
       {/* 1. Iconic TE Modular Badge with Integrated [TING] [FX] Theme Switcher */}
       <div className="w-full lg:w-auto flex flex-col items-start">
         <div ref={logoRef} className="w-full lg:w-auto relative -left-[5px] -top-[5px] pr-[5px] pb-[5px]">
@@ -195,10 +195,14 @@ export const TopBanner: React.FC<TopBannerProps> = ({
       </div>
 
 
-      {/* 2. Main navigation: the dock buttons that used to switch the right card, now switching the whole view */}
+      {/* 2. Main navigation: the dock buttons that used to switch the right card, now switching the whole view.
+          On wide screens it starts on the left edge of the main card below (mic column 275px + 25px gap,
+          minus the card's 5px bevel shift) and sits on the middle line of the logo and connector blocks
+          (their 76px faces sit 5px down in the 100px row: 5 + (76 - 30) / 2 = 28).
+          Four 100px tabs, narrowed just enough on the smallest desktop widths to stay clear of the connector. */}
       <nav
         aria-label="Main"
-        className="flex items-end self-stretch lg:self-auto lg:h-[76px] mt-[19px] lg:mt-0 lg:mr-auto max-lg:relative max-lg:-left-[5px] max-lg:w-[calc(100%-5px)]"
+        className="flex items-end self-stretch mt-[19px] max-lg:relative max-lg:-left-[5px] max-lg:w-[calc(100%-5px)] lg:absolute lg:left-[295px] lg:top-[28px] lg:mt-0 lg:w-[min(400px,calc(100%-566px))]"
       >
         {TABS.map((tab) => {
           const isActive = view === tab.id;
@@ -212,7 +216,7 @@ export const TopBanner: React.FC<TopBannerProps> = ({
               aria-current={isActive ? 'page' : undefined}
               aria-label={tab.label}
               title={disabled ? 'Connect the mic to manage its samples' : tab.title}
-              className={`te-dock-btn h-[30px] flex-1 lg:flex-none lg:w-[100px] px-[5px] flex items-center justify-center gap-[5px] font-mono text-te-sm font-bold tracking-normal uppercase bg-te-control text-te-ink cursor-pointer disabled:cursor-not-allowed disabled:text-te-muted ${
+              className={`te-dock-btn h-[30px] flex-1 min-w-0 px-[5px] flex items-center justify-center gap-[5px] font-mono text-te-sm font-bold tracking-normal uppercase bg-te-control text-te-ink cursor-pointer disabled:cursor-not-allowed disabled:text-te-muted ${
                 isActive ? 'te-dock-btn--pressed z-0' : 'z-10 hover:brightness-105'
               }`}
             >
