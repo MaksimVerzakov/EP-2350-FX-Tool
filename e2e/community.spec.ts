@@ -82,7 +82,7 @@ test.describe('Community packs in the Library', () => {
     const mock = await mockLibrary(page);
     await page.goto('/packs/night-bus');
     await expect(page.getByPlaceholder('PACK NAME')).toHaveValue('NIGHT BUS');
-    await expect(page).toHaveURL(/\/#\/editor$/);
+    await expect(page).toHaveURL(/\/editor$/);
     expect(mock.uses).toEqual(['night-bus']);
     await page.getByRole('navigation', { name: 'Main' }).getByRole('button', { name: 'LIBRARY' }).click();
     await expect(page.getByTestId('library-view').getByRole('heading', { name: 'NIGHT BUS', exact: true })).toBeVisible();
@@ -90,7 +90,7 @@ test.describe('Community packs in the Library', () => {
     // An unknown pack lands in the Library with a message
     await page.goto('/packs/nope');
     await expect(page.getByTestId('library-view')).toBeVisible();
-    await expect(page).toHaveURL(/\/#\/library$/);
+    await expect(page).toHaveURL(/\/library$/);
     await expect(page.getByText('Pack not found')).toBeVisible();
   });
 

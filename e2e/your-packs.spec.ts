@@ -53,7 +53,7 @@ test.describe('YOUR PACKS', () => {
   test('a pack link lands in YOUR PACKS once, even after reloading', async ({ page }) => {
     await page.goto(`/${packHash}`);
     await expect(page.getByPlaceholder('PACK NAME')).toHaveValue('MCP SHARED PACK');
-    await expect.poll(() => page.evaluate(() => window.location.hash)).toBe('#/editor');
+    await expect.poll(() => page.evaluate(() => window.location.pathname + window.location.hash)).toBe('/editor');
     await expect.poll(() => storedPacks(page)).toContain('MCP SHARED PACK');
 
     await page.reload();

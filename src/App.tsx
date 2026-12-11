@@ -5,7 +5,7 @@ import { audioEngine } from './dsp/AudioEngine';
 import { serializeToConfigJson } from './utils/serializer';
 import { parseConfigJson } from './utils/parser';
 import { decodeHashPayload } from './utils/presetUrl';
-import { appRootPath, hashForView, isGuidePath, isSharePayloadHash, packIdFromPath, viewFromHash, viewFromLocation } from './utils/viewRoute';
+import { appRootPath, isSharePayloadHash, legacyHashView, packIdFromPath, pathForView, viewFromLocation } from './utils/viewRoute';
 import { Ep2350SerialClient, ep2350Serial } from './utils/webSerial';
 import { createMultiTabGuard } from './utils/tabGuard';
 import {
@@ -214,7 +214,7 @@ export const App: React.FC = () => {
   const [activeSlot, setActiveSlot] = useState<number>(0);
   const [activeSampleSlot, setActiveSampleSlot] = useState<number>(0);
   const [handlePos, setHandlePos] = useState<number>(1.0);
-  /** Top-level view: HELP at /guide, the others in the hash (#/editor). A pack link (#pack= / #preset=) opens the editor. */
+  /** Top-level view: a path each (/library, /editor, /samples, /guide). A pack link (#pack= / #preset=) opens the editor. */
   const [view, setView] = useState<AppView>(
     () => (typeof window !== 'undefined' && viewFromLocation(window.location.pathname, window.location.hash)) || 'library'
   );
@@ -227,21 +227,17 @@ export const App: React.FC = () => {
   useEffect(() => {
     const { hash, pathname, search } = window.location;
     // A pack page moves to the editor's address once the pack is open (see the /packs/<id> effect)
-    if (packIdFromPath(pathname)) return;
-    const onGuide = isGuidePath(pathname);
-    if (view === 'help') {
-      if (!onGuide) window.history.pushState(null, '', `${appRootPath(pathname)}guide`);
-      return;
+    if (packIdFromPath(pathname) || isSharePayloadHash(hash)) return;
+    const legacy = legacyHashView(hash) !== null;
+    if (!legacy) {
+      if (pathname === pathForView(view, pathname)) return;
+      // The app root is the Library's home page; it keeps its address
+      if (view === 'library' && pathname === appRootPath(pathname)) return;
     }
-    const target = hashForView(view);
-    if (onGuide) {
-      window.history.pushState(null, '', `${appRootPath(pathname)}${target}`);
-      return;
-    }
-    if (hash === target || isSharePayloadHash(hash)) return;
-    const url = `${pathname}${search}${target}`;
-    if (viewFromHash(hash)) window.history.pushState(null, '', url);
-    else window.history.replaceState(null, '', url);
+    // The hash is dropped: an old #/view address, or a guide section anchor when leaving HELP
+    const url = `${pathForView(view, pathname)}${search}`;
+    if (legacy) window.history.replaceState(null, '', url);
+    else window.history.pushState(null, '', url);
   }, [view]);
 
   // Back/Forward and typed addresses. popstate and hashchange both fire for one change, so the
@@ -249,18 +245,14 @@ export const App: React.FC = () => {
   useEffect(() => {
     const onNavigate = () => {
       const { hash, pathname, search } = window.location;
-      // On /guide the hash is a section anchor, not a view
-      if (isGuidePath(pathname)) {
-        setView('help');
-        return;
-      }
       if (isSharePayloadHash(hash)) return;
-      let next = viewFromHash(hash) ?? 'library';
-      if (next === 'samples' && !isDeviceConnectedRef.current) {
-        next = 'library';
-        window.history.replaceState(null, '', `${pathname}${search}${hashForView(next)}`);
-      }
-      if (next) setView(next);
+      // On /guide the hash is a section anchor, not a view; the app root is the Library
+      const named = viewFromLocation(pathname, hash);
+      let next = named ?? 'library';
+      if (next === 'samples' && !isDeviceConnectedRef.current) next = 'library';
+      // An old #/view address, or SAMPLES without a mic: show the address of the view shown
+      if (legacyHashView(hash) || (named && named !== next)) window.history.replaceState(null, '', `${pathForView(next, pathname)}${search}`);
+      setView(next);
     };
     window.addEventListener('popstate', onNavigate);
     window.addEventListener('hashchange', onNavigate);
@@ -427,7 +419,7 @@ export const App: React.FC = () => {
       }
       receivePack(linkedPack, decoded.slot);
       // Drop the payload from the URL so a reload doesn't add the pack again.
-      window.history.replaceState(null, '', window.location.pathname + window.location.search + hashForView('editor'));
+      window.history.replaceState(null, '', pathForView('editor', window.location.pathname) + window.location.search);
     };
 
     applyHashPayload();
@@ -939,13 +931,13 @@ export const App: React.FC = () => {
     fetchCommunityPack(apiBase, id, ctrl.signal)
       .then((community) => {
         recordCommunityUse(apiBase, id);
-        window.history.replaceState(null, '', `${root}${hashForView('editor')}`);
+        window.history.replaceState(null, '', `${root}editor`);
         receivePack(community.pack);
         setView('editor');
       })
       .catch((err: unknown) => {
         if (ctrl.signal.aborted) return;
-        window.history.replaceState(null, '', `${root}${hashForView('library')}`);
+        window.history.replaceState(null, '', `${root}library`);
         setView('library');
         showToast('error', 'Pack not found', err instanceof Error ? err.message : 'This pack is not in the library.');
       });

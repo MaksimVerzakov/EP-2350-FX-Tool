@@ -2124,6 +2124,26 @@ console.log('✓ Suite 15: Verbose validation (exact path, message, fix) and pla
   assert.ok(appSrc.includes("view === 'help'") && appSrc.includes('<HelpView'), 'App.tsx must show the guide in the HELP tab');
   const viewRouteSrc = fs.readFileSync(path.join(ROOT_DIR, 'src/utils/viewRoute.ts'), 'utf8');
   assert.ok(viewRouteSrc.includes("isGuidePath ? ") || /isGuidePath\(pathname\) \? 'help'/.test(viewRouteSrc), 'The HELP tab must live at /guide');
+
+  // 16f. Every tab has a real path; the app root opens the Library; old #/view addresses still work
+  const { outFile: viewRouteFile } = await bundleTs({
+    rootDir: ROOT_DIR,
+    entry: 'src/utils/viewRoute.ts',
+    outFile: path.join(TMP_TEST_BUILD, 'view-route.mjs'),
+    version: '9.9.9-test'
+  });
+  const vr = await import(pathToFileURL(viewRouteFile).href);
+  assert.strictEqual(vr.viewFromLocation('/editor', ''), 'editor');
+  assert.strictEqual(vr.viewFromLocation('/library/', ''), 'library');
+  assert.strictEqual(vr.viewFromLocation('/samples', ''), 'samples');
+  assert.strictEqual(vr.viewFromLocation('/guide', '#effects'), 'help', 'On /guide the hash is a section anchor');
+  assert.strictEqual(vr.viewFromLocation('/', ''), null, 'The app root falls back to the Library');
+  assert.strictEqual(vr.viewFromLocation('/', '#/editor'), 'editor', 'Old #/editor addresses still open the editor');
+  assert.strictEqual(vr.viewFromLocation('/library', '#pack=abc'), 'editor', 'A share link opens the editor');
+  assert.strictEqual(vr.pathForView('help', '/editor'), '/guide');
+  assert.strictEqual(vr.pathForView('editor', '/EP-2350-FX-Tool/library'), '/EP-2350-FX-Tool/editor', 'Paths stay under the GitHub Pages root');
+  assert.strictEqual(vr.pathForView('library', '/packs/night-bus'), '/library');
+  assert.strictEqual(vr.appRootPath('/EP-2350-FX-Tool/'), '/EP-2350-FX-Tool/');
   assert.ok(
     fs.readFileSync(path.join(ROOT_DIR, 'index.html'), 'utf8').includes(
       `<title>${/APP_TITLE = '([^']+)'/.exec(fs.readFileSync(path.join(ROOT_DIR, 'src/components/HelpView.tsx'), 'utf8'))[1]}</title>`
@@ -2367,6 +2387,12 @@ console.log('✓ Suite 16: Format guide, build and MCP panel verified');
   await buildWorker(builtDir);
   assert.ok(fs.existsSync(path.join(builtDir, '_worker.js')));
   assert.strictEqual(fs.readFileSync(path.join(builtDir, '.assetsignore'), 'utf8').trim(), '_worker.js');
+  // /library, /editor and /samples are copies of the app shell, so each tab's address loads the app
+  const { emitViewPages } = await import(pathToFileURL(path.join(ROOT_DIR, 'scripts/build-worker.mjs')).href);
+  fs.writeFileSync(path.join(builtDir, 'index.html'), '<!doctype html><div id="root"></div>');
+  assert.deepStrictEqual(emitViewPages(builtDir).map((f) => path.basename(f)), ['library.html', 'editor.html', 'samples.html']);
+  assert.strictEqual(fs.readFileSync(path.join(builtDir, 'editor.html'), 'utf8'), '<!doctype html><div id="root"></div>');
+  assert.ok(!wrangler.includes('not_found_handling'), 'Unknown paths stay 404s; only the tabs get an app shell');
   {
   // 17z. Logging: one JSON line per message with client, tool, verdict and issue codes; never the pack itself
   const logged = async (method, params, opts) => {

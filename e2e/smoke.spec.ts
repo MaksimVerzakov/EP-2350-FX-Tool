@@ -198,15 +198,16 @@ test.describe('EP-2350 FX Tool Smoke Tests', () => {
     // Buttons in the guide jump to their tab
     await help.getByRole('button', { name: 'Open library' }).click();
     await expect(page.getByTestId('library-view')).toBeVisible();
-    await expect(page).toHaveURL(/\/#\/library$/);
+    await expect(page).toHaveURL(/\/library$/);
     await expect(page).not.toHaveTitle(/Guide/);
   });
 
   test('each view has its own address, and Back returns to the previous view', async ({ page }) => {
+    // The app root is the Library's home page and keeps its address
     await page.goto('/');
-    await expect(page).toHaveURL(/#\/library$/);
+    await expect(page).toHaveURL(/:\d+\/$/);
     await nav(page, 'EDITOR');
-    await expect(page).toHaveURL(/#\/editor$/);
+    await expect(page).toHaveURL(/\/editor$/);
     await nav(page, 'HELP');
     await expect(page).toHaveURL(/\/guide$/);
     await page.goBack();
@@ -225,15 +226,22 @@ test.describe('EP-2350 FX Tool Smoke Tests', () => {
     await expect(page.getByTestId('help-view')).toBeVisible();
 
     // A view's address opens it directly, also after a reload
-    await page.goto('/#/editor');
+    await page.goto('/editor');
     await expect(page.getByTestId('pack-header')).toBeVisible();
     await page.reload();
     await expect(page.getByTestId('pack-header')).toBeVisible();
+    await page.goto('/library');
+    await expect(page.getByTestId('library-view')).toBeVisible();
+
+    // An old #/view address opens its tab and moves to the path
+    await page.goto('/#/editor');
+    await expect(page.getByTestId('pack-header')).toBeVisible();
+    await expect(page).toHaveURL(/\/editor$/);
 
     // SAMPLES needs the mic, so its address falls back to the Library
-    await page.goto('/#/samples');
+    await page.goto('/samples');
     await expect(page.getByTestId('library-view')).toBeVisible();
-    await expect(page).toHaveURL(/#\/library$/);
+    await expect(page).toHaveURL(/\/library$/);
   });
 
   test('switches between BUS 1 and BUS 2 using the 3D bus switcher with FX counts underneath', async ({ page }) => {
