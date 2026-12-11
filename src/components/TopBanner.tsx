@@ -197,12 +197,12 @@ export const TopBanner: React.FC<TopBannerProps> = ({
 
       {/* 2. Main navigation: the dock buttons that used to switch the right card, now switching the whole view.
           On wide screens it starts on the left edge of the main card below (mic column 275px + 25px gap,
-          minus the card's 5px bevel shift) and sits on the middle line of the logo and connector blocks
-          (their 76px faces sit 5px down in the 100px row: 5 + (76 - 30) / 2 = 28).
+          minus the card's 5px bevel shift) and its bottom edge lines up with the bottom of the logo and connector blocks
+          (their 76px faces sit 5px down in the 100px row and end at 81px: 81 - 30 = 51).
           Four 100px tabs, narrowed just enough on the smallest desktop widths to stay clear of the connector. */}
       <nav
         aria-label="Main"
-        className="flex items-end self-stretch mt-[19px] max-lg:relative max-lg:-left-[5px] max-lg:w-[calc(100%-5px)] lg:absolute lg:left-[295px] lg:top-[28px] lg:mt-0 lg:w-[min(400px,calc(100%-566px))]"
+        className="flex items-end self-stretch mt-[19px] max-lg:relative max-lg:-left-[5px] max-lg:w-[calc(100%-5px)] lg:absolute lg:left-[295px] lg:top-[51px] lg:mt-0 lg:w-[min(400px,calc(100%-566px))]"
       >
         {TABS.map((tab) => {
           const isActive = view === tab.id;
