@@ -7,6 +7,7 @@ import {
   type LibrarySubmitConfig
 } from '../utils/communityLibrary';
 import { TurnstileWidget } from './TurnstileWidget';
+import { BTN_DISABLED, BTN_PRIMARY, BTN_SECONDARY, DIALOG_BACKDROP, DIALOG_BODY, DIALOG_TITLE, DIALOG_TITLE_BAR, FIELD, FIELD_LABEL } from '../theme/recipes';
 
 interface SubmitPackDialogProps {
   /** Where the community pack API lives: '' for this site's own /api. */
@@ -28,9 +29,6 @@ type Outcome =
   | { kind: 'exists'; title: string; url: string }
   | { kind: 'error'; error: string; details: string[] };
 
-const FIELD =
-  'w-full px-2.5 bg-te-surface border border-te-edge text-te-ink text-te-md focus:outline-none focus:ring-2 focus:ring-te-accent/60';
-const LABEL = 'flex flex-col gap-1 font-mono text-te-xs font-bold uppercase tracking-wider text-te-ink';
 
 /** Title-case a pack name for the library ("DUB ECHO" → "Dub Echo"). */
 const toTitle = (name: string) => name.toLowerCase().replace(/\b\p{L}/gu, (c) => c.toUpperCase()).trim();
@@ -113,7 +111,7 @@ export const SubmitPackDialog: React.FC<SubmitPackDialogProps> = ({
       aria-modal="true"
       aria-labelledby="submit-pack-title"
       data-testid="submit-pack-dialog"
-      className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-te-edge/15 backdrop-blur-[1px]"
+      className={DIALOG_BACKDROP}
       onMouseDown={(e) => {
         if (e.target === e.currentTarget) onClose();
       }}
@@ -132,9 +130,9 @@ export const SubmitPackDialog: React.FC<SubmitPackDialogProps> = ({
         />
 
         <form onSubmit={handleSubmit} className="relative z-10 border border-te-edge bg-te-surface text-te-ink">
-          <div className="h-[24px] bg-te-accent border-b border-te-edge flex items-center justify-center relative px-6">
+          <div className={DIALOG_TITLE_BAR}>
             <span className="w-[11px] h-[11px] rounded-full border border-te-edge/55 absolute left-[7px] top-[6px] pointer-events-none" />
-            <span id="submit-pack-title" className="font-te-medium text-te-sm tracking-wider uppercase text-white leading-none">
+            <span id="submit-pack-title" className={DIALOG_TITLE}>
               SUBMIT TO LIBRARY
             </span>
             <button
@@ -147,7 +145,7 @@ export const SubmitPackDialog: React.FC<SubmitPackDialogProps> = ({
             </button>
           </div>
 
-          <div className="px-5 py-4 bg-te-field flex flex-col gap-3">
+          <div className={DIALOG_BODY}>
             <p className="font-mono text-te-sm uppercase leading-relaxed" data-testid="submit-source">
               Shares <strong>{packName || 'this pack'}</strong> ({presetCount} presets) as one config.json in the
               community library, where anyone can find it and load it.
@@ -158,7 +156,7 @@ export const SubmitPackDialog: React.FC<SubmitPackDialogProps> = ({
               </p>
             )}
 
-            <label className={LABEL}>
+            <label className={FIELD_LABEL}>
               Name
               <input
                 ref={titleRef}
@@ -169,7 +167,7 @@ export const SubmitPackDialog: React.FC<SubmitPackDialogProps> = ({
                 className={`${FIELD} h-[32px]`}
               />
             </label>
-            <label className={LABEL}>
+            <label className={FIELD_LABEL}>
               Author
               <input
                 value={author}
@@ -179,7 +177,7 @@ export const SubmitPackDialog: React.FC<SubmitPackDialogProps> = ({
                 className={`${FIELD} h-[32px] placeholder:text-te-muted`}
               />
             </label>
-            <label className={LABEL}>
+            <label className={FIELD_LABEL}>
               Description
               <textarea
                 value={description}
@@ -235,14 +233,14 @@ export const SubmitPackDialog: React.FC<SubmitPackDialogProps> = ({
               <button
                 type="button"
                 onClick={onClose}
-                className="h-[30px] px-4 border border-te-edge bg-te-surface text-te-ink font-mono text-te-sm font-bold uppercase tracking-wider hover:bg-te-face cursor-pointer"
+                className={`h-[30px] px-4 ${BTN_SECONDARY}`}
               >
                 Cancel
               </button>
               <button
                 type="submit"
                 disabled={!canSubmit}
-                className="h-[30px] px-4 border border-te-edge bg-te-ink text-white font-mono text-te-sm font-bold uppercase tracking-wider hover:bg-te-ink-hover cursor-pointer disabled:cursor-not-allowed disabled:bg-te-face disabled:text-te-muted disabled:border-te-line-strong"
+                className={`h-[30px] px-4 ${BTN_PRIMARY} ${BTN_DISABLED}`}
               >
                 {outcome.kind === 'sending' ? 'Submitting…' : 'Submit'}
               </button>

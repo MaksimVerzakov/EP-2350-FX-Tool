@@ -11,6 +11,7 @@ import {
   diskUsage,
   formatBytes
 } from '../utils/samples';
+import { KEY, KEY_DARK, KEY_ICON } from '../theme/recipes';
 
 /** A WAV loaded in this browser: the file for the disk, and its original when it was fitted. */
 export type LoadedSample = StoredSample;
@@ -65,12 +66,12 @@ export const SamplesPanel: React.FC<SamplesPanelProps> = ({
   const lit = litLeds(usage.totalBytes, usage.budgetBytes);
 
   const btnClass =
-    'te-btn-3d te-btn-3d--pressable h-[22px] px-2 flex items-center justify-center gap-1 font-mono text-te-xs font-bold tracking-wider uppercase cursor-pointer bg-te-control text-te-ink hover:brightness-105';
+    `${KEY} h-[22px] px-2`;
   // Same look as the mic's PLAY button (AudioPlayerCompact)
   const playBtnClass =
-    'te-btn-3d te-btn-3d--pressable te-btn-3d--dark h-[22px] px-2 flex items-center justify-center gap-1.5 font-mono text-te-xs font-bold tracking-widest uppercase cursor-pointer bg-te-ink hover:bg-te-ink-hover text-white';
+    `${KEY_DARK} h-[22px] px-2`;
   const arrowClass =
-    'te-btn-3d te-btn-3d--pressable w-[22px] h-[22px] flex items-center justify-center cursor-pointer z-10 hover:brightness-105 bg-te-control text-te-ink disabled:opacity-35 disabled:pointer-events-none';
+    `${KEY_ICON} w-[22px] h-[22px]`;
   const fieldLabel = 'text-te-xs font-te-bold tracking-wider text-te-muted uppercase leading-none';
 
   const renderSlot = (pos: number) => {
