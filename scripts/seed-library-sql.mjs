@@ -5,7 +5,7 @@
  *
  * Usage:
  *   npm run seed:library:sql
- *   npx wrangler d1 execute ep-2350-presets-library --remote --file=seed-official.sql
+ *   cf d1 query 13ff380e-fa6c-449e-827b-d322e90b972b --sql="$(cat seed-official.sql)"
  */
 import crypto from 'node:crypto';
 import fs from 'node:fs';
