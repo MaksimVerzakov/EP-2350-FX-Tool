@@ -69,8 +69,8 @@ export const LEGAL_PAGES_UPDATED: Record<'privacy' | 'terms', string> = {
 };
 
 /**
- * The app's views live in the URL hash (`#/library`, `#/editor`), which search engines ignore, so the
- * sitemap lists only real pages. `lastmod` for the app and the guide is the build date: both are
+ * The app's working views (`/library`, `/editor`, `/samples`) are copies of the app shell with nothing to
+ * index, so the sitemap lists only the home page and the guide. `lastmod` for the app and the guide is the build date: both are
  * rebuilt on every deploy.
  */
 export function renderSitemapXml(

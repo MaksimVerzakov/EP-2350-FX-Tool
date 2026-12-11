@@ -35,6 +35,22 @@ export async function emitGuidePage(outDir = path.join(ROOT_DIR, 'dist')) {
   }
 }
 
+/** The app's tabs with their own path (see src/utils/viewRoute.ts); /guide is written by emitGuidePage. */
+export const VIEW_PAGES = ['library', 'editor', 'samples'];
+
+/**
+ * Writes dist/library.html, editor.html and samples.html: copies of the app shell, so /library, /editor
+ * and /samples load the app (on Cloudflare and on GitHub Pages) and it opens that tab.
+ */
+export function emitViewPages(outDir = path.join(ROOT_DIR, 'dist')) {
+  const shell = fs.readFileSync(path.join(outDir, 'index.html'), 'utf8');
+  return VIEW_PAGES.map((view) => {
+    const target = path.join(outDir, `${view}.html`);
+    fs.writeFileSync(target, shell, 'utf8');
+    return target;
+  });
+}
+
 export async function emitGeoAssets(outDir = path.join(ROOT_DIR, 'dist')) {
   const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'ep2350-geo-'));
   const bundleFile = path.join(tmpDir, 'geoDocs.mjs');
@@ -59,7 +75,7 @@ export async function buildWorker(outDir = path.join(ROOT_DIR, 'dist')) {
   await bundleTs({ rootDir: ROOT_DIR, entry: WORKER_ENTRY, outFile: workerPath, platform: 'neutral' });
   fs.writeFileSync(path.join(outDir, '.assetsignore'), '_worker.js\n', 'utf8');
   const geoFiles = await emitGeoAssets(outDir);
-  if (fs.existsSync(path.join(outDir, 'index.html'))) geoFiles.push(await emitGuidePage(outDir));
+  if (fs.existsSync(path.join(outDir, 'index.html'))) geoFiles.push(await emitGuidePage(outDir), ...emitViewPages(outDir));
   return { workerPath, geoFiles };
 }
 
