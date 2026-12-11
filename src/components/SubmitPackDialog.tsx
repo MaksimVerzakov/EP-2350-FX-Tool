@@ -7,7 +7,7 @@ import {
   type LibrarySubmitConfig
 } from '../utils/communityLibrary';
 import { TurnstileWidget } from './TurnstileWidget';
-import { BTN_DISABLED, BTN_PRIMARY, BTN_SECONDARY, DIALOG_BACKDROP, DIALOG_BODY, DIALOG_TITLE, DIALOG_TITLE_BAR, FIELD, FIELD_LABEL } from '../theme/recipes';
+import { Button, Dialog, TextArea, TextField } from './ui';
 
 interface SubmitPackDialogProps {
   /** Where the community pack API lives: '' for this site's own /api. */
@@ -55,12 +55,7 @@ export const SubmitPackDialog: React.FC<SubmitPackDialogProps> = ({
 
   useEffect(() => {
     titleRef.current?.focus();
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') onClose();
-    };
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-  }, [onClose]);
+  }, []);
 
   useEffect(() => {
     const ctrl = new AbortController();
@@ -106,148 +101,97 @@ export const SubmitPackDialog: React.FC<SubmitPackDialogProps> = ({
   };
 
   return (
-    <div
-      role="dialog"
-      aria-modal="true"
-      aria-labelledby="submit-pack-title"
-      data-testid="submit-pack-dialog"
-      className={DIALOG_BACKDROP}
-      onMouseDown={(e) => {
-        if (e.target === e.currentTarget) onClose();
-      }}
+    <Dialog
+      title="SUBMIT TO LIBRARY"
+      titleId="submit-pack-title"
+      testId="submit-pack-dialog"
+      width="max-w-[480px]"
+      onClose={onClose}
+      closeButton
+      onSubmit={handleSubmit}
     >
-      <div className="relative w-full max-w-[480px] pr-[5px] pb-[5px]">
-        <div
-          aria-hidden="true"
-          className="absolute top-0 right-0 bottom-[5px] w-[5px] origin-top-left skew-y-[45deg] flex flex-col border-t border-r border-b border-te-edge"
-        >
-          <div className="h-[24px] bg-te-accent-deep border-b border-te-edge" />
-          <div className="flex-1 bg-te-bevel" />
-        </div>
-        <div
-          aria-hidden="true"
-          className="absolute left-0 right-[5px] bottom-0 h-[5px] origin-top-left skew-x-[45deg] border-l border-b border-r border-te-edge bg-te-bevel"
+      <p className="font-mono text-te-sm uppercase leading-relaxed" data-testid="submit-source">
+        Shares <strong>{packName || 'this pack'}</strong> ({presetCount} presets) as one config.json in the
+        community library, where anyone can find it and load it.
+      </p>
+      {hasOwnSamples && (
+        <p className="font-mono text-te-xs uppercase leading-relaxed text-te-muted">
+          Your own WAVs are not uploaded: others get the presets with their own sounds.
+        </p>
+      )}
+
+      <TextField
+        label="Name"
+        ref={titleRef}
+        value={title}
+        onChange={(e) => setTitle(e.target.value)}
+        maxLength={80}
+        required
+      />
+      <TextField
+        label="Author"
+        value={author}
+        onChange={(e) => setAuthor(e.target.value)}
+        maxLength={40}
+        placeholder="Anonymous"
+      />
+      <TextArea
+        label="Description"
+        value={description}
+        onChange={(e) => setDescription(e.target.value)}
+        maxLength={500}
+        rows={3}
+        placeholder="What does it sound like? What do the handle and shake do?"
+      />
+
+      {configError && (
+        <p role="alert" className="font-mono text-te-sm uppercase text-te-accent-deep">
+          {configError}
+        </p>
+      )}
+      {needsToken && (
+        <TurnstileWidget
+          siteKey={config!.turnstileSiteKey!}
+          resetSignal={resetSignal}
+          onToken={setToken}
         />
+      )}
 
-        <form onSubmit={handleSubmit} className="relative z-10 border border-te-edge bg-te-surface text-te-ink">
-          <div className={DIALOG_TITLE_BAR}>
-            <span className="w-[11px] h-[11px] rounded-full border border-te-edge/55 absolute left-[7px] top-[6px] pointer-events-none" />
-            <span id="submit-pack-title" className={DIALOG_TITLE}>
-              SUBMIT TO LIBRARY
-            </span>
-            <button
-              type="button"
-              onClick={onClose}
-              aria-label="Close"
-              className="absolute right-[5px] top-[2px] w-[18px] h-[18px] flex items-center justify-center text-white text-te-lg leading-none cursor-pointer"
-            >
-              ×
-            </button>
-          </div>
+      {outcome.kind === 'exists' && (
+        <p role="alert" className="font-mono text-te-sm uppercase leading-relaxed">
+          This exact pack is already in the library as{' '}
+          <a
+            href={outcome.url}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="font-bold underline underline-offset-2 hover:text-te-accent inline-flex items-center gap-1"
+          >
+            {outcome.title} <ExternalLink className="w-3 h-3" />
+          </a>
+          .
+        </p>
+      )}
+      {outcome.kind === 'error' && (
+        <div role="alert" className="font-mono text-te-sm uppercase leading-relaxed text-te-accent-deep">
+          <p>{outcome.error}</p>
+          {outcome.details.length > 0 && (
+            <ul className="list-disc pl-4">
+              {outcome.details.map((d) => (
+                <li key={d}>{d}</li>
+              ))}
+            </ul>
+          )}
+        </div>
+      )}
 
-          <div className={DIALOG_BODY}>
-            <p className="font-mono text-te-sm uppercase leading-relaxed" data-testid="submit-source">
-              Shares <strong>{packName || 'this pack'}</strong> ({presetCount} presets) as one config.json in the
-              community library, where anyone can find it and load it.
-            </p>
-            {hasOwnSamples && (
-              <p className="font-mono text-te-xs uppercase leading-relaxed text-te-muted">
-                Your own WAVs are not uploaded: others get the presets with their own sounds.
-              </p>
-            )}
-
-            <label className={FIELD_LABEL}>
-              Name
-              <input
-                ref={titleRef}
-                value={title}
-                onChange={(e) => setTitle(e.target.value)}
-                maxLength={80}
-                required
-                className={`${FIELD} h-[32px]`}
-              />
-            </label>
-            <label className={FIELD_LABEL}>
-              Author
-              <input
-                value={author}
-                onChange={(e) => setAuthor(e.target.value)}
-                maxLength={40}
-                placeholder="Anonymous"
-                className={`${FIELD} h-[32px] placeholder:text-te-muted`}
-              />
-            </label>
-            <label className={FIELD_LABEL}>
-              Description
-              <textarea
-                value={description}
-                onChange={(e) => setDescription(e.target.value)}
-                maxLength={500}
-                rows={3}
-                placeholder="What does it sound like? What do the handle and shake do?"
-                className={`${FIELD} py-2 resize-none placeholder:text-te-muted`}
-              />
-            </label>
-
-            {configError && (
-              <p role="alert" className="font-mono text-te-sm uppercase text-te-accent-deep">
-                {configError}
-              </p>
-            )}
-            {needsToken && (
-              <TurnstileWidget
-                siteKey={config!.turnstileSiteKey!}
-                resetSignal={resetSignal}
-                onToken={setToken}
-              />
-            )}
-
-            {outcome.kind === 'exists' && (
-              <p role="alert" className="font-mono text-te-sm uppercase leading-relaxed">
-                This exact pack is already in the library as{' '}
-                <a
-                  href={outcome.url}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="font-bold underline underline-offset-2 hover:text-te-accent inline-flex items-center gap-1"
-                >
-                  {outcome.title} <ExternalLink className="w-3 h-3" />
-                </a>
-                .
-              </p>
-            )}
-            {outcome.kind === 'error' && (
-              <div role="alert" className="font-mono text-te-sm uppercase leading-relaxed text-te-accent-deep">
-                <p>{outcome.error}</p>
-                {outcome.details.length > 0 && (
-                  <ul className="list-disc pl-4">
-                    {outcome.details.map((d) => (
-                      <li key={d}>{d}</li>
-                    ))}
-                  </ul>
-                )}
-              </div>
-            )}
-
-            <div className="flex justify-end gap-2 pt-1">
-              <button
-                type="button"
-                onClick={onClose}
-                className={`h-[30px] px-4 ${BTN_SECONDARY}`}
-              >
-                Cancel
-              </button>
-              <button
-                type="submit"
-                disabled={!canSubmit}
-                className={`h-[30px] px-4 ${BTN_PRIMARY} ${BTN_DISABLED}`}
-              >
-                {outcome.kind === 'sending' ? 'Submitting…' : 'Submit'}
-              </button>
-            </div>
-          </div>
-        </form>
+      <div className="flex justify-end gap-2 pt-1">
+        <Button onClick={onClose} className="h-[30px] px-4">
+          Cancel
+        </Button>
+        <Button type="submit" variant="primary" disabled={!canSubmit} className="h-[30px] px-4">
+          {outcome.kind === 'sending' ? 'Submitting…' : 'Submit'}
+        </Button>
       </div>
-    </div>
+    </Dialog>
   );
 };

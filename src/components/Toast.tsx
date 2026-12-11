@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
+import { Plate } from './ui';
 
 export type ToastKind = 'success' | 'error';
 
@@ -55,49 +56,35 @@ export const Toast: React.FC<ToastProps> = ({ toast, onDismiss }) => {
 
   return (
     <div className="fixed inset-x-0 bottom-4 z-40 flex justify-center px-4 pointer-events-none">
-      <div
+      <Plate
         key={toast.id}
         role={isError ? 'alert' : 'status'}
         aria-live={isError ? 'assertive' : 'polite'}
         data-testid="toast"
         data-kind={toast.kind}
-        className="pointer-events-auto relative w-full max-w-[400px] pr-[5px] pb-[5px]"
+        tone={isError ? 'accent' : 'ink'}
+        className="pointer-events-auto max-w-[400px]"
       >
-        {/* 45° right and bottom bevels, as on the other blocks */}
         <div
-          aria-hidden="true"
-          className="absolute top-0 right-0 bottom-[5px] w-[5px] origin-top-left skew-y-[45deg] flex flex-col border-t border-r border-b border-te-edge"
+          className={`h-[24px] border-b border-te-edge flex items-center justify-between pl-3 pr-1 ${
+            isError ? 'bg-te-accent' : 'bg-te-ink'
+          }`}
         >
-          <div className={`h-[24px] border-b border-te-edge ${isError ? 'bg-te-accent-deep' : 'bg-te-ink-deep'}`} />
-          <div className="flex-1 bg-te-bevel" />
-        </div>
-        <div
-          aria-hidden="true"
-          className="absolute left-0 right-[5px] bottom-0 h-[5px] origin-top-left skew-x-[45deg] border-l border-b border-r border-te-edge bg-te-bevel"
-        />
-
-        <div className="relative z-10 border border-te-edge bg-te-surface text-te-ink">
-          <div
-            className={`h-[24px] border-b border-te-edge flex items-center justify-between pl-3 pr-1 ${
-              isError ? 'bg-te-accent' : 'bg-te-ink'
-            }`}
+          <span className="font-te-bold text-te-sm tracking-wider uppercase text-white leading-none">
+            {toast.title}
+          </span>
+          <button
+            type="button"
+            onClick={onDismiss}
+            aria-label="Close message"
+            title="Close"
+            className="w-[18px] h-[18px] flex items-center justify-center text-white hover:bg-white/20 cursor-pointer text-te-sm leading-none"
           >
-            <span className="font-te-bold text-te-sm tracking-wider uppercase text-white leading-none">
-              {toast.title}
-            </span>
-            <button
-              type="button"
-              onClick={onDismiss}
-              aria-label="Close message"
-              title="Close"
-              className="w-[18px] h-[18px] flex items-center justify-center text-white hover:bg-white/20 cursor-pointer text-te-sm leading-none"
-            >
-              ✕
-            </button>
-          </div>
-          <p className="px-3 py-2.5 font-mono text-te-md leading-snug break-words select-text">{toast.text}</p>
+            ✕
+          </button>
         </div>
-      </div>
+        <p className="px-3 py-2.5 font-mono text-te-md leading-snug break-words select-text">{toast.text}</p>
+      </Plate>
     </div>
   );
 };

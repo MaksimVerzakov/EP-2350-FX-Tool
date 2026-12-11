@@ -11,7 +11,7 @@ import {
   diskUsage,
   formatBytes
 } from '../utils/samples';
-import { KEY, KEY_DARK, KEY_ICON } from '../theme/recipes';
+import { Block, Card, Key } from './ui';
 
 /** A WAV loaded in this browser: the file for the disk, and its original when it was fitted. */
 export type LoadedSample = StoredSample;
@@ -65,13 +65,6 @@ export const SamplesPanel: React.FC<SamplesPanelProps> = ({
   const usage = diskUsage(pack, sizes);
   const lit = litLeds(usage.totalBytes, usage.budgetBytes);
 
-  const btnClass =
-    `${KEY} h-[22px] px-2`;
-  // Same look as the mic's PLAY button (AudioPlayerCompact)
-  const playBtnClass =
-    `${KEY_DARK} h-[22px] px-2`;
-  const arrowClass =
-    `${KEY_ICON} w-[22px] h-[22px]`;
   const fieldLabel = 'text-te-xs font-te-bold tracking-wider text-te-muted uppercase leading-none';
 
   const renderSlot = (pos: number) => {
@@ -96,11 +89,10 @@ export const SamplesPanel: React.FC<SamplesPanelProps> = ({
         : undefined;
 
     return (
-      <section
+      <Card
+        as="section"
         key={pos}
-        className={`te-card-3d w-full border border-te-ink bg-te-surface p-3 flex flex-col gap-2 relative rounded-none ${
-          dragOver === pos ? 'outline outline-2 outline-te-accent' : ''
-        }`}
+        className={dragOver === pos ? 'outline outline-2 outline-te-accent' : ''}
         data-testid={`sample-slot-${pos}`}
         data-state={state}
         data-selected={pos === activeSampleSlot ? 'true' : undefined}
@@ -140,9 +132,7 @@ export const SamplesPanel: React.FC<SamplesPanelProps> = ({
           </div>
           <div className="flex items-center gap-1.5 shrink-0">
             {!isFactory && (
-              <button
-                type="button"
-                className={btnClass}
+              <Key className="h-[22px] px-2"
                 title="Give this slot back its factory sound"
                 onClick={(e) => {
                   e.stopPropagation();
@@ -151,11 +141,9 @@ export const SamplesPanel: React.FC<SamplesPanelProps> = ({
               >
                 <RotateCcw className="w-3 h-3" />
                 FACTORY
-              </button>
+              </Key>
             )}
-            <button
-              type="button"
-              className={btnClass}
+            <Key className="h-[22px] px-2"
               title="Load a WAV into this slot (or drop one on the card)"
               onClick={(e) => {
                 e.stopPropagation();
@@ -164,10 +152,8 @@ export const SamplesPanel: React.FC<SamplesPanelProps> = ({
             >
               <Upload className="w-3 h-3" />
               LOAD WAV
-            </button>
-            <button
-              type="button"
-              className={playBtnClass}
+            </Key>
+            <Key variant="dark" className="h-[22px] px-2"
               title="Play this slot through the current preset"
               aria-label={`Play slot ${pos + 1}`}
               onPointerDown={(e) => {
@@ -181,7 +167,7 @@ export const SamplesPanel: React.FC<SamplesPanelProps> = ({
             >
               <Play className="w-2.5 h-2.5 fill-current text-white" />
               PLAY
-            </button>
+            </Key>
             <input
               ref={(el) => {
                 fileInputs.current[pos] = el;
@@ -226,9 +212,7 @@ export const SamplesPanel: React.FC<SamplesPanelProps> = ({
           >
             <span className={fieldLabel}>PLAYMODE</span>
             <div className="flex items-start pb-[3px]" role="group" aria-label={`Slot ${pos + 1} playmode`}>
-              <button
-                type="button"
-                className={arrowClass}
+              <Key variant="icon" className="w-[22px] h-[22px]"
                 disabled={isFactory}
                 aria-label="Previous playmode"
                 onClick={() => stepMode(-1)}
@@ -236,16 +220,14 @@ export const SamplesPanel: React.FC<SamplesPanelProps> = ({
                 <svg viewBox="0 0 8 8" className="w-2 h-2 fill-current" aria-hidden="true">
                   <polygon points="6,1 2,4 6,7" />
                 </svg>
-              </button>
+              </Key>
               <div
                 className="h-[22px] w-[104px] translate-y-[3px] px-2 flex items-center justify-center font-mono font-bold text-te-xs tracking-wider uppercase border-y z-0 whitespace-nowrap bg-te-bevel text-te-ink border-te-ink"
                 data-testid="sample-playmode"
               >
                 {PLAYMODES[modeIdx].label}
               </div>
-              <button
-                type="button"
-                className={arrowClass}
+              <Key variant="icon" className="w-[22px] h-[22px]"
                 disabled={isFactory}
                 aria-label="Next playmode"
                 onClick={() => stepMode(1)}
@@ -253,7 +235,7 @@ export const SamplesPanel: React.FC<SamplesPanelProps> = ({
                 <svg viewBox="0 0 8 8" className="w-2 h-2 fill-current" aria-hidden="true">
                   <polygon points="2,1 6,4 2,7" />
                 </svg>
-              </button>
+              </Key>
             </div>
           </div>
           {note && (
@@ -265,93 +247,91 @@ export const SamplesPanel: React.FC<SamplesPanelProps> = ({
             </p>
           )}
         </div>
-      </section>
+      </Card>
     );
   };
 
   return (
-    <div className="te-bevel-frame w-full">
+    <Block
+      cardClassName={`select-none overflow-hidden h-auto ${packHeader ? 'sm:h-[662px]' : 'sm:h-[626px]'}`}
+      cardTestId="samples-panel"
+    >
+      {packHeader && <div className="bg-te-header px-4 pt-2 border-t border-white/25 shrink-0">{packHeader}</div>}
+      {/* 1. Header tab, as on the FX board */}
       <div
-        className={`te-ledger-card w-full flex flex-col select-none overflow-hidden h-auto ${packHeader ? 'sm:h-[662px]' : 'sm:h-[626px]'} relative z-10`}
-        data-testid="samples-panel"
+        className={`relative bg-te-header border-b text-white px-4 py-2 ${packHeader ? '' : 'border-t border-white/25'} flex items-center justify-between gap-3 shrink-0`}
+        data-testid="samples-header"
       >
-        {packHeader && <div className="bg-te-header px-4 pt-2 border-t border-white/25 shrink-0">{packHeader}</div>}
-        {/* 1. Header tab, as on the FX board */}
-        <div
-          className={`relative bg-te-header border-b text-white px-4 py-2 ${packHeader ? '' : 'border-t border-white/25'} flex items-center justify-between gap-3 shrink-0`}
-          data-testid="samples-header"
-        >
-          <div className="absolute -right-[12px] top-0 bottom-0 w-[12px] overflow-hidden pointer-events-none hidden sm:block">
-            <svg className="w-full h-full" viewBox="0 0 12 40" preserveAspectRatio="none">
-              <polygon
-                points="0,0 12,12 12,40 0,40"
-                fill={themeColor('header-deep', isTing)}
-                stroke={themeColor('ink-deep', isTing)}
-                strokeWidth="1"
-              />
-            </svg>
-          </div>
-          <h2 className="h-[25px] flex items-center font-mono font-bold text-te-sm tracking-wider uppercase">SAMPLES</h2>
+        <div className="absolute -right-[12px] top-0 bottom-0 w-[12px] overflow-hidden pointer-events-none hidden sm:block">
+          <svg className="w-full h-full" viewBox="0 0 12 40" preserveAspectRatio="none">
+            <polygon
+              points="0,0 12,12 12,40 0,40"
+              fill={themeColor('header-deep', isTing)}
+              stroke={themeColor('ink-deep', isTing)}
+              strokeWidth="1"
+            />
+          </svg>
         </div>
+        <h2 className="h-[25px] flex items-center font-mono font-bold text-te-sm tracking-wider uppercase">SAMPLES</h2>
+      </div>
 
-        {/* 2. DISK strip: same grey strip and height as the FX board's bus selector */}
-        <div
-          className="bg-te-strip border-b border-te-ink grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-2 sm:gap-3 px-4 py-2 shrink-0"
-          data-testid="sample-disk"
-          title={
-            usage.fits
-              ? "The mic's disk holds 1,000 KB (250 blocks of 4 KB) for config.json and all four WAVs; every file takes whole blocks."
-              : `${formatBytes(usage.totalBytes - usage.budgetBytes)} over: shorten a sample, make it mono or lower its sample rate.`
-          }
-        >
-          {/* Equal side columns keep the LED screen centred whatever the label widths */}
-          <span className="justify-self-end font-mono text-te-xs font-bold tracking-wider uppercase text-te-ink">DISK</span>
-          <div className="h-[39px] flex items-center justify-center">
-            <div
-              className="bg-te-ink border border-te-ink-deep px-[6px] py-[5px] flex flex-col gap-[3px]"
-              role="meter"
-              aria-label="Disk space used"
-              aria-valuemin={0}
-              aria-valuemax={usage.budgetBytes}
-              aria-valuenow={usage.totalBytes}
-              data-lit={lit}
-              data-over={usage.fits ? undefined : 'true'}
-            >
-              {[0, 1].map((row) => (
-                <div key={row} className="flex gap-[3px]">
-                  {Array.from({ length: DISK_LEDS }, (_, i) => (
-                    <span
-                      key={i}
-                      className={`w-[8px] h-[6px] ${
-                        i < lit
-                          ? `${usage.fits ? 'bg-te-accent' : 'bg-te-accent animate-pulse'} shadow-[0_0_3px_rgb(var(--te-accent)/0.8)]`
-                          : 'bg-white/10'
-                      }`}
-                    />
-                  ))}
-                </div>
-              ))}
-            </div>
-          </div>
-          <div className="justify-self-start">
-          <Tooltip label={`config.json ${formatBytes(usage.configBytes)} + WAVs ${formatBytes(usage.sampleBytes)}`}>
-            <span
-              className={`font-mono text-te-xs font-bold tracking-wider whitespace-nowrap ${
-                usage.fits ? 'text-te-ink' : 'text-te-accent-deep'
-              }`}
-              data-testid="sample-disk-total"
-            >
-              {formatBytes(usage.totalBytes)} / 1 MB
-            </span>
-          </Tooltip>
+      {/* 2. DISK strip: same grey strip and height as the FX board's bus selector */}
+      <div
+        className="bg-te-strip border-b border-te-ink grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-2 sm:gap-3 px-4 py-2 shrink-0"
+        data-testid="sample-disk"
+        title={
+          usage.fits
+            ? "The mic's disk holds 1,000 KB (250 blocks of 4 KB) for config.json and all four WAVs; every file takes whole blocks."
+            : `${formatBytes(usage.totalBytes - usage.budgetBytes)} over: shorten a sample, make it mono or lower its sample rate.`
+        }
+      >
+        {/* Equal side columns keep the LED screen centred whatever the label widths */}
+        <span className="justify-self-end font-mono text-te-xs font-bold tracking-wider uppercase text-te-ink">DISK</span>
+        <div className="h-[39px] flex items-center justify-center">
+          <div
+            className="bg-te-ink border border-te-ink-deep px-[6px] py-[5px] flex flex-col gap-[3px]"
+            role="meter"
+            aria-label="Disk space used"
+            aria-valuemin={0}
+            aria-valuemax={usage.budgetBytes}
+            aria-valuenow={usage.totalBytes}
+            data-lit={lit}
+            data-over={usage.fits ? undefined : 'true'}
+          >
+            {[0, 1].map((row) => (
+              <div key={row} className="flex gap-[3px]">
+                {Array.from({ length: DISK_LEDS }, (_, i) => (
+                  <span
+                    key={i}
+                    className={`w-[8px] h-[6px] ${
+                      i < lit
+                        ? `${usage.fits ? 'bg-te-accent' : 'bg-te-accent animate-pulse'} shadow-[0_0_3px_rgb(var(--te-accent)/0.8)]`
+                        : 'bg-white/10'
+                    }`}
+                  />
+                ))}
+              </div>
+            ))}
           </div>
         </div>
-
-        {/* 3. Slots, full width like effect cards */}
-        <div className="flex-1 min-h-0 sm:overflow-y-auto p-3 bg-te-canvas flex flex-col gap-3">
-          {Array.from({ length: SAMPLE_SLOTS }, (_, pos) => renderSlot(pos))}
+        <div className="justify-self-start">
+        <Tooltip label={`config.json ${formatBytes(usage.configBytes)} + WAVs ${formatBytes(usage.sampleBytes)}`}>
+          <span
+            className={`font-mono text-te-xs font-bold tracking-wider whitespace-nowrap ${
+              usage.fits ? 'text-te-ink' : 'text-te-accent-deep'
+            }`}
+            data-testid="sample-disk-total"
+          >
+            {formatBytes(usage.totalBytes)} / 1 MB
+          </span>
+        </Tooltip>
         </div>
       </div>
-    </div>
+
+      {/* 3. Slots, full width like effect cards */}
+      <div className="flex-1 min-h-0 sm:overflow-y-auto p-3 bg-te-canvas flex flex-col gap-3">
+        {Array.from({ length: SAMPLE_SLOTS }, (_, pos) => renderSlot(pos))}
+      </div>
+    </Block>
   );
 };

@@ -4,7 +4,7 @@ import type { PackConfig } from '../types/config';
 import type { PackSelection } from '../utils/userPacks';
 import type { CommunityPack, CommunitySort } from '../utils/communityLibrary';
 import { useCommunityPacks } from '../utils/useCommunityPacks';
-import { BLOCK, BLOCK_CARD, BLOCK_HEADER, BLOCK_TITLE, BTN_PRIMARY, BTN_SECONDARY } from '../theme/recipes';
+import { Block, Button, SearchField, Segmented } from './ui';
 
 /** Where a card's pack comes from: this browser, TE, the mic, or the community library. */
 export type LibraryCardRef = PackSelection | { kind: 'community'; id: string };
@@ -94,33 +94,28 @@ const PackCard: React.FC<{
       </ol>
 
       <div className="mt-auto flex items-center gap-1.5">
-        <button
-          type="button"
-          onClick={onOpen}
-          className="flex-1 h-8 bg-te-ink text-white font-mono text-te-sm font-bold uppercase tracking-wider hover:bg-te-ink-hover cursor-pointer"
-        >
+        <Button variant="primary" onClick={onOpen} className="flex-1 h-8">
           View in editor
-        </button>
+        </Button>
         {!card.onMic && (
-          <button
-            type="button"
+          <Button
+            variant="accent"
             onClick={onSaveToMic}
             disabled={!isDeviceConnected}
             title={isDeviceConnected ? 'Write this pack to the mic' : 'Connect the mic to save this pack to it'}
-            className="flex-1 h-8 border border-te-edge bg-te-accent text-white font-mono text-te-sm font-bold uppercase tracking-wider hover:bg-te-accent-hover cursor-pointer disabled:cursor-not-allowed disabled:bg-te-face disabled:text-te-muted disabled:border-te-line-strong"
+            className="flex-1 h-8"
           >
             Save to mic
-          </button>
+          </Button>
         )}
-        <button
-          type="button"
+        <Button
           onClick={onDownload}
           aria-label={`Download ${name}`}
           title="Download config.json"
-          className="w-8 h-8 shrink-0 flex items-center justify-center border border-te-edge bg-te-surface text-te-ink hover:bg-te-face cursor-pointer"
+          className="w-8 h-8 shrink-0 flex items-center justify-center"
         >
           <Download className="w-3.5 h-3.5" />
-        </button>
+        </Button>
         {card.deletable &&
           (confirmDelete ? (
             <button
@@ -224,101 +219,69 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
   );
 
   return (
-    <div className={BLOCK} data-testid="library-view">
-      <div className={BLOCK_CARD}>
-        <div className={BLOCK_HEADER}>
-          <h1 className={BLOCK_TITLE}>Library</h1>
+    <Block
+      data-testid="library-view"
+      title="Library"
+      actions={
+        <>
           <input ref={fileInputRef} type="file" accept=".json" onChange={handleFileChange} className="hidden" />
-          <button
-            type="button"
+          <Button
             onClick={() => fileInputRef.current?.click()}
             title="Import a config.json file into YOUR PACKS"
-            className={`h-8 px-3 flex items-center gap-1.5 ${BTN_SECONDARY}`}
+            className="h-8 px-3 flex items-center gap-1.5"
           >
             <Upload className="w-3 h-3" />
             Import
-          </button>
-          <button
-            type="button"
-            onClick={onCreateNewPack}
-            title="Start an empty pack in YOUR PACKS"
-            className={`h-8 px-3 flex items-center gap-1.5 ${BTN_PRIMARY}`}
-          >
+          </Button>
+          <Button variant="primary" onClick={onCreateNewPack} title="Start an empty pack in YOUR PACKS" className="h-8 px-3 flex items-center gap-1.5">
             <Plus className="w-3 h-3" />
             New pack
-          </button>
+          </Button>
+        </>
+      }
+    >
+      <div className="flex flex-col gap-6 p-4 sm:p-5">
+        <div className="flex flex-wrap items-center gap-2">
+          <SearchField
+            icon={<Search className="w-3.5 h-3.5 text-te-muted shrink-0" />}
+            value={c.query}
+            onChange={(e) => c.setQuery(e.target.value)}
+            placeholder="Search packs, presets, effects, authors"
+            aria-label="Search packs"
+          />
+          <Segmented label="Sort packs" options={SORTS} value={c.sort} onChange={c.setSort} />
         </div>
 
-        <div className="flex flex-col gap-6 p-4 sm:p-5">
-          <div className="flex flex-wrap items-center gap-2">
-            <label className="h-8 flex-1 min-w-[200px] flex items-center gap-1.5 px-2 border border-te-edge bg-te-field">
-              <Search className="w-3.5 h-3.5 text-te-muted shrink-0" />
-              <input
-                type="search"
-                value={c.query}
-                onChange={(e) => c.setQuery(e.target.value)}
-                placeholder="Search packs, presets, effects, authors"
-                aria-label="Search packs"
-                className="flex-1 min-w-0 bg-transparent font-mono text-te-sm text-te-ink placeholder:text-te-muted focus:outline-none"
-              />
-            </label>
-            <div className="flex" role="group" aria-label="Sort packs">
-              {SORTS.map((s) => (
-                <button
-                  key={s.id}
-                  type="button"
-                  onClick={() => c.setSort(s.id)}
-                  aria-pressed={c.sort === s.id}
-                  className={`h-8 px-3 border border-te-edge -ml-px first:ml-0 font-mono text-te-sm font-bold uppercase tracking-wider cursor-pointer ${
-                    c.sort === s.id ? 'bg-te-ink text-white' : 'bg-te-surface text-te-ink hover:bg-te-face'
-                  }`}
-                >
-                  {s.label}
-                </button>
-              ))}
-            </div>
-          </div>
+        {nothingFound && message('No packs match this search.')}
 
-          {nothingFound && message('No packs match this search.')}
+        {shownYours.length > 0 && (
+          <section className="flex flex-col gap-3" data-testid="your-packs">
+            <SectionTitle title="Your packs" note="saved in this browser" />
+            {renderGrid(shownYours)}
+          </section>
+        )}
 
-          {shownYours.length > 0 && (
-            <section className="flex flex-col gap-3" data-testid="your-packs">
-              <SectionTitle title="Your packs" note="saved in this browser" />
-              {renderGrid(shownYours)}
-            </section>
-          )}
-
-          {(packs.length > 0 || c.status !== 'ready') && (
-            <section className="flex flex-col gap-3" data-testid="packs">
-              {shownYours.length > 0 && <SectionTitle title="Packs" note="by Teenage Engineering and EP-2350 owners" />}
-              {packs.length > 0 && renderGrid(packs)}
-              {c.status === 'loading' && message('Loading community packs…')}
-              {c.status === 'error' && (
-                <div className="flex flex-wrap items-center gap-3">
-                  {message(c.error || 'Could not load the community packs.')}
-                  <button
-                    type="button"
-                    onClick={c.retry}
-                    className="h-8 px-3 border border-te-edge bg-te-surface text-te-ink font-mono text-te-sm font-bold uppercase tracking-wider hover:bg-te-face cursor-pointer"
-                  >
-                    Try again
-                  </button>
-                </div>
-              )}
-              {c.hasMore && (
-                <button
-                  type="button"
-                  onClick={() => void c.loadMore()}
-                  disabled={c.loadingMore}
-                  className="self-center h-8 px-4 border border-te-edge bg-te-surface text-te-ink font-mono text-te-sm font-bold uppercase tracking-wider hover:bg-te-face cursor-pointer disabled:cursor-wait disabled:text-te-muted"
-                >
-                  {c.loadingMore ? 'Loading…' : `Show more (${c.total - c.items.length})`}
-                </button>
-              )}
-            </section>
-          )}
-        </div>
+        {(packs.length > 0 || c.status !== 'ready') && (
+          <section className="flex flex-col gap-3" data-testid="packs">
+            {shownYours.length > 0 && <SectionTitle title="Packs" note="by Teenage Engineering and EP-2350 owners" />}
+            {packs.length > 0 && renderGrid(packs)}
+            {c.status === 'loading' && message('Loading community packs…')}
+            {c.status === 'error' && (
+              <div className="flex flex-wrap items-center gap-3">
+                {message(c.error || 'Could not load the community packs.')}
+                <Button onClick={c.retry} className="h-8 px-3">
+                  Try again
+                </Button>
+              </div>
+            )}
+            {c.hasMore && (
+              <Button onClick={() => void c.loadMore()} disabled={c.loadingMore} className="self-center h-8 px-4">
+                {c.loadingMore ? 'Loading…' : `Show more (${c.total - c.items.length})`}
+              </Button>
+            )}
+          </section>
+        )}
       </div>
-    </div>
+    </Block>
   );
 };
