@@ -12,6 +12,7 @@ import {
 } from 'lucide-react';
 import { themeColor } from '../theme/tokens';
 import { Tooltip } from './Tooltip';
+import { Block } from './ui';
 import { busLanes } from '../utils/busRouting';
 
 // Line icons drawn in the EP display style (square caps, 1.5 stroke, currentColor).
@@ -966,8 +967,7 @@ export const PresetLedger: React.FC<PresetLedgerProps> = ({
 
   if (isEffectsOff) {
     return (
-      <div className="te-bevel-frame w-full">
-      <div className={`te-ledger-card w-full flex flex-col select-none overflow-hidden h-auto ${packHeader ? 'sm:h-[662px]' : 'sm:h-[626px]'} relative z-10`}>
+      <Block cardClassName={`select-none overflow-hidden h-auto ${packHeader ? 'sm:h-[662px]' : 'sm:h-[626px]'}`}>
         {packHeader && <div className="bg-te-header px-4 pt-2 border-t border-white/25 shrink-0">{packHeader}</div>}
         {/* 1. TOP HEADER TAB: same colour and selector width as when a preset is selected */}
         <div
@@ -1054,14 +1054,12 @@ export const PresetLedger: React.FC<PresetLedgerProps> = ({
             </div>
           </div>
         </div>
-      </div>
-      </div>
+      </Block>
     );
   }
 
   return (
-    <div className="te-bevel-frame w-full">
-    <div className={`te-ledger-card w-full flex flex-col select-none overflow-hidden h-auto ${packHeader ? 'sm:h-[662px]' : 'sm:h-[626px]'} relative z-10`}>
+    <Block cardClassName={`select-none overflow-hidden h-auto ${packHeader ? 'sm:h-[662px]' : 'sm:h-[626px]'}`}>
         {packHeader && <div className="bg-te-header px-4 pt-2 border-t border-white/25 shrink-0">{packHeader}</div>}
       {/* 1. TOP HEADER TAB (With 45° Extruded Right Binder Facet) */}
       <div
@@ -1847,7 +1845,6 @@ export const PresetLedger: React.FC<PresetLedgerProps> = ({
           </div>
         );
       })()}
-    </div>
-    </div>
+    </Block>
   );
 };

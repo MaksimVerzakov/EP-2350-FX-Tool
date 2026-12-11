@@ -12,6 +12,8 @@
 export const BLOCK = 'te-bevel-frame w-full';
 /** The block's face, inside BLOCK. */
 export const BLOCK_CARD = 'te-ledger-card w-full flex flex-col relative z-10';
+/** A plainer face, inside BLOCK: always outlined in te-edge (the guide's contents and sections). */
+export const BLOCK_PANEL = 'relative z-10 bg-te-surface border border-te-edge';
 /** Header bar along the block's top: green in TING, orange in FX. Holds BLOCK_TITLE and header buttons. */
 export const BLOCK_HEADER = 'bg-te-header border-b border-te-edge px-3 py-2 flex flex-wrap items-center gap-2';
 /** The block's title (an h1 for a page). */

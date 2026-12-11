@@ -5,7 +5,8 @@ import type { EffectMeta } from '../types/config';
 import { DEFAULT_MCP_URL } from '../utils/presetUrl';
 import { TE_GUIDE_URL } from '../mcp/formatGuide';
 import type { AppView } from './TopBanner';
-import { CARD, CODE, LINK, SECTION_PLATE, TAG, TEXT_BODY, TEXT_META, TEXT_MUTED } from '../theme/recipes';
+import { BTN_SECONDARY, CARD, CODE, LINK, SECTION_PLATE, TEXT_BODY, TEXT_META, TEXT_MUTED } from '../theme/recipes';
+import { Block, Key, Tag } from './ui';
 
 /**
  * The HELP tab: the whole guide to the tool, at /guide. The build also renders this component
@@ -63,18 +64,8 @@ function shown(p: EffectMeta['params'][number], v: number): string {
   return p.unit === '%' ? `${n}%` : p.unit ? `${n} ${p.unit}` : n;
 }
 
-const cardClass = CARD;
 // Text styles are the ones the library and editor already use, so the guide reads as part of the app:
 // prose in the TechnoType body face (pack descriptions), labels in uppercase mono (pack meta lines).
-const bodyText = TEXT_BODY;
-const mutedText = TEXT_MUTED;
-const metaText = TEXT_META;
-const linkClass = LINK;
-const tagClass = TAG;
-
-const Tag: React.FC<{ accent?: boolean; children: React.ReactNode }> = ({ accent, children }) => (
-  <span className={`${tagClass} ${accent ? 'bg-te-accent text-white' : 'bg-te-surface text-te-ink'}`}>{children}</span>
-);
 
 /** A control's name in running text, set like the app's own button labels. */
 const B: React.FC<{ children: React.ReactNode }> = ({ children }) => (
@@ -93,9 +84,9 @@ const Defs: React.FC<{ items: Array<{ tag: string; accent?: boolean; sub?: strin
       <div key={item.tag} className="grid grid-cols-1 sm:grid-cols-[150px_1fr] gap-x-4 gap-y-1 py-2.5">
         <dt className="flex flex-col items-start gap-1">
           <Tag accent={item.accent}>{item.tag}</Tag>
-          {item.sub && <small className={metaText}>{item.sub}</small>}
+          {item.sub && <small className={TEXT_META}>{item.sub}</small>}
         </dt>
-        <dd className={`${bodyText} m-0`}>{item.body}</dd>
+        <dd className={`${TEXT_BODY} m-0`}>{item.body}</dd>
       </div>
     ))}
   </dl>
@@ -108,7 +99,7 @@ const Steps: React.FC<{ children: React.ReactNode[] }> = ({ children }) => (
         <span className="te-btn-3d shrink-0 w-[22px] h-[22px] flex items-center justify-center font-mono text-te-xs font-bold bg-te-control text-te-ink">
           {i + 1}
         </span>
-        <span className={bodyText}>{child}</span>
+        <span className={TEXT_BODY}>{child}</span>
       </li>
     ))}
   </ol>
@@ -118,28 +109,23 @@ const Steps: React.FC<{ children: React.ReactNode[] }> = ({ children }) => (
 const Section: React.FC<{ id: (typeof HELP_SECTIONS)[number]['id']; children: React.ReactNode }> = ({ id, children }) => {
   const i = HELP_SECTIONS.findIndex((s) => s.id === id);
   return (
-    <section id={id} aria-labelledby={`${id}-h`} className="te-bevel-frame w-full scroll-mt-4">
-      <div className="relative z-10 bg-te-surface border border-te-edge">
-        <h2
-          id={`${id}-h`}
-          className={SECTION_PLATE}
-        >
-          <span className="opacity-80">{pad2(i + 1)}</span>
-          <span className="mr-auto">{HELP_SECTIONS[i].title}</span>
-          <a href={`#${id}`} aria-label="Link to this section" className="opacity-70 hover:opacity-100 no-underline">
-            #
-          </a>
-        </h2>
-        <div className="p-3 sm:p-4 flex flex-col gap-3">{children}</div>
-      </div>
-    </section>
+    <Block as="section" face="panel" id={id} aria-labelledby={`${id}-h`} className="scroll-mt-4">
+      <h2 id={`${id}-h`} className={SECTION_PLATE}>
+        <span className="opacity-80">{pad2(i + 1)}</span>
+        <span className="mr-auto">{HELP_SECTIONS[i].title}</span>
+        <a href={`#${id}`} aria-label="Link to this section" className="opacity-70 hover:opacity-100 no-underline">
+          #
+        </a>
+      </h2>
+      <div className="p-3 sm:p-4 flex flex-col gap-3">{children}</div>
+    </Block>
   );
 };
 
 const EffectCard: React.FC<{ meta: EffectMeta; index: number }> = ({ meta, index }) => {
   const id = `fx-${meta.type.toLowerCase()}`;
   return (
-    <article id={id} aria-labelledby={`${id}-h`} className={`${cardClass} scroll-mt-4`}>
+    <article id={id} aria-labelledby={`${id}-h`} className={`${CARD} scroll-mt-4`}>
       <header className="flex items-center gap-2 border-b border-te-rule pb-1.5">
         <h3 id={`${id}-h`} className="mr-auto font-te-bold text-te-md uppercase tracking-tight text-te-ink">
           <span className="font-mono text-te-sm font-bold text-te-accent mr-1.5">{pad2(index + 1)}.</span>
@@ -147,9 +133,9 @@ const EffectCard: React.FC<{ meta: EffectMeta; index: number }> = ({ meta, index
         </h3>
         {meta.singleInstance ? <Tag accent>One per preset</Tag> : <Tag>Repeatable</Tag>}
       </header>
-      <p className={bodyText}>{meta.description}</p>
+      <p className={TEXT_BODY}>{meta.description}</p>
       {meta.params.length === 0 ? (
-        <p className={mutedText}>
+        <p className={TEXT_MUTED}>
           No controls. It marks where the trigger-button sample joins the chain: effects above it shape only your voice, effects
           below it shape your voice and the sample together. A preset without one gets it added at the end when you save or
           export.
@@ -203,14 +189,10 @@ const CopyField: React.FC<{ label: string; value: string; testId?: string }> = (
         <code className="flex-1 min-w-0 min-h-[26px] px-2 py-1 flex items-center font-mono text-te-xs break-all select-text border bg-te-field text-te-ink border-te-ink/25">
           {value}
         </code>
-        <button
-          type="button"
-          onClick={() => void handleCopy()}
-          className="te-btn-3d te-btn-3d--pressable te-btn-3d--dark shrink-0 h-[26px] w-[96px] flex items-center justify-center gap-1.5 font-mono text-te-xs font-bold tracking-widest uppercase cursor-pointer text-white bg-te-ink hover:bg-te-ink-hover"
-        >
+        <Key variant="dark" onClick={() => void handleCopy()} className="shrink-0 h-[26px] w-[96px]">
           {copied ? <Check className="w-3 h-3" /> : <Copy className="w-3 h-3" />}
           <span>{copied ? 'COPIED' : 'COPY'}</span>
-        </button>
+        </Key>
       </div>
     </div>
   );
@@ -278,78 +260,73 @@ export const HelpView: React.FC<HelpViewProps> = ({ isDeviceConnected, onChangeV
     >
       {/* Contents: floats beside the guide on wide screens, like the mic beside the FX card in the editor */}
       <aside className="w-full lg:w-[275px] shrink-0 lg:sticky lg:top-4 self-start">
-        <nav aria-label="Guide sections" className="te-bevel-frame w-full" data-testid="help-contents">
-          <div className="relative z-10 bg-te-surface border border-te-edge flex flex-col">
-            <span className="bg-te-header border-b border-te-edge px-3 py-2 font-mono text-te-sm font-bold uppercase tracking-wider text-white">
-              Contents
-            </span>
-            <ol className="flex flex-col py-1">
-              {HELP_SECTIONS.map((s, i) => {
-                const isActive = activeId === s.id;
-                return (
-                  <li key={s.id}>
-                    <a
-                      href={`#${s.id}`}
-                      aria-current={isActive ? 'location' : undefined}
-                      className={`flex gap-2 px-3 py-1 font-mono text-te-sm font-bold uppercase no-underline border-l-2 ${
-                        isActive ? 'border-te-accent bg-te-face text-te-ink' : 'border-transparent text-te-ink hover:text-te-accent-deep'
-                      }`}
-                    >
-                      <span className="text-te-accent font-bold">{pad2(i + 1)}</span>
-                      {s.short}
-                    </a>
-                  </li>
-                );
-              })}
-            </ol>
-            <div className="border-t border-te-rule px-3 py-2 flex flex-col gap-1.5">
-              <span className="font-mono text-te-xs font-bold uppercase tracking-wider text-te-muted">Jump to effect</span>
-              <div className="flex flex-wrap gap-1">
-                {effects.map((e) => (
+        <Block as="nav" face="panel" aria-label="Guide sections" data-testid="help-contents" cardClassName="flex flex-col">
+          <span className="bg-te-header border-b border-te-edge px-3 py-2 font-mono text-te-sm font-bold uppercase tracking-wider text-white">
+            Contents
+          </span>
+          <ol className="flex flex-col py-1">
+            {HELP_SECTIONS.map((s, i) => {
+              const isActive = activeId === s.id;
+              return (
+                <li key={s.id}>
                   <a
-                    key={e.type}
-                    href={`#fx-${e.type.toLowerCase()}`}
-                    className="px-1.5 py-px border border-te-line-strong font-mono text-te-xs uppercase text-te-ink hover:border-te-edge no-underline"
+                    href={`#${s.id}`}
+                    aria-current={isActive ? 'location' : undefined}
+                    className={`flex gap-2 px-3 py-1 font-mono text-te-sm font-bold uppercase no-underline border-l-2 ${
+                      isActive ? 'border-te-accent bg-te-face text-te-ink' : 'border-transparent text-te-ink hover:text-te-accent-deep'
+                    }`}
                   >
-                    {e.type}
+                    <span className="text-te-accent font-bold">{pad2(i + 1)}</span>
+                    {s.short}
                   </a>
-                ))}
-              </div>
+                </li>
+              );
+            })}
+          </ol>
+          <div className="border-t border-te-rule px-3 py-2 flex flex-col gap-1.5">
+            <span className="font-mono text-te-xs font-bold uppercase tracking-wider text-te-muted">Jump to effect</span>
+            <div className="flex flex-wrap gap-1">
+              {effects.map((e) => (
+                <a
+                  key={e.type}
+                  href={`#fx-${e.type.toLowerCase()}`}
+                  className="px-1.5 py-px border border-te-line-strong font-mono text-te-xs uppercase text-te-ink hover:border-te-edge no-underline"
+                >
+                  {e.type}
+                </a>
+              ))}
             </div>
           </div>
-        </nav>
+        </Block>
       </aside>
 
-      <div className="te-bevel-frame flex-1 min-w-0 max-w-[756px] w-full">
-      <div className="te-ledger-card w-full flex flex-col relative z-10">
-        <div className="bg-te-header border-b border-te-edge px-3 py-2 flex flex-wrap items-center gap-2 min-h-[48px]">
-          <h1 className="font-mono text-te-md font-bold uppercase tracking-wider text-white mr-auto">Help</h1>
-          <a
-            href={TE_GUIDE_URL}
-            target="_blank"
-            rel="noopener noreferrer"
-            className="h-8 px-3 flex items-center gap-1.5 border border-te-edge bg-te-surface text-te-ink font-mono text-te-sm font-bold uppercase tracking-wider hover:bg-te-face"
-          >
+      <Block
+        className="flex-1 min-w-0 max-w-[756px]"
+        title="Help"
+        headerClassName="min-h-[48px]"
+        actions={
+          <a href={TE_GUIDE_URL} target="_blank" rel="noopener noreferrer" className={`h-8 px-3 flex items-center gap-1.5 ${BTN_SECONDARY}`}>
             TE's mic guide <ExternalLink className="w-3 h-3" />
           </a>
-        </div>
+        }
+      >
 
         <div className="flex flex-col gap-[25px] p-4 sm:p-5 bg-te-canvas">
           {/* Intro */}
           <div>
-            <div className={cardClass}>
+            <div className={CARD}>
               <p className="font-mono text-te-xs font-bold uppercase tracking-wider text-te-accent-deep">
                 Unofficial · for the Teenage Engineering EP-2350 (Ting)
               </p>
               <h2 className="font-mono text-te-md font-bold uppercase tracking-wide text-te-ink">EP-2350 FX Tool guide</h2>
-              <p className={bodyText}>
+              <p className={TEXT_BODY}>
                 How to use the FX Tool: what every effect and control does, how the two buses work, the limits to keep in mind,
                 how to import and export packs, how to save to the mic, and how to design presets with an AI assistant.
               </p>
-              <p className={`${mutedText} border-l-2 border-te-accent pl-2`}>
+              <p className={`${TEXT_MUTED} border-l-2 border-te-accent pl-2`}>
                 The FX Tool and this guide are a free, independent fan project. They are not made by, affiliated with or endorsed
                 by Teenage Engineering. For the mic itself, see{' '}
-                <a href={TE_GUIDE_URL} target="_blank" rel="noopener noreferrer" className={linkClass}>
+                <a href={TE_GUIDE_URL} target="_blank" rel="noopener noreferrer" className={LINK}>
                   the official guide
                 </a>
                 .
@@ -362,7 +339,7 @@ export const HelpView: React.FC<HelpViewProps> = ({ isDeviceConnected, onChangeV
                   ['2', 'Buses']
                 ].map(([n, label]) => (
                   <div key={label} className="flex flex-col-reverse border-t border-te-rule pt-1">
-                    <dt className={metaText}>{label}</dt>
+                    <dt className={TEXT_META}>{label}</dt>
                     <dd className="m-0 font-mono text-te-md font-bold text-te-ink">{n}</dd>
                   </div>
                 ))}
@@ -371,7 +348,7 @@ export const HelpView: React.FC<HelpViewProps> = ({ isDeviceConnected, onChangeV
           </div>
 
           <Section id="views">
-            <p className={bodyText}>
+            <p className={TEXT_BODY}>
               The top bar has four tabs. <B>LIBRARY</B>, <B>EDITOR</B> and <B>SAMPLES</B> are where you work; <B>HELP</B> is
               this guide.
             </p>
@@ -398,9 +375,9 @@ export const HelpView: React.FC<HelpViewProps> = ({ isDeviceConnected, onChangeV
               ).map((v) => {
                 const disabled = v.needsMic && !isDeviceConnected;
                 return (
-                  <div key={v.id} className={cardClass}>
+                  <div key={v.id} className={CARD}>
                     <h3 className="border-b border-te-rule pb-1.5 font-te-bold text-te-md uppercase tracking-tight text-te-ink">{v.title}</h3>
-                    <p className={`${mutedText} flex-1`}>{v.text}</p>
+                    <p className={`${TEXT_MUTED} flex-1`}>{v.text}</p>
                     <button
                       type="button"
                       onClick={() => onChangeView(v.id)}
@@ -417,7 +394,7 @@ export const HelpView: React.FC<HelpViewProps> = ({ isDeviceConnected, onChangeV
           </Section>
 
           <Section id="effects">
-            <p className={bodyText}>
+            <p className={TEXT_BODY}>
               Add effects to a preset with <B>ADD EFFECT</B> under the chain. Controls are listed as the editor's knobs show them.
               Effects marked <Tag accent>One per preset</Tag> can be used once per preset; the rest can repeat.
             </p>
@@ -429,7 +406,7 @@ export const HelpView: React.FC<HelpViewProps> = ({ isDeviceConnected, onChangeV
           </Section>
 
           <Section id="bus">
-            <p className={bodyText}>
+            <p className={TEXT_BODY}>
               Each preset has two lanes, switched with the <B>BUS 1</B> and <B>BUS 2</B> tabs above the chain. Effects run top to
               bottom within a lane, and each effect's bus button moves it to the other lane.
             </p>
@@ -598,7 +575,7 @@ export const HelpView: React.FC<HelpViewProps> = ({ isDeviceConnected, onChangeV
           </Section>
 
           <Section id="mcp">
-            <p className={bodyText}>
+            <p className={TEXT_BODY}>
               The FX Tool runs a free remote MCP server, with no account needed. Add it to your AI assistant, describe the sound you
               want, and it designs the pack, checks it, and sends back a link that opens it in the FX Tool.
             </p>
@@ -617,19 +594,18 @@ export const HelpView: React.FC<HelpViewProps> = ({ isDeviceConnected, onChangeV
           </Section>
 
           <nav aria-label="More" className="flex flex-wrap gap-x-5 gap-y-2 font-mono text-te-xs uppercase tracking-wider text-te-muted">
-            <a href={GITHUB_URL} className={linkClass}>GitHub</a>
-            <a href="llms.txt" className={linkClass}>llms.txt</a>
-            <a href="llms-full.txt" className={linkClass}>llms-full.txt</a>
-            <a href="privacy/" className={linkClass}>Privacy</a>
-            <a href="terms/" className={linkClass}>Terms</a>
+            <a href={GITHUB_URL} className={LINK}>GitHub</a>
+            <a href="llms.txt" className={LINK}>llms.txt</a>
+            <a href="llms-full.txt" className={LINK}>llms-full.txt</a>
+            <a href="privacy/" className={LINK}>Privacy</a>
+            <a href="terms/" className={LINK}>Terms</a>
             <span className="basis-full">
               Unofficial fan project. Not made by, affiliated with or endorsed by Teenage Engineering. Teenage Engineering, EP-2350
               and Ting are trademarks of Teenage Engineering, used here only to say which product the tool works with.
             </span>
           </nav>
         </div>
-      </div>
-      </div>
+      </Block>
     </div>
   );
 };

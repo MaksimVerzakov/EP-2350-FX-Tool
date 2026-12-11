@@ -1826,9 +1826,9 @@ console.log('✓ Suite 12: Stateless #preset=... & #pack=... Deep-Link Codec ver
 const multiTabBannerSrc = fs.readFileSync(path.join(ROOT_DIR, 'src/components/MultiTabBanner.tsx'), 'utf8');
 assert.ok(
   multiTabBannerSrc.includes('EP-2350 FX TOOL IS OPEN IN ANOTHER TAB OR BROWSER') &&
-    multiTabBannerSrc.includes('data-testid="multi-tab-warning"') &&
-    multiTabBannerSrc.includes('fixed inset-0') &&
-    multiTabBannerSrc.includes('items-center justify-center'),
+    multiTabBannerSrc.includes('<Dialog') &&
+    multiTabBannerSrc.includes('testId="multi-tab-warning"') &&
+    fs.readFileSync(path.join(ROOT_DIR, 'src/theme/recipes.ts'), 'utf8').includes("DIALOG_BACKDROP = 'fixed inset-0 z-50 flex items-center justify-center"),
   'MultiTabBanner must render centered TE modular alert overlay when another tab holds the session'
 );
 assert.ok(
@@ -2553,6 +2553,20 @@ console.log('✓ Suite 19: Design system (colour tokens) verified');
   const recipeNames = [...recipesSrc.matchAll(/^export const ([A-Z_]+) =/gm)].map((m) => m[1]);
   assert.ok(recipeNames.length >= 20, `expected the class recipes in recipes.ts, found ${recipeNames.length}`);
   for (const name of recipeNames) assert.ok(designMd.includes(`\`${name}\``), `DESIGN.md must document the recipe ${name}`);
+
+  // 20a2. Every UI component is documented, and blocks, plates and dialogs are drawn only by them
+  const uiIndex = fs.readFileSync(path.join(ROOT_DIR, 'src/components/ui/index.ts'), 'utf8');
+  const uiNames = [...uiIndex.matchAll(/export \{([^}]+)\}/g)].flatMap((m) => m[1].split(',').map((n) => n.trim()));
+  assert.ok(uiNames.length >= 10, `expected the UI kit exports in src/components/ui/index.ts, found ${uiNames.length}`);
+  for (const name of uiNames) assert.ok(designMd.includes(`| \`${name}\``) || designMd.includes(`\`${name}\`, \``) || designMd.includes(`, \`${name}\` |`), `DESIGN.md must document the component ${name}`);
+  const HAND_BUILT = [/te-bevel-frame/, /te-ledger-card/, /skew-y-\[45deg\]/, /<(?:div|section|form)\b[^>]*\srole="(?:alert)?dialog"/, /\b(?:BLOCK_CARD|BLOCK_PANEL|DIALOG_BACKDROP)\b/];
+  for (const file of listUi(path.join(ROOT_DIR, 'src/components'))) {
+    if (file.includes(`${path.sep}ui${path.sep}`)) continue;
+    const src = fs.readFileSync(file, 'utf8');
+    for (const re of HAND_BUILT) {
+      assert.ok(!re.test(src), `${path.relative(ROOT_DIR, file)} hand-builds ${re.source}: use <Block>, <Plate> or <Dialog> from src/components/ui (see DESIGN.md)`);
+    }
+  }
 
   // 20b. Recipes are built from tokens and the type scale only
   assert.ok(!/#[0-9a-fA-F]{3,8}\b/.test(recipesSrc), 'recipes.ts must not contain raw colours');

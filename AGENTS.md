@@ -27,7 +27,7 @@
    - Complete, test, push, and open the PR for **one milestone at a time**, then pause and state the exact **Next Step** clearly so that if quota limits are reached, completed work is already safely in a mergeable PR and the next session can pick up seamlessly.
 
 5. **Design System (Read `DESIGN.md` Before Any UI Work)**:
-   - Before adding or restyling any screen, component, dialog or control, read `DESIGN.md`. Don't invent styles: the look is already defined in `src/theme/tokens.ts` (colours), `tailwind.config.js` (type scale) and `src/theme/recipes.ts` (class recipes).
-   - Use `te-*` colour tokens, the `text-te-*` sizes and the recipes. No hex colours, stock Tailwind palette colours, `rounded-*` radii or soft shadows. Copy the structure of the reference screens it names.
-   - If a needed colour role or pattern is missing, add it the way `DESIGN.md` §7 describes (token or recipe, plus its row in `DESIGN.md`) instead of a one-off value.
+   - Before adding or restyling any screen, component, dialog or control, read `DESIGN.md`. Don't invent styles: the look is already defined in `src/components/ui/` (components: Block, Button, Key, Card, Dialog, fields…), `src/theme/recipes.ts` (class recipes), `src/theme/tokens.ts` (colours) and `tailwind.config.js` (type scale).
+   - Build with the UI components first, then recipes, then `te-*` colour tokens and the `text-te-*` sizes. No hex colours, stock Tailwind palette colours, `rounded-*` radii or soft shadows. Copy the structure of the reference screens it names.
+   - If a needed colour role, part or variant is missing, add it the way `DESIGN.md` §7 describes (token, component variant, component or recipe, plus its row in `DESIGN.md`) instead of a one-off value.
    - `npm test` (Suites 18–19b) fails on off-system styling.

@@ -6,11 +6,14 @@
 | --- | --- | --- |
 | Colour tokens | `src/theme/tokens.ts` → CSS vars in `src/styles/te-theme.css` → Tailwind `te-*` colours in `tailwind.config.js` | `bg-te-ink`, `text-te-muted`, `border-te-rule/40` |
 | Type scale and fonts | `tailwind.config.js` (`fontSize`, `fontFamily`) | `text-te-xs … text-te-lg`, `font-mono`, `font-te-bold` |
-| Class recipes | `src/theme/recipes.ts` | `import { CARD, BTN_PRIMARY } from '../theme/recipes'` |
-| 3D frames, grid, bevels | `src/styles/te-theme.css` (`.te-bevel-frame`, `.te-card-3d`, `.te-btn-3d`, `.te-grid-origin`) | via the recipes |
-| Reference screens | `LibraryView.tsx` (page block, cards, header buttons), `SubmitPackDialog.tsx` (dialog, form), `HelpView.tsx` (text, sections) | copy their structure |
+| **UI components** | `src/components/ui/` | `import { Block, Button, Dialog } from './ui'`. **Start here.** |
+| Class recipes | `src/theme/recipes.ts` | `import { CARD, TEXT_META } from '../theme/recipes'`, for parts with no component |
+| 3D frames, grid, bevels | `src/styles/te-theme.css` (`.te-bevel-frame`, `.te-card-3d`, `.te-btn-3d`, `.te-grid-origin`) | through the components and recipes only |
+| Reference screens | `LibraryView.tsx` (page, cards, search, sort, buttons), `SubmitPackDialog.tsx` (dialog, form), `HelpView.tsx` (text, sections, contents) | copy their structure |
 
-Tests in `test/run-test.mjs` (Suites 18–19) fail on off-system sizes, colours and radii, so a drifting change will not pass `npm test`.
+**The order of preference is: a component, then a recipe, then tokens.** Never hand-build what a component already draws.
+
+Tests in `test/run-test.mjs` (Suites 18–19b) fail on off-system sizes, colours, radii and shadows, and on hand-built blocks or dialogs. A drifting change will not pass `npm test`.
 
 ---
 
@@ -38,7 +41,7 @@ The look is Teenage Engineering hardware, drawn on graph paper:
    - `rounded-none` is allowed.
 4. **No soft shadows.** No `shadow`, `shadow-md` or `drop-shadow`. Depth comes from the bevel classes. The exceptions are the existing LED glows and the tooltip's hard 2px offset.
 5. **Theme switching goes through tokens, never `isTing ? '#..' : '#..'`.** If a role is missing, add a token (see §7).
-6. **Use a recipe if one fits.** Extend it with size and layout classes (`${BTN_PRIMARY} h-8 px-3`). Don't retype it, and don't change its look in place.
+6. **Use a component if one fits, then a recipe** (§6). Give it size and layout classes (`<Button className="h-8 px-3">`, `${CARD_TITLE} mb-1`). Don't retype its classes, and don't override its look (colour, border, font) from outside. If you need a new look, add a variant to the component.
 7. **Labels, buttons, tabs, meta lines and numbers are uppercase `font-mono`.** Use `te-tabular` or `font-mono` for numbers that change.
 8. **Outlines:**
    - `border-te-edge` for blocks, dialogs, buttons and fields.
@@ -113,57 +116,92 @@ Tracking: `tracking-wider` on mono labels and buttons, `tracking-tight` on Techn
   - Cards: `p-3`, `gap-2` to `gap-2.5`.
   - Dialog body: `px-5 py-4 gap-3`.
 
-## 6. Recipes and how to compose them
+## 6. Components and recipes
 
-All from `src/theme/recipes.ts`. Recipes set the look. You add size and layout.
+### Components (`src/components/ui/`)
 
-| Recipe | Use for | Add |
+Components handle structure, look and behaviour (focus, Escape, aria). You pass content, the variant, and size or layout classes.
+
+| Component | Use for | Key props |
 | --- | --- | --- |
-| `BLOCK` › `BLOCK_CARD` | A page-level panel (a tab's whole view) | children |
-| `BLOCK_HEADER`, `BLOCK_TITLE` | The coloured bar on top of a block, with its title | buttons after the title |
-| `SECTION_PLATE` | A numbered orange plate heading a section inside a page | |
-| `CARD`, `CARD_TITLE` | A tile in a list or grid (pack, effect, guide card) | |
-| `TEXT_BODY`, `TEXT_MUTED`, `TEXT_META`, `TEXT_MESSAGE` | Prose, secondary prose, meta lines, dialog and empty-state messages | |
-| `LINK`, `TAG`, `CODE` | Inline link, label chip, inline code or URL | `TAG` + `bg-te-surface text-te-ink` or `bg-te-accent text-white` |
-| `BTN_PRIMARY`, `BTN_SECONDARY`, `BTN_ACCENT` | Flat buttons: main, secondary, mic or replace action | `h-8 px-3` or `h-[30px] px-4`, + `BTN_DISABLED` if it can be disabled |
-| `KEY`, `KEY_DARK`, `KEY_ICON` | 3D hardware keys on the FX card and mic | `h-[22px] px-2`; icon keys `w-[22px] h-[22px]`; `te-btn-3d--pressed` for on |
-| `FIELD_LABEL`, `FIELD` | A form field: a label that wraps its input | `h-[32px]` (input) or `py-2` (textarea) |
-| `DIALOG_BACKDROP`, `DIALOG_TITLE_BAR`, `DIALOG_TITLE`, `DIALOG_BODY` | Modal dialogs | see the skeleton below |
+| `Block` | A page-level panel: a tab's whole view, the guide's contents and sections. Draws the 5px extruded frame, its face, and the header bar. | `title`, `titleAs` (`h1`/`h2`), `actions` (header buttons), `face` (`ledger`: themed outline, default; `panel`: always `te-edge`), `as`, `cardClassName`, `cardTestId`, `headerClassName`. Leave out `title` to draw a custom header (FX card). |
+| `Button` | Flat buttons in headers, cards and dialogs. Disabled styling is built in. | `variant`: `primary` (main action, one per area), `secondary` (default: Cancel, Import, icon buttons), `accent` (writes to the mic or replaces data). Size in `className`: `h-8 px-3` (header, card), `h-[30px] px-4` (dialog), `w-8 h-8` (icon). |
+| `Key` | 3D hardware keys that press in (FX card, samples, mic). | `variant`: `light`, `dark` (PLAY), `icon` (arrows); `pressed` (latched on). Size: `h-[22px] px-2`, `h-[26px]` (mic), `w-[22px] h-[22px]` (icon). |
+| `Card` | A tile inside a block (guide cards, sample slots). 3px extruded edge. | `as`, plus `className` for state outlines. Title it with `CARD_TITLE`. |
+| `Tag` | Small outlined label chip | `accent` for orange |
+| `Dialog` | Every modal. Draws the dimmed backdrop, plate, orange title strip with screws, and body. Handles Escape. | `title`, `titleId`, `role` (`alertdialog` for must-answer questions), `onClose` (Escape), `closeButton` (× and a backdrop click), `onSubmit` (the face becomes a form), `width` (`max-w-[420px]` default, `max-w-[480px]` for forms), `describedBy`, `testId`, `bodyClassName`. Focus the first control yourself (ref + `useEffect`). |
+| `Plate` | The floating 5px plate under Dialog and Toast, for a new kind of floating panel | `tone` (`accent`/`ink`, the title strip's bevel), `onSubmit`, width in `className` |
+| `TextField`, `TextArea` | Labelled form inputs (label above, field below) | `label`, plus the normal input props; `ref` works |
+| `SearchField` | One-line search box with an icon | `icon`, `aria-label`, input props |
+| `Segmented` | Joined buttons where one is on (sort, mode switch) | `label`, `options` (`{ id, label }`), `value`, `onChange` |
 
-**One primary action per area.** Use `BTN_ACCENT` only for actions that write to the mic or replace data.
+### Recipes (`src/theme/recipes.ts`)
+
+Recipes are class strings for parts that are just styled elements, and they are what the components are built from. Add size and layout around them.
+
+| Recipe | Use for |
+| --- | --- |
+| `CARD_TITLE` | Card and empty-state titles |
+| `TEXT_BODY`, `TEXT_MUTED`, `TEXT_META`, `TEXT_MESSAGE` | Prose, secondary prose, meta lines, dialog and empty-state messages |
+| `LINK`, `CODE` | Inline link; inline code, URLs and file names |
+| `SECTION_PLATE` | A numbered orange plate heading a section inside a page (the guide) |
+| `CARD`, `TAG` | Card and tag looks, when a component cannot be used (e.g. a `<button>` card) |
+| `BLOCK`, `BLOCK_CARD`, `BLOCK_PANEL`, `BLOCK_HEADER`, `BLOCK_TITLE` | Block internals. Use `<Block>`. |
+| `BTN_PRIMARY`, `BTN_SECONDARY`, `BTN_ACCENT`, `BTN_DISABLED` | Button looks. Use `<Button>`, or these on a link styled as a button (`<a className={`h-8 px-3 ${BTN_SECONDARY}`}>`). |
+| `KEY`, `KEY_DARK`, `KEY_ICON` | Key looks. Use `<Key>`. |
+| `FIELD_LABEL`, `FIELD` | Field internals. Use `<TextField>` / `<TextArea>`. |
+| `DIALOG_BACKDROP`, `DIALOG_TITLE_BAR`, `DIALOG_TITLE`, `DIALOG_BODY` | Dialog internals. Use `<Dialog>`. |
 
 ### A new page (tab)
 
 ```tsx
-<div className={BLOCK}>
-  <div className={BLOCK_CARD}>
-    <div className={BLOCK_HEADER}>
-      <h1 className={BLOCK_TITLE}>Samples</h1>
-      <button type="button" className={`h-8 px-3 flex items-center gap-1.5 ${BTN_SECONDARY}`}>Import</button>
-      <button type="button" className={`h-8 px-3 flex items-center gap-1.5 ${BTN_PRIMARY}`}>New</button>
-    </div>
-    <div className="flex flex-col gap-6 p-4 sm:p-5">
-      <section className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-        <article className={CARD}>
-          <h3 className={CARD_TITLE}>Name</h3>
-          <span className={TEXT_META}>4 presets · by Teenage Engineering</span>
-          <p className={TEXT_BODY}>Description…</p>
-        </article>
-      </section>
-    </div>
+import { Block, Button, Card } from './ui';
+import { CARD_TITLE, TEXT_BODY, TEXT_META } from '../theme/recipes';
+
+<Block
+  title="Samples"
+  actions={
+    <>
+      <Button className="h-8 px-3 flex items-center gap-1.5">Import</Button>
+      <Button variant="primary" className="h-8 px-3 flex items-center gap-1.5">New</Button>
+    </>
+  }
+>
+  <div className="flex flex-col gap-6 p-4 sm:p-5">
+    <section className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-[25px]">
+      <Card as="article">
+        <h3 className={CARD_TITLE}>Name</h3>
+        <span className={TEXT_META}>4 presets · by Teenage Engineering</span>
+        <p className={TEXT_BODY}>Description…</p>
+        <Button variant="primary" className="h-8">Open</Button>
+      </Card>
+    </section>
   </div>
-</div>
+</Block>
 ```
+
+A new tab also needs its path (`src/utils/viewRoute.ts`) and an app shell copy (`VIEW_PAGES` in `scripts/build-worker.mjs`).
 
 ### A dialog
 
-Copy `SubmitPackDialog.tsx`. It is the reference for:
-- the 5px bevel behind the dialog (two skewed strips);
-- the 24px orange title bar with screw heads;
-- the `te-field` body and the right-aligned Cancel/Submit row;
-- focus and Escape handling.
+```tsx
+import { Button, Dialog, TextField } from './ui';
+import { TEXT_MESSAGE } from '../theme/recipes';
 
-`PackConflictDialog.tsx` is the same shell with a choice of actions.
+const firstRef = useRef<HTMLInputElement>(null);
+useEffect(() => firstRef.current?.focus(), []);
+
+<Dialog title="RENAME PACK" titleId="rename-title" width="max-w-[480px]" onClose={onClose} closeButton onSubmit={save}>
+  <p className={TEXT_MESSAGE}>Give the pack a new name.</p>
+  <TextField ref={firstRef} label="Name" value={name} onChange={(e) => setName(e.target.value)} required />
+  <div className="flex justify-end gap-2 pt-1">
+    <Button onClick={onClose} className="h-[30px] px-4">Cancel</Button>
+    <Button type="submit" variant="primary" className="h-[30px] px-4">Save</Button>
+  </div>
+</Dialog>
+```
+
+`SubmitPackDialog.tsx` is a full form dialog. `PackConflictDialog.tsx` is an `alertdialog` with a choice of actions.
 
 ### Empty, loading and error states
 
@@ -181,7 +219,12 @@ Copy `SubmitPackDialog.tsx`. It is the reference for:
   4. Add a row to §3.
 
   Suite 19 checks all four agree.
-- **A new recurring pattern** (used in 2+ places): add a recipe to `recipes.ts` and a row in §6. Build it only from tokens and the type scale.
+- **A new recurring part** (used in 2+ places):
+  - If it has structure or behaviour, add a component to `src/components/ui/`, export it from `ui/index.ts`, and add a row in §6.
+  - If it is just a styled element, add a recipe to `recipes.ts` and a row in §6.
+
+  Build both only from tokens, the type scale and existing recipes. Suite 19b fails if a component or recipe is missing from this file.
+- **A new variant** (e.g. a danger button): add it to the component's variant map, not as classes at the call site.
 - **A new size:** don't. If the four text sizes really cannot work, change the scale in `tailwind.config.js` and the Suite 18 test together, and say why in the PR.
 
 ## 8. Exceptions (illustrations, not UI)
@@ -190,7 +233,7 @@ Copy `SubmitPackDialog.tsx`. It is the reference for:
 
 ## 9. Before you open a UI PR
 
-- [ ] Used recipes and tokens only. `npm test` passes (Suites 18–19 check sizes, colours, radii and shadows).
+- [ ] Used components, then recipes, then tokens. `npm test` passes (Suites 18–19b check sizes, colours, radii, shadows and hand-built blocks and dialogs).
 - [ ] Checked both themes (TING / FX switch, top left) and a phone width (375px).
 - [ ] New interactive elements have `type="button"`, an accessible name, and visible hover and disabled states.
 - [ ] Before/After screenshots on the `pr-assets` branch (see `AGENTS.md`).
