@@ -70,14 +70,18 @@ npm run test:library  # Community pack API tests (in-memory SQLite)
 `npm run dev` also serves a local, in-memory community pack API at `/api` (seeded with the official packs and a few examples).
 
 ### Community pack database (Cloudflare D1)
-The Worker (`wrangler.jsonc`) serves `/api` and `/packs/<id>` from the D1 database `ep-2350-presets-library`. Schema: `migrations/`.
+The Worker (`wrangler.jsonc`) serves `/api` and `/packs/<id>` from the D1 database `ep-2350-presets-library` (ID `13ff380e-fa6c-449e-827b-d322e90b972b`). Schema: `migrations/`.
+
+Manage it with Cloudflare's [`cf` CLI](https://developers.cloudflare.com/cf/) (`npm install --global cf`, then `cf auth login`). `cf` takes the database ID, not its name.
 
 ```bash
-npx wrangler d1 migrations apply ep-2350-presets-library --remote
-npm run seed:library:sql && npx wrangler d1 execute ep-2350-presets-library --remote --file=seed-official.sql   # official TE packs, idempotent
-npx wrangler secret put TURNSTILE_SECRET_KEY   # Turnstile bot check for submissions
-npx wrangler secret put USE_HASH_SALT          # salt for the daily, anonymous use count
+cf d1 migrations apply 13ff380e-fa6c-449e-827b-d322e90b972b
+npm run seed:library:sql && cf d1 query 13ff380e-fa6c-449e-827b-d322e90b972b --sql="$(cat seed-official.sql)"   # official TE packs, idempotent
+pbpaste | cf workers secrets update TURNSTILE_SECRET_KEY --worker ep-2350-fx-tool --type secret_text   # Turnstile secret key, copied from the dashboard
+openssl rand -hex 32 | cf workers secrets update USE_HASH_SALT --worker ep-2350-fx-tool --type secret_text   # salt for the daily, anonymous use count
 ```
+
+Deploys still run through Workers Builds with `wrangler.jsonc` when a PR merges into `main`.
 
 ---
 

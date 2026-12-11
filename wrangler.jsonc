@@ -20,7 +20,7 @@
       "migrations_dir": "migrations"
     }
   ],
-  // TURNSTILE_SECRET_KEY (and optionally USE_HASH_SALT) are secrets: npx wrangler secret put TURNSTILE_SECRET_KEY
+  // TURNSTILE_SECRET_KEY (and optionally USE_HASH_SALT) are secrets: cf workers secrets update TURNSTILE_SECRET_KEY --worker ep-2350-fx-tool
   "vars": {
     "FX_TOOL_URL": "https://ep2350.fans",
     "TURNSTILE_SITE_KEY": "0x4AAAAAAGWf2InBrmFP4IEu"
