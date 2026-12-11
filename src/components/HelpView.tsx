@@ -63,8 +63,11 @@ function shown(p: EffectMeta['params'][number], v: number): string {
 }
 
 const cardClass = 'te-card-3d w-full border border-te-ink bg-te-surface p-3 flex flex-col gap-2 relative rounded-none';
-const mutedText = 'font-mono text-te-xs leading-relaxed text-te-muted';
-const bodyText = 'font-mono text-te-sm leading-relaxed text-te-ink max-w-[74ch]';
+// Text styles are the ones the library and editor already use, so the guide reads as part of the app:
+// prose in the TechnoType body face (pack descriptions), labels in uppercase mono (pack meta lines).
+const bodyText = 'text-te-md leading-snug text-te-ink';
+const mutedText = 'text-te-md leading-snug text-te-ink/80';
+const metaText = 'font-mono text-te-xs uppercase tracking-wide text-te-muted';
 const linkClass = 'underline underline-offset-2 hover:text-te-accent-deep';
 const tagClass = 'inline-block px-1.5 py-px border border-te-edge font-mono text-te-xs font-bold uppercase tracking-wider';
 
@@ -72,7 +75,10 @@ const Tag: React.FC<{ accent?: boolean; children: React.ReactNode }> = ({ accent
   <span className={`${tagClass} ${accent ? 'bg-te-accent text-white' : 'bg-te-surface text-te-ink'}`}>{children}</span>
 );
 
-const B: React.FC<{ children: React.ReactNode }> = ({ children }) => <b className="font-bold">{children}</b>;
+/** A control's name in running text, set like the app's own button labels. */
+const B: React.FC<{ children: React.ReactNode }> = ({ children }) => (
+  <b className="font-mono text-te-sm font-bold uppercase">{children}</b>
+);
 const Code: React.FC<{ children: React.ReactNode }> = ({ children }) => (
   <code className="font-mono text-te-xs bg-te-field border border-te-rule px-1 normal-case tracking-normal break-words">
     {children}
@@ -86,7 +92,7 @@ const Defs: React.FC<{ items: Array<{ tag: string; accent?: boolean; sub?: strin
       <div key={item.tag} className="grid grid-cols-1 sm:grid-cols-[150px_1fr] gap-x-4 gap-y-1 py-2.5">
         <dt className="flex flex-col items-start gap-1">
           <Tag accent={item.accent}>{item.tag}</Tag>
-          {item.sub && <small className={mutedText}>{item.sub}</small>}
+          {item.sub && <small className={metaText}>{item.sub}</small>}
         </dt>
         <dd className={`${bodyText} m-0`}>{item.body}</dd>
       </div>
@@ -162,7 +168,7 @@ const EffectCard: React.FC<{ meta: EffectMeta; index: number }> = ({ meta, index
                 <th scope="row" className="py-1 pr-2 text-left font-bold text-te-ink">
                   {p.label}
                   {p.optional && (
-                    <span className="block font-normal text-te-muted">Optional: the mic uses its own default until you set it.</span>
+                    <span className="block font-normal uppercase tracking-wide text-te-muted">Optional: the mic uses its own default until you set it.</span>
                   )}
                 </th>
                 <td className="py-1 pr-2 tabular-nums">
@@ -284,8 +290,8 @@ export const HelpView: React.FC<HelpViewProps> = ({ isDeviceConnected, onChangeV
                     <a
                       href={`#${s.id}`}
                       aria-current={isActive ? 'location' : undefined}
-                      className={`flex gap-2 px-3 py-1 font-mono text-te-sm no-underline border-l-2 ${
-                        isActive ? 'border-te-accent bg-te-face text-te-ink font-bold' : 'border-transparent text-te-ink hover:text-te-accent-deep'
+                      className={`flex gap-2 px-3 py-1 font-mono text-te-sm font-bold uppercase no-underline border-l-2 ${
+                        isActive ? 'border-te-accent bg-te-face text-te-ink' : 'border-transparent text-te-ink hover:text-te-accent-deep'
                       }`}
                     >
                       <span className="text-te-accent font-bold">{pad2(i + 1)}</span>
@@ -334,7 +340,7 @@ export const HelpView: React.FC<HelpViewProps> = ({ isDeviceConnected, onChangeV
               <p className="font-mono text-te-xs font-bold uppercase tracking-wider text-te-accent-deep">
                 Unofficial · for the Teenage Engineering EP-2350 (Ting)
               </p>
-              <h2 className="font-te-bold text-te-lg uppercase tracking-tight text-te-ink">EP-2350 FX Tool guide</h2>
+              <h2 className="font-mono text-te-md font-bold uppercase tracking-wide text-te-ink">EP-2350 FX Tool guide</h2>
               <p className={bodyText}>
                 How to use the FX Tool: what every effect and control does, how the two buses work, the limits to keep in mind,
                 how to import and export packs, how to save to the mic, and how to design presets with an AI assistant.
@@ -355,8 +361,8 @@ export const HelpView: React.FC<HelpViewProps> = ({ isDeviceConnected, onChangeV
                   ['2', 'Buses']
                 ].map(([n, label]) => (
                   <div key={label} className="flex flex-col-reverse border-t border-te-rule pt-1">
-                    <dt className={mutedText}>{label}</dt>
-                    <dd className="m-0 font-te-bold text-te-lg text-te-ink">{n}</dd>
+                    <dt className={metaText}>{label}</dt>
+                    <dd className="m-0 font-mono text-te-md font-bold text-te-ink">{n}</dd>
                   </div>
                 ))}
               </dl>
@@ -609,7 +615,7 @@ export const HelpView: React.FC<HelpViewProps> = ({ isDeviceConnected, onChangeV
             />
           </Section>
 
-          <nav aria-label="More" className="flex flex-wrap gap-x-5 gap-y-2 font-mono text-te-xs text-te-muted">
+          <nav aria-label="More" className="flex flex-wrap gap-x-5 gap-y-2 font-mono text-te-xs uppercase tracking-wider text-te-muted">
             <a href={GITHUB_URL} className={linkClass}>GitHub</a>
             <a href="llms.txt" className={linkClass}>llms.txt</a>
             <a href="llms-full.txt" className={linkClass}>llms-full.txt</a>
