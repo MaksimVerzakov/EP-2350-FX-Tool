@@ -4,6 +4,7 @@ import type { PackConfig } from '../types/config';
 import type { PackSelection } from '../utils/userPacks';
 import type { CommunityPack, CommunitySort } from '../utils/communityLibrary';
 import { useCommunityPacks } from '../utils/useCommunityPacks';
+import { BLOCK, BLOCK_CARD, BLOCK_HEADER, BLOCK_TITLE, BTN_PRIMARY, BTN_SECONDARY } from '../theme/recipes';
 
 /** Where a card's pack comes from: this browser, TE, the mic, or the community library. */
 export type LibraryCardRef = PackSelection | { kind: 'community'; id: string };
@@ -223,16 +224,16 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
   );
 
   return (
-    <div className="te-bevel-frame w-full" data-testid="library-view">
-      <div className="te-ledger-card w-full flex flex-col relative z-10">
-        <div className="bg-te-header border-b border-te-edge px-3 py-2 flex flex-wrap items-center gap-2">
-          <h1 className="font-mono text-te-md font-bold uppercase tracking-wider text-white mr-auto">Library</h1>
+    <div className={BLOCK} data-testid="library-view">
+      <div className={BLOCK_CARD}>
+        <div className={BLOCK_HEADER}>
+          <h1 className={BLOCK_TITLE}>Library</h1>
           <input ref={fileInputRef} type="file" accept=".json" onChange={handleFileChange} className="hidden" />
           <button
             type="button"
             onClick={() => fileInputRef.current?.click()}
             title="Import a config.json file into YOUR PACKS"
-            className="h-8 px-3 flex items-center gap-1.5 border border-te-edge bg-te-surface text-te-ink font-mono text-te-sm font-bold uppercase tracking-wider hover:bg-te-face cursor-pointer"
+            className={`h-8 px-3 flex items-center gap-1.5 ${BTN_SECONDARY}`}
           >
             <Upload className="w-3 h-3" />
             Import
@@ -241,7 +242,7 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
             type="button"
             onClick={onCreateNewPack}
             title="Start an empty pack in YOUR PACKS"
-            className="h-8 px-3 flex items-center gap-1.5 border border-te-edge bg-te-ink text-white font-mono text-te-sm font-bold uppercase tracking-wider hover:bg-te-ink-hover cursor-pointer"
+            className={`h-8 px-3 flex items-center gap-1.5 ${BTN_PRIMARY}`}
           >
             <Plus className="w-3 h-3" />
             New pack

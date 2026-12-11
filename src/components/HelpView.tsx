@@ -5,6 +5,7 @@ import type { EffectMeta } from '../types/config';
 import { DEFAULT_MCP_URL } from '../utils/presetUrl';
 import { TE_GUIDE_URL } from '../mcp/formatGuide';
 import type { AppView } from './TopBanner';
+import { CARD, CODE, LINK, SECTION_PLATE, TAG, TEXT_BODY, TEXT_META, TEXT_MUTED } from '../theme/recipes';
 
 /**
  * The HELP tab: the whole guide to the tool, at /guide. The build also renders this component
@@ -62,14 +63,14 @@ function shown(p: EffectMeta['params'][number], v: number): string {
   return p.unit === '%' ? `${n}%` : p.unit ? `${n} ${p.unit}` : n;
 }
 
-const cardClass = 'te-card-3d w-full border border-te-ink bg-te-surface p-3 flex flex-col gap-2 relative rounded-none';
+const cardClass = CARD;
 // Text styles are the ones the library and editor already use, so the guide reads as part of the app:
 // prose in the TechnoType body face (pack descriptions), labels in uppercase mono (pack meta lines).
-const bodyText = 'text-te-md leading-snug text-te-ink';
-const mutedText = 'text-te-md leading-snug text-te-ink/80';
-const metaText = 'font-mono text-te-xs uppercase tracking-wide text-te-muted';
-const linkClass = 'underline underline-offset-2 hover:text-te-accent-deep';
-const tagClass = 'inline-block px-1.5 py-px border border-te-edge font-mono text-te-xs font-bold uppercase tracking-wider';
+const bodyText = TEXT_BODY;
+const mutedText = TEXT_MUTED;
+const metaText = TEXT_META;
+const linkClass = LINK;
+const tagClass = TAG;
 
 const Tag: React.FC<{ accent?: boolean; children: React.ReactNode }> = ({ accent, children }) => (
   <span className={`${tagClass} ${accent ? 'bg-te-accent text-white' : 'bg-te-surface text-te-ink'}`}>{children}</span>
@@ -80,7 +81,7 @@ const B: React.FC<{ children: React.ReactNode }> = ({ children }) => (
   <b className="font-mono text-te-sm font-bold uppercase">{children}</b>
 );
 const Code: React.FC<{ children: React.ReactNode }> = ({ children }) => (
-  <code className="font-mono text-te-xs bg-te-field border border-te-rule px-1 normal-case tracking-normal break-words">
+  <code className={CODE}>
     {children}
   </code>
 );
@@ -121,7 +122,7 @@ const Section: React.FC<{ id: (typeof HELP_SECTIONS)[number]['id']; children: Re
       <div className="relative z-10 bg-te-surface border border-te-edge">
         <h2
           id={`${id}-h`}
-          className="flex items-center gap-2 bg-te-accent text-white px-3 py-1.5 font-mono text-te-sm font-bold uppercase tracking-wider"
+          className={SECTION_PLATE}
         >
           <span className="opacity-80">{pad2(i + 1)}</span>
           <span className="mr-auto">{HELP_SECTIONS[i].title}</span>

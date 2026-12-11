@@ -2533,6 +2533,62 @@ console.log('✓ Suite 18: Design system (type scale and font roles) verified');
 }
 console.log('✓ Suite 19: Design system (colour tokens) verified');
 
+// ============================================================================
+// SUITE 19 (cont.): Design system: recipes, DESIGN.md and no off-system styling (see DESIGN.md)
+// ============================================================================
+{
+  const listUi = (dir) =>
+    fs.readdirSync(dir, { withFileTypes: true }).flatMap((d) =>
+      d.isDirectory() ? listUi(path.join(dir, d.name)) : /\.tsx?$/.test(d.name) ? [path.join(dir, d.name)] : []
+    );
+  const designMd = fs.readFileSync(path.join(ROOT_DIR, 'DESIGN.md'), 'utf8');
+  const recipesSrc = fs.readFileSync(path.join(ROOT_DIR, 'src/theme/recipes.ts'), 'utf8');
+  const tokensSrc = fs.readFileSync(path.join(ROOT_DIR, 'src/theme/tokens.ts'), 'utf8');
+
+  // 20a. Agents are told to read DESIGN.md, and it lists every token and recipe
+  assert.ok(fs.readFileSync(path.join(ROOT_DIR, 'AGENTS.md'), 'utf8').includes('DESIGN.md'), 'AGENTS.md must point agents at DESIGN.md');
+  for (const [, name] of tokensSrc.matchAll(/^\s*'?([a-z-]+)'?: \{ ting: '#/gm)) {
+    assert.ok(designMd.includes(`| \`te-${name}\` |`), `DESIGN.md must list the colour token te-${name}`);
+  }
+  const recipeNames = [...recipesSrc.matchAll(/^export const ([A-Z_]+) =/gm)].map((m) => m[1]);
+  assert.ok(recipeNames.length >= 20, `expected the class recipes in recipes.ts, found ${recipeNames.length}`);
+  for (const name of recipeNames) assert.ok(designMd.includes(`\`${name}\``), `DESIGN.md must document the recipe ${name}`);
+
+  // 20b. Recipes are built from tokens and the type scale only
+  assert.ok(!/#[0-9a-fA-F]{3,8}\b/.test(recipesSrc), 'recipes.ts must not contain raw colours');
+  assert.ok(!/(?<![\w-])text-(xs|sm|base|lg|[2-9]?xl)\b|text-\[\d/.test(recipesSrc), 'recipes.ts must use the text-te-* scale');
+
+  // 20c. No off-system colours, radii or soft shadows in UI code. Hardware drawings are exempt;
+  // a few older spots are capped at today's count (lower the cap when you remove one).
+  const EXEMPT = new Set(['components/MicDevice.tsx', 'components/DeviceConnector.tsx', 'components/Knob.tsx', 'theme/tokens.ts']);
+  const CAPS = {
+    'components/PresetLedger.tsx': { hex: 23, radius: 4, shadow: 3 },
+    'components/TopBanner.tsx': { hex: 11 },
+    'components/SamplesPanel.tsx': { shadow: 1 },
+    'components/Tooltip.tsx': { shadow: 1 }
+  };
+  const checks = {
+    hex: /#[0-9a-fA-F]{6}\b/g,
+    palette: /\b(?:bg|text|border|outline|ring|fill|stroke|divide|from|via|to|decoration|accent|caret|shadow)-(?:slate|gray|zinc|neutral|stone|red|orange|amber|yellow|lime|green|emerald|teal|cyan|sky|blue|indigo|violet|purple|fuchsia|pink|rose)-\d{2,3}\b/g,
+    radius: /(?<![\w-])rounded(?:-(?:sm|md|lg|xl|2xl|3xl|[trblse]{1,2}(?:-\w+)?|\[[^\]]+\]))?(?=[\s'"`}])/g,
+    shadow: /(?<![\w-])(?:drop-)?shadow(?:-(?:sm|md|lg|xl|2xl|inner|\[[^\]]+\]))?(?=[\s'"`}])/g
+  };
+  for (const file of listUi(path.join(ROOT_DIR, 'src'))) {
+    const rel = path.relative(path.join(ROOT_DIR, 'src'), file).split(path.sep).join('/');
+    if (EXEMPT.has(rel)) continue;
+    const src = fs.readFileSync(file, 'utf8');
+    for (const [kind, re] of Object.entries(checks)) {
+      const found = src.match(re) || [];
+      const cap = (CAPS[rel] && CAPS[rel][kind]) || 0;
+      assert.ok(
+        found.length <= cap,
+        `src/${rel}: ${found.length} off-system ${kind} (${[...new Set(found)].slice(0, 4).join(', ')}), at most ${cap} allowed. Use te-* tokens and the recipes in src/theme/recipes.ts (see DESIGN.md).`
+      );
+    }
+  }
+}
+console.log('✓ Suite 19b: Design system (recipes, DESIGN.md, no off-system styling) verified');
+
 // ==========================================
 // Suite 20: In-app messages and tooltips
 // ==========================================
