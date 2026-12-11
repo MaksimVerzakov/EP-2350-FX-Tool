@@ -26,3 +26,4 @@ dist-ssr
 .tmp-test-build/
 playwright-report/
 test-results/
+seed-official.sql

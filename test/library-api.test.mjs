@@ -3,7 +3,6 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import { buildLibraryWorker } from '../scripts/build-library-worker.mjs';
 import { bundleTs } from '../scripts/bundle-ts.mjs';
 import { generateOfficialSeedSql } from '../scripts/seed-library-sql.mjs';
 
@@ -494,32 +493,9 @@ let preset2Id = '';
   console.log('✓ 9. Listing, filtering, search, sorting & detail endpoints verified');
 }
 
-// 10. The retired library.ep2350.fans Worker only redirects to ep2350.fans
-{
-  const { workerPath } = await buildLibraryWorker();
-  const redirectWorker = (await import(`${pathToFileURL(workerPath).href}?t=${Date.now()}`)).default;
-  const go = async (url, init) => {
-    const res = await redirectWorker.fetch(new Request(url, init), { FX_TOOL_URL: 'https://ep2350.fans' });
-    return [res.status, res.headers.get('location')];
-  };
-  const old = 'https://library.ep2350.fans';
-  assert.deepStrictEqual(await go(`${old}/?preset=${preset1Id}`), [301, `https://ep2350.fans/packs/${preset1Id}`], 'a pack link goes to its page');
-  assert.deepStrictEqual(await go(`${old}/`), [301, 'https://ep2350.fans/']);
-  assert.deepStrictEqual(await go(`${old}/?preset=../../x`), [301, 'https://ep2350.fans/'], 'a bad id goes home');
-  assert.deepStrictEqual(await go(`${old}/anything/else?x=1`), [301, 'https://ep2350.fans/']);
-  assert.deepStrictEqual(await go(`${old}/sitemap.xml`), [301, 'https://ep2350.fans/sitemap.xml']);
-  assert.deepStrictEqual(await go(`${old}/llms.txt`), [301, 'https://ep2350.fans/llms.txt']);
-  assert.deepStrictEqual(
-    await go(`${old}/api/presets?sort=newest`, { method: 'POST', body: '{}' }),
-    [308, 'https://ep2350.fans/api/presets?sort=newest'],
-    'API calls keep their method and body (308)'
-  );
-  console.log('✓ 10. library.ep2350.fans redirects to ep2350.fans (packs → /packs/<id>, API → 308)');
-}
-
 sqlite.close();
 
-// 11. Official packs D1 seed SQL executes cleanly & idempotently
+// 10. Official packs D1 seed SQL executes cleanly & idempotently
 {
   const { sqlite: seedSqlite, db: seedDb } = createSqliteD1Adapter();
   const sql = generateOfficialSeedSql(1700000000000);
@@ -533,7 +509,7 @@ sqlite.close();
   const body = await res.json();
   assert.strictEqual(body.total, 3, 'Seed SQL must insert exactly 3 official packs');
   seedSqlite.close();
-  console.log('✓ 11. Official packs D1 seed SQL idempotency verified');
+  console.log('✓ 10. Official packs D1 seed SQL idempotency verified');
 }
 
 console.log('\n✅ ALL PRESETS LIBRARY API TESTS PASSED!');

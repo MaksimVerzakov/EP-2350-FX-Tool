@@ -1,11 +1,11 @@
 #!/usr/bin/env node
 /**
- * Generates an idempotent SQL seed file (`library/seed-official.sql` or a custom --out path)
+ * Generates an idempotent SQL seed file (`seed-official.sql` or a custom --out path)
  * for the 3 official Teenage Engineering EP-2350 preset packs in `packs/`.
  *
  * Usage:
  *   npm run seed:library:sql
- *   npx wrangler d1 execute ep-2350-presets-library --remote --file=library/seed-official.sql
+ *   npx wrangler d1 execute ep-2350-presets-library --remote --file=seed-official.sql
  */
 import crypto from 'node:crypto';
 import fs from 'node:fs';
@@ -118,7 +118,7 @@ if (process.argv[1] && path.resolve(process.argv[1]) === path.resolve(__filename
   const outPath =
     outArgIdx >= 0 && process.argv[outArgIdx + 1]
       ? path.resolve(process.cwd(), process.argv[outArgIdx + 1])
-      : path.join(ROOT_DIR, 'library/seed-official.sql');
+      : path.join(ROOT_DIR, 'seed-official.sql');
   const sql = generateOfficialSeedSql();
   fs.writeFileSync(outPath, sql, 'utf8');
   console.log(`✓ Wrote official packs D1 seed SQL: ${path.relative(ROOT_DIR, outPath)}`);
