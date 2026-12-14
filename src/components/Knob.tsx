@@ -34,34 +34,16 @@ const TAP_SLOP = 4;
 const DOUBLE_TAP_MS = 320;
 /** Wheel delta that counts as one notch (mouse wheels send ~100, trackpads many small deltas). */
 const WHEEL_NOTCH = 40;
-/** Extruded edge depth, matching the 3px keys. */
-const DEPTH = 2.5;
-/** Arc radius past the cap: clears the extruded edge, which reaches DEPTH·√2 (~3.5px) out at 4:30. */
-const ARC_GAP = 6;
-/** Value arc stroke width. */
-const ARC_STROKE = 2;
-/** Room around the cap for the value arc. */
-const PAD = ARC_GAP + ARC_STROKE / 2;
+/** Height of the coloured cap above its flat base ring, matching the 3px keys. */
+const DEPTH = 3;
+/** Cap radius as a share of the base ring: leaves the ring showing round the raised cap. */
+const CAP = 0.66;
 /** Smallest touch target (WCAG 2.5.5 / Apple HIG). */
 const MIN_HIT = 44;
 
 const DARK_ACCENTS = new Set(['#231f20', '#000000', '#141617', '#181a1b', '#00503a']);
 
 const clamp = (v: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, v));
-
-/** Point on a circle for a knob angle in degrees (0 = straight up, clockwise). */
-const polar = (c: number, r: number, deg: number) => {
-  const rad = ((deg - 90) * Math.PI) / 180;
-  return { x: c + r * Math.cos(rad), y: c + r * Math.sin(rad) };
-};
-
-const arcPath = (c: number, r: number, from: number, to: number) => {
-  if (Math.abs(to - from) < 0.01) return '';
-  const a = polar(c, r, Math.min(from, to));
-  const b = polar(c, r, Math.max(from, to));
-  const large = Math.abs(to - from) > 180 ? 1 : 0;
-  return `M ${a.x} ${a.y} A ${r} ${r} 0 ${large} 1 ${b.x} ${b.y}`;
-};
 
 export const Knob: React.FC<KnobProps> = ({
   label,
@@ -335,24 +317,18 @@ export const Knob: React.FC<KnobProps> = ({
   // ── Geometry ──────────────────────────────────────────────────────────────────────────────
   const normalized = clamp((value - min) / (max - min || 1), 0, 1);
   const angle = -135 + normalized * 270;
-  // Bipolar ranges (pan, pitch, gain) fill the arc from 12 o'clock; the rest from the minimum.
-  const arcFrom = min < 0 && max > 0 ? -135 + ((0 - min) / (max - min)) * 270 : -135;
-
-  const box = size + PAD * 2;
-  const c = box / 2;
-  const rOuter = size / 2;
-  const rInner = rOuter * 0.72;
-  const rCenter = rOuter * 0.28;
-  const rArc = rOuter + ARC_GAP;
-  const hit = Math.max(box, MIN_HIT);
+  const c = size / 2;
+  const rBase = size / 2 - 0.5;
+  const rCap = (size / 2) * CAP;
+  const hit = Math.max(size, MIN_HIT);
   const pressed = isDragging;
   const isDarkAccent = DARK_ACCENTS.has(accentColor.toLowerCase());
 
-  // 45° extruded edge: the cap's silhouette swept DEPTH px down-right, like the 3D keys.
-  const k = rOuter / Math.SQRT2;
-  const extrusion =
+  // The cap's 45° side: its silhouette swept DEPTH px down-right, like the 3D keys.
+  const k = rCap / Math.SQRT2;
+  const capSide =
     `M ${c + k} ${c - k} L ${c + k + DEPTH} ${c - k + DEPTH} ` +
-    `A ${rOuter} ${rOuter} 0 0 1 ${c - k + DEPTH} ${c + k + DEPTH} ` +
+    `A ${rCap} ${rCap} 0 0 1 ${c - k + DEPTH} ${c + k + DEPTH} ` +
     `L ${c - k} ${c + k} Z`;
 
   const valueText = formatVal(value);
@@ -419,65 +395,37 @@ export const Knob: React.FC<KnobProps> = ({
           if (lastPointerType.current !== 'mouse') e.preventDefault();
         }}
       >
-        <svg width={box} height={box} viewBox={`0 0 ${box} ${box}`} aria-hidden="true" className="overflow-visible">
-          {/* Value arc: the whole travel as a hairline, the set part in ink */}
-          <path
-            d={arcPath(c, rArc, -135, 135)}
-            fill="none"
-            style={{ stroke: 'rgb(var(--te-line))' }}
-            strokeWidth="1.5"
-          />
-          {!inactive && (
-            <path
-              d={arcPath(c, rArc, arcFrom, angle)}
-              fill="none"
-              style={{ stroke: 'rgb(var(--te-ink))' }}
-              strokeWidth={ARC_STROKE}
-            />
-          )}
+        <svg width={size} height={size} viewBox={`0 0 ${size} ${size}`} aria-hidden="true" className="overflow-visible">
+          {/* Base ring: flat on the panel, like the OP-1's grey collar. It never moves. */}
+          <circle cx={c} cy={c} r={rBase} fill="#e2e4e2" stroke="#141617" strokeWidth="0.8" />
 
-          {/* The cap: drops into its 45° edge while held, like a pressed key */}
+          {/* Cap: raised on a 45° side, its footprint centred on the ring. While held it drops
+              DEPTH px down-right onto the ring and loses its side, like a pressed key. */}
           <g
             style={{
-              transform: pressed ? `translate(${DEPTH}px, ${DEPTH}px)` : undefined,
+              transform: `translate(${pressed ? DEPTH / 2 : -DEPTH / 2}px, ${pressed ? DEPTH / 2 : -DEPTH / 2}px)`,
               transition: 'transform 75ms ease'
             }}
           >
             {!pressed && (
               <>
-                <path d={extrusion} fill={accentColor} stroke="#141617" strokeWidth="0.8" strokeLinejoin="round" />
-                <path d={extrusion} fill="#000000" fillOpacity="0.32" />
+                <path d={capSide} fill={accentColor} stroke="#141617" strokeWidth="0.8" strokeLinejoin="round" />
+                <path d={capSide} fill="#000000" fillOpacity="0.3" />
               </>
             )}
+            <circle cx={c} cy={c} r={rCap} fill={accentColor} stroke="#141617" strokeWidth="0.8" />
 
-            {/* Outer drop ring */}
-            <circle cx={c} cy={c} r={rOuter - 0.4} fill="#e2e4e2" stroke="#141617" strokeWidth="0.8" />
-
-            {/* Colour-coded bevel ring */}
-            <circle cx={c} cy={c} r={rInner} fill={accentColor} stroke="#141617" strokeWidth="0.75" />
-
-            {/* Centre cap dimple */}
-            <circle
-              cx={c}
-              cy={c}
-              r={rCenter}
-              fill={isDarkAccent ? '#141617' : '#231f20'}
-              stroke={isDarkAccent ? '#424548' : undefined}
-              strokeWidth={isDarkAccent ? '0.5' : undefined}
+            {/* Pointer: a line across the cap's top, white on dark caps, dark on light caps */}
+            <line
+              transform={`rotate(${angle} ${c} ${c})`}
+              x1={c}
+              y1={c}
+              x2={c}
+              y2={c - rCap + 2}
+              stroke={isDarkAccent ? '#ffffff' : '#141617'}
+              strokeWidth="2"
+              strokeLinecap="round"
             />
-
-            {/* Pointer: white on dark caps, dark on light caps */}
-            <g transform={`rotate(${angle} ${c} ${c})`}>
-              <line
-                x1={c}
-                y1={c - rCenter}
-                x2={c}
-                y2={c - rOuter + 1.5}
-                stroke={isDarkAccent ? '#ffffff' : '#231f20'}
-                strokeWidth={isDarkAccent ? '1.6' : '1.4'}
-                strokeLinecap="round"
-              />
-            </g>
           </g>
         </svg>
       </div>
