@@ -5,7 +5,7 @@ import type { EffectMeta } from '../types/config';
 import { DEFAULT_MCP_URL } from '../utils/presetUrl';
 import { TE_GUIDE_URL } from '../mcp/formatGuide';
 import type { AppView } from './TopBanner';
-import { BTN_SECONDARY, CARD, KEY_CAP, CODE, LINK, SECTION_PLATE, TEXT_BODY, TEXT_META, TEXT_MUTED } from '../theme/recipes';
+import { BTN_SECONDARY, CARD, KEY, KEY_CAP, CODE, LINK, SECTION_PLATE, TEXT_BODY, TEXT_META, TEXT_MUTED } from '../theme/recipes';
 import { Block, Button, Key, Tag } from './ui';
 
 /**
@@ -283,13 +283,10 @@ export const HelpView: React.FC<HelpViewProps> = ({ isDeviceConnected, onChangeV
           </ol>
           <div className="border-t border-te-rule px-3 py-2 flex flex-col gap-1.5">
             <span className="font-mono text-te-xs font-bold uppercase tracking-wider text-te-muted">Jump to effect</span>
-            <div className="flex flex-wrap gap-1">
+            {/* Small light keys, like the editor's: 7px gaps leave room for each 3px bevel */}
+            <div className="flex flex-wrap gap-[7px] pr-[3px] pb-[3px]">
               {effects.map((e) => (
-                <a
-                  key={e.type}
-                  href={`#fx-${e.type.toLowerCase()}`}
-                  className="px-1.5 py-px border border-te-line-strong font-mono text-te-xs uppercase text-te-ink hover:border-te-edge no-underline"
-                >
+                <a key={e.type} href={`#fx-${e.type.toLowerCase()}`} className={`${KEY} h-[22px] px-2 no-underline`}>
                   {e.type}
                 </a>
               ))}
