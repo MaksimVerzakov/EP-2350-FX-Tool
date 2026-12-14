@@ -946,7 +946,7 @@ export const PresetLedger: React.FC<PresetLedgerProps> = ({
   if (isEffectsOff) {
     return (
       <Block cardClassName={`select-none overflow-hidden h-auto ${packHeader ? 'sm:h-[662px]' : 'sm:h-[626px]'}`}>
-        {packHeader && <div className="bg-te-header px-4 pt-2 border-t border-white/25 shrink-0">{packHeader}</div>}
+        {packHeader && <div className="relative z-10 bg-te-header px-4 pt-2 border-t border-white/25 shrink-0">{packHeader}</div>}
         {/* 1. TOP HEADER TAB: same colour and selector width as when a preset is selected */}
         <div
           className={`relative ${
@@ -1038,7 +1038,7 @@ export const PresetLedger: React.FC<PresetLedgerProps> = ({
 
   return (
     <Block cardClassName={`select-none overflow-hidden h-auto ${packHeader ? 'sm:h-[662px]' : 'sm:h-[626px]'}`}>
-        {packHeader && <div className="bg-te-header px-4 pt-2 border-t border-white/25 shrink-0">{packHeader}</div>}
+        {packHeader && <div className="relative z-10 bg-te-header px-4 pt-2 border-t border-white/25 shrink-0">{packHeader}</div>}
       {/* 1. TOP HEADER TAB (With 45° Extruded Right Binder Facet) */}
       <div
         className={`relative ${

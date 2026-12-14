@@ -321,7 +321,6 @@ export const Knob: React.FC<KnobProps> = ({
   const rBase = size / 2 - 0.5;
   const rCap = (size / 2) * CAP;
   const hit = Math.max(size, MIN_HIT);
-  const pressed = isDragging;
   const isDarkAccent = DARK_ACCENTS.has(accentColor.toLowerCase());
 
   // The cap's 45° side: its silhouette swept DEPTH px down-right, like the 3D keys.
@@ -399,20 +398,11 @@ export const Knob: React.FC<KnobProps> = ({
           {/* Base ring: flat on the panel, like the OP-1's grey collar. It never moves. */}
           <circle cx={c} cy={c} r={rBase} fill="#e2e4e2" stroke="#141617" strokeWidth="0.8" />
 
-          {/* Cap: raised on a 45° side, its footprint centred on the ring. While held it drops
-              DEPTH px down-right onto the ring and loses its side, like a pressed key. */}
-          <g
-            style={{
-              transform: `translate(${pressed ? DEPTH / 2 : -DEPTH / 2}px, ${pressed ? DEPTH / 2 : -DEPTH / 2}px)`,
-              transition: 'transform 75ms ease'
-            }}
-          >
-            {!pressed && (
-              <>
-                <path d={capSide} fill={accentColor} stroke="#141617" strokeWidth="0.8" strokeLinejoin="round" />
-                <path d={capSide} fill="#000000" fillOpacity="0.3" />
-              </>
-            )}
+          {/* Cap: raised on a 45° side, its footprint centred on the ring. It stays up while
+              turned: a knob doesn't press in, and dropping it broke the perspective. */}
+          <g transform={`translate(${-DEPTH / 2} ${-DEPTH / 2})`}>
+            <path d={capSide} fill={accentColor} stroke="#141617" strokeWidth="0.8" strokeLinejoin="round" />
+            <path d={capSide} fill="#000000" fillOpacity="0.3" />
             <circle cx={c} cy={c} r={rCap} fill={accentColor} stroke="#141617" strokeWidth="0.8" />
 
             {/* Pointer: a line across the cap's top, white on dark caps, dark on light caps */}
