@@ -469,53 +469,90 @@ html[data-theme='ting'] .te-bevel-frame::after {
   border-color: #00503a;
 }
 
-/* EP Sample Tool 3px 45° 3D Physical Button (raised by default, flattens when pressed/selected) */
+/* EP Sample Tool 3px 45° 3D Physical Button (raised by default, flattens when pressed/selected).
+   A key is drawn entirely by two clip-path shapes behind its label, so every line has the same weight
+   and nothing snaps apart at any pixel density. (Native borders and backgrounds snap to whole device
+   pixels while polygons don't: mixing them left corner gaps, unequal edges and a pale fringe on phones.)
+   ::before  the dark silhouette: face plus extrusion (W+3 x H+3, 45° corners)
+   ::after   the fills on top, each 1px in, so the dark shows through as the lines:
+             the face in the key's own colour (inherit), and the side and bottom faces in the bevel
+             colour. The gap between side and bottom is the inner corner edge.
+   The key's border only keeps its size (transparent); its own background is clipped to the content box,
+   which the face fill always covers. W = H = calc(100% - 3px) inside the pseudo-elements. */
 .te-btn-3d {
   position: relative;
-  border: 1px solid #141617;
+  isolation: isolate;
+  border: 1px solid transparent;
+  background-clip: content-box;
   transition: transform 75ms ease, background-color 75ms ease, color 75ms ease;
 }
 
-.te-btn-3d::before {
-  content: '';
-  position: absolute;
-  left: 0.5px;
-  right: -2.5px;
-  bottom: -4px;
-  height: 3px;
-  background-color: var(--te-btn-bevel, #cfd1d0);
-  border-left: 1px solid #141617;
-  border-right: 1px solid #141617;
-  border-bottom: 1px solid #141617;
-  transform: skewX(45deg);
-  pointer-events: none;
-}
-
+.te-btn-3d::before,
 .te-btn-3d::after {
   content: '';
   position: absolute;
-  top: 0.5px;
-  bottom: -2.5px;
+  top: -1px;
+  left: -1px;
   right: -4px;
-  width: 3px;
-  background-color: var(--te-btn-bevel, #cfd1d0);
-  border-top: 1px solid #141617;
-  border-right: 1px solid #141617;
-  border-bottom: 1px solid #141617;
-  transform: skewY(45deg);
+  bottom: -4px;
+  z-index: -1;
   pointer-events: none;
 }
 
+/* (0,0) (W,0) (W+3,3) (W+3,H+3) (3,H+3) (0,H) */
+.te-btn-3d::before {
+  background-color: var(--te-btn-edge, #141617);
+  clip-path: polygon(
+    0 0,
+    calc(100% - 3px) 0,
+    100% 3px,
+    100% 100%,
+    3px 100%,
+    0 calc(100% - 3px)
+  );
+}
+
+/* Face (1,1)-(W-1,H-1); side (W,1.41) (W+2,3.41) (W+2,H+1.29) (W,H-0.71); bottom (W-0.71,H) (W+1.29,H+2)
+   (3.41,H+2) (1.41,H). One path: the short joins run inside the face's dark ring, there and back. */
+.te-btn-3d::after {
+  background:
+    linear-gradient(var(--te-btn-bevel, #cfd1d0), var(--te-btn-bevel, #cfd1d0)) right top / 3px 100% no-repeat,
+    linear-gradient(var(--te-btn-bevel, #cfd1d0), var(--te-btn-bevel, #cfd1d0)) left bottom / 100% 3px no-repeat;
+  background-color: inherit;
+  clip-path: polygon(
+    1px 1px,
+    calc(100% - 4px) 1px,
+    calc(100% - 3px) 1.41px,
+    calc(100% - 1px) 3.41px,
+    calc(100% - 1px) calc(100% - 1.71px),
+    calc(100% - 3px) calc(100% - 3.71px),
+    calc(100% - 3px) 1.41px,
+    calc(100% - 4px) 1px,
+    calc(100% - 4px) calc(100% - 4px),
+    calc(100% - 3.71px) calc(100% - 3px),
+    calc(100% - 1.71px) calc(100% - 1px),
+    3.41px calc(100% - 1px),
+    1.41px calc(100% - 3px),
+    calc(100% - 3.71px) calc(100% - 3px),
+    calc(100% - 4px) calc(100% - 4px),
+    1px calc(100% - 4px)
+  );
+}
+
+/* Pressed: the key sits down in its bevel; only the face and its ring are left. */
 .te-btn-3d--pressed,
 .te-btn-3d--pressable:active {
   transform: translate(3px, 3px);
 }
 
 .te-btn-3d--pressed::before,
+.te-btn-3d--pressable:active::before {
+  clip-path: polygon(0 0, calc(100% - 3px) 0, calc(100% - 3px) calc(100% - 3px), 0 calc(100% - 3px));
+}
+
 .te-btn-3d--pressed::after,
-.te-btn-3d--pressable:active::before,
 .te-btn-3d--pressable:active::after {
-  display: none;
+  clip-path: polygon(1px 1px, calc(100% - 4px) 1px, calc(100% - 4px) calc(100% - 4px), 1px calc(100% - 4px));
 }
 
 .te-btn-3d--dark {
@@ -529,13 +566,8 @@ html[data-theme='ting'] .te-bevel-frame::after {
 /* The bevel colour lives on the button, not its ::before/::after edges: set on the edges it would
    beat the --dark/--orange variants below, giving dark Ting buttons light grey edges. */
 html[data-theme='ting'] .te-btn-3d {
-  border-color: #00503a;
+  --te-btn-edge: #00503a;
   --te-btn-bevel: #cbc0a7;
-}
-
-html[data-theme='ting'] .te-btn-3d::before,
-html[data-theme='ting'] .te-btn-3d::after {
-  border-color: #00503a;
 }
 
 html[data-theme='ting'] .te-btn-3d--dark {
@@ -543,10 +575,8 @@ html[data-theme='ting'] .te-btn-3d--dark {
 }
 
 /* Dark keys keep a black outline in Ting: a green outline would vanish on the green header bar. */
-html[data-theme='ting'] .te-btn-3d--dark,
-html[data-theme='ting'] .te-btn-3d--dark::before,
-html[data-theme='ting'] .te-btn-3d--dark::after {
-  border-color: #141617;
+html[data-theme='ting'] .te-btn-3d--dark {
+  --te-btn-edge: #141617;
 }
 
 html[data-theme='ting'] .te-btn-3d--orange {
@@ -561,15 +591,43 @@ html .te-btn-3d:disabled {
 
 html[data-theme='ting'] .te-btn-3d:disabled {
   --te-btn-bevel: #cbc0a7;
+  --te-btn-edge: #00503a; /* a disabled dark key is grey, so it outlines like a light key */
 }
 
 .te-btn-3d--pressable:disabled:active {
   transform: none;
 }
 
-.te-btn-3d--pressable:disabled:active::before,
+.te-btn-3d--pressable:disabled:active::before {
+  clip-path: polygon(
+    0 0,
+    calc(100% - 3px) 0,
+    100% 3px,
+    100% 100%,
+    3px 100%,
+    0 calc(100% - 3px)
+  );
+}
+
 .te-btn-3d--pressable:disabled:active::after {
-  display: block;
+  clip-path: polygon(
+    1px 1px,
+    calc(100% - 4px) 1px,
+    calc(100% - 3px) 1.41px,
+    calc(100% - 1px) 3.41px,
+    calc(100% - 1px) calc(100% - 1.71px),
+    calc(100% - 3px) calc(100% - 3.71px),
+    calc(100% - 3px) 1.41px,
+    calc(100% - 4px) 1px,
+    calc(100% - 4px) calc(100% - 4px),
+    calc(100% - 3.71px) calc(100% - 3px),
+    calc(100% - 1.71px) calc(100% - 1px),
+    3.41px calc(100% - 1px),
+    1.41px calc(100% - 3px),
+    calc(100% - 3.71px) calc(100% - 3px),
+    calc(100% - 4px) calc(100% - 4px),
+    1px calc(100% - 4px)
+  );
 }
 
 /* Static 3px 45° Axonometric Extruded 3D Card Block (matches .te-btn-3d geometry for FX blocks) */
