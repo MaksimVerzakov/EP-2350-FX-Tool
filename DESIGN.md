@@ -20,6 +20,7 @@ Tests in `test/run-test.mjs` (Suites 18–19b) fail on off-system sizes, colours
 ## 1. The look in one paragraph
 
 The look is Teenage Engineering hardware, drawn on graph paper:
+- **Buttons:** every button is a 3D key that presses in. No flat buttons.
 - **Blocks:** flat panels with **square corners**, **1px dark outlines** and **no drop shadows**. Depth comes only from **45° extruded bevels**: 5px on page blocks and 3px on cards and keys.
 - **Grid:** every block sits on a **25px background grid**.
 - **Labels:** uppercase **IBM Plex Mono**, small and tracked out. Body prose is **TechnoType**.
@@ -85,7 +86,7 @@ For colours in JS (SVG `fill`), use `themeColor('ink', isTing)` from `src/theme/
 | Class | Size | Use for |
 | --- | --- | --- |
 | `text-te-xs` | 9px | Labels, key captions, values, tags, meta lines. The minimum size. |
-| `text-te-sm` | 10.5px | Flat buttons, dialog messages, section plates, header plates |
+| `text-te-sm` | 10.5px | Buttons, dialog messages, section plates, header plates |
 | `text-te-md` | 12px | Body prose, card titles, block titles, form input text |
 | `text-te-lg` | 14px | Page-level messages (rare) |
 
@@ -108,7 +109,7 @@ Tracking: `tracking-wider` on mono labels and buttons, `tracking-tight` on Techn
 - **Control heights:**
   - Small keys: 22px.
   - Mic keys: 26px.
-  - Flat buttons: `h-8` in headers and cards, `h-[30px]` in dialogs.
+  - Buttons: `h-8` in headers and cards, `h-[30px]` in dialogs.
   - Inputs: `h-[32px]`.
   - Dialog title strip: 24px.
 - **Spacing:**
@@ -125,7 +126,7 @@ Components handle structure, look and behaviour (focus, Escape, aria). You pass 
 | Component | Use for | Key props |
 | --- | --- | --- |
 | `Block` | A page-level panel: a tab's whole view, the guide's contents and sections. Draws the 5px extruded frame, its face, and the header bar. | `title`, `titleAs` (`h1`/`h2`), `actions` (header buttons), `face` (`ledger`: themed outline, default; `panel`: always `te-edge`), `as`, `cardClassName`, `cardTestId`, `headerClassName`. Leave out `title` to draw a custom header (FX card). |
-| `Button` | Flat buttons in headers, cards and dialogs. Disabled styling is built in. | `variant`: `primary` (main action, one per area), `secondary` (default: Cancel, Import, icon buttons), `accent` (writes to the mic or replaces data). Size in `className`: `h-8 px-3` (header, card), `h-[30px] px-4` (dialog), `w-8 h-8` (icon). |
+| `Button` | Every action button in headers, cards and dialogs: a 3D key with a 3px bevel that presses in, the same family as `Key`. Disabled styling is built in (grey, stays up). **Never hand-build a button.** | `variant`: `primary` (dark key, main action, one per area), `secondary` (default, light key: Cancel, Import, icon buttons), `accent` (orange key: writes to the mic, replaces or deletes data). Size in `className`: `h-8 px-3` (header, card), `h-[30px] px-4` (dialog), `w-8 h-8` (icon). |
 | `Key` | 3D hardware keys that press in (FX card, samples, mic). | `variant`: `light`, `dark` (PLAY), `icon` (arrows); `pressed` (latched on). Size: `h-[22px] px-2`, `h-[26px]` (mic), `w-[22px] h-[22px]` (icon). |
 | `Card` | A tile inside a block (guide cards, sample slots). 3px extruded edge. | `as`, plus `className` for state outlines. Title it with `CARD_TITLE`. |
 | `Tag` | Small outlined label chip | `accent` for orange |
@@ -133,7 +134,7 @@ Components handle structure, look and behaviour (focus, Escape, aria). You pass 
 | `Plate` | The floating 5px plate under Dialog and Toast, for a new kind of floating panel | `tone` (`accent`/`ink`, the title strip's bevel), `onSubmit`, width in `className` |
 | `TextField`, `TextArea` | Labelled form inputs (label above, field below) | `label`, plus the normal input props; `ref` works |
 | `SearchField` | One-line search box with an icon | `icon`, `aria-label`, input props |
-| `Segmented` | Joined buttons where one is on (sort, mode switch) | `label`, `options` (`{ id, label }`), `value`, `onChange` |
+| `Segmented` | Radio keys where one is on (sort, mode switch), like BUS 1 / BUS 2: the chosen key sits pressed with its LED lit orange | `label`, `options` (`{ id, label }`), `value`, `onChange` |
 
 ### Recipes (`src/theme/recipes.ts`)
 

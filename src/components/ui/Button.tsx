@@ -9,7 +9,7 @@ type ButtonProps = React.ButtonHTMLAttributes<HTMLButtonElement> & {
 };
 
 /**
- * Flat button: in block headers, cards and dialogs. Give it a size and layout in `className`:
+ * Button: a 3D key that presses in, in block headers, cards and dialogs. Give it a size and layout in `className`:
  * `h-8 px-3` in headers and cards, `h-[30px] px-4` in dialogs. Disabled styling is built in.
  */
 export const Button = forwardRef<HTMLButtonElement, ButtonProps>(({ variant = 'secondary', type = 'button', className = '', ...rest }, ref) => (

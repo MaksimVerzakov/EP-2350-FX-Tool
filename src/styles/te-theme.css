@@ -542,8 +542,34 @@ html[data-theme='ting'] .te-btn-3d--dark {
   --te-btn-bevel: #003828;
 }
 
+/* Dark keys keep a black outline in Ting: a green outline would vanish on the green header bar. */
+html[data-theme='ting'] .te-btn-3d--dark,
+html[data-theme='ting'] .te-btn-3d--dark::before,
+html[data-theme='ting'] .te-btn-3d--dark::after {
+  border-color: #141617;
+}
+
 html[data-theme='ting'] .te-btn-3d--orange {
   --te-btn-bevel: #b83d10;
+}
+
+/* A disabled key stays up on a light bevel and does not press in (its face goes grey via BTN_DISABLED). */
+html .te-btn-3d:disabled {
+  --te-btn-bevel: #cfd1d0;
+  cursor: not-allowed;
+}
+
+html[data-theme='ting'] .te-btn-3d:disabled {
+  --te-btn-bevel: #cbc0a7;
+}
+
+.te-btn-3d--pressable:disabled:active {
+  transform: none;
+}
+
+.te-btn-3d--pressable:disabled:active::before,
+.te-btn-3d--pressable:disabled:active::after {
+  display: block;
 }
 
 /* Static 3px 45° Axonometric Extruded 3D Card Block (matches .te-btn-3d geometry for FX blocks) */

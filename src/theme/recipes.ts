@@ -41,16 +41,17 @@ export const TAG = 'inline-block px-1.5 py-px border border-te-edge font-mono te
 /** Inline code, URLs and file names. */
 export const CODE = 'font-mono text-te-xs bg-te-field border border-te-rule px-1 normal-case tracking-normal break-words';
 
-// ── Flat buttons: in block headers, cards and dialogs. Size: h-8 px-3 (header, card) or h-[30px] px-4 (dialog) ──
-const FLAT = 'border border-te-edge font-mono text-te-sm font-bold uppercase tracking-wider cursor-pointer';
-/** The main action. */
-export const BTN_PRIMARY = `${FLAT} bg-te-ink text-white hover:bg-te-ink-hover`;
-/** Secondary actions (Cancel, Import). */
-export const BTN_SECONDARY = `${FLAT} bg-te-surface text-te-ink hover:bg-te-face`;
-/** Actions that touch the mic or replace data (SAVE TO MIC, REPLACE). */
-export const BTN_ACCENT = `${FLAT} bg-te-accent text-white hover:bg-te-accent-hover`;
-/** Add to any flat button that can be disabled. */
-export const BTN_DISABLED = 'disabled:cursor-not-allowed disabled:bg-te-face disabled:text-te-muted disabled:border-te-line-strong';
+// ── Buttons: 3D keys with a 3px 45° bevel that press in, in block headers, cards and dialogs.
+// Size: h-8 px-3 (header, card) or h-[30px] px-4 (dialog). Same family as the hardware keys below.
+const BTN = 'te-btn-3d te-btn-3d--pressable font-mono text-te-sm font-bold uppercase tracking-wider cursor-pointer';
+/** The main action: a dark key. */
+export const BTN_PRIMARY = `${BTN} te-btn-3d--dark bg-te-ink text-white hover:bg-te-ink-hover`;
+/** Secondary actions (Cancel, Import): a light key. */
+export const BTN_SECONDARY = `${BTN} bg-te-control text-te-ink hover:brightness-105`;
+/** Actions that touch the mic or replace data (SAVE TO MIC, REPLACE): an orange key. */
+export const BTN_ACCENT = `${BTN} te-btn-3d--orange bg-te-accent text-white hover:bg-te-accent-hover`;
+/** Add to any button that can be disabled: a grey key that stays up and doesn't press. */
+export const BTN_DISABLED = 'disabled:cursor-not-allowed disabled:bg-te-face disabled:text-te-muted disabled:hover:brightness-100';
 
 // ── 3D buttons: the hardware-style keys on the FX card and the mic. Size: h-[22px] px-2 (small), h-[26px] (mic) ──
 /** Light key. */

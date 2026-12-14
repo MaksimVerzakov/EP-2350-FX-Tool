@@ -6,7 +6,7 @@ import { DEFAULT_MCP_URL } from '../utils/presetUrl';
 import { TE_GUIDE_URL } from '../mcp/formatGuide';
 import type { AppView } from './TopBanner';
 import { BTN_SECONDARY, CARD, CODE, LINK, SECTION_PLATE, TEXT_BODY, TEXT_META, TEXT_MUTED } from '../theme/recipes';
-import { Block, Key, Tag } from './ui';
+import { Block, Button, Key, Tag } from './ui';
 
 /**
  * The HELP tab: the whole guide to the tool, at /guide. The build also renders this component
@@ -249,8 +249,6 @@ export const HelpView: React.FC<HelpViewProps> = ({ isDeviceConnected, onChangeV
 
   const effects = Object.values(EFFECTS_REGISTRY);
   const singleInstance = effects.filter((e) => e.singleInstance).map((e) => e.type);
-  const openButton =
-    'self-start h-8 px-3 border border-te-edge bg-te-ink text-white font-mono text-te-sm font-bold uppercase tracking-wider hover:bg-te-ink-hover cursor-pointer disabled:cursor-not-allowed disabled:bg-te-face disabled:text-te-muted disabled:border-te-line-strong';
 
   return (
     <div
@@ -378,15 +376,15 @@ export const HelpView: React.FC<HelpViewProps> = ({ isDeviceConnected, onChangeV
                   <div key={v.id} className={CARD}>
                     <h3 className="border-b border-te-rule pb-1.5 font-te-bold text-te-md uppercase tracking-tight text-te-ink">{v.title}</h3>
                     <p className={`${TEXT_MUTED} flex-1`}>{v.text}</p>
-                    <button
-                      type="button"
+                    <Button
+                      variant="primary"
                       onClick={() => onChangeView(v.id)}
                       disabled={disabled}
                       title={disabled ? 'Connect the mic first' : undefined}
-                      className={openButton}
+                      className="self-start h-8 px-3"
                     >
                       {disabled ? 'Needs the mic' : `Open ${v.title.toLowerCase()}`}
-                    </button>
+                    </Button>
                   </div>
                 );
               })}
