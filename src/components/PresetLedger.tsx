@@ -926,7 +926,7 @@ export const PresetLedger: React.FC<PresetLedgerProps> = ({
           </Key>
         </Tooltip>
         <div
-          className={`h-[22px] min-w-0 flex-1 sm:flex-none sm:w-[170px] translate-y-[3px] px-2.5 flex items-center justify-center font-mono font-bold text-te-sm tracking-wider uppercase border-y z-0 whitespace-nowrap ${
+          className={`h-[22px] min-w-0 flex-1 sm:flex-none sm:w-[170px] -mx-px translate-y-[3px] px-2.5 flex items-center justify-center font-mono font-bold text-te-sm tracking-wider uppercase border-y z-0 whitespace-nowrap ${
             'bg-te-bevel text-te-ink border-te-ink'
           }`}
         >
