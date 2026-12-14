@@ -13,7 +13,7 @@
 
 **The order of preference is: a component, then a recipe, then tokens.** Never hand-build what a component already draws.
 
-Tests in `test/run-test.mjs` (Suites 18–19b) fail on off-system sizes, colours, radii and shadows, and on hand-built blocks or dialogs. A drifting change will not pass `npm test`.
+Tests in `test/run-test.mjs` (Suites 18–19b) fail on off-system sizes, colours, radii and shadows, on hand-built blocks or dialogs, and on hand-built 3D keys (`te-btn-3d` outside `src/components/ui`). A drifting change will not pass `npm test`.
 
 ---
 
@@ -127,14 +127,14 @@ Components handle structure, look and behaviour (focus, Escape, aria). You pass 
 | --- | --- | --- |
 | `Block` | A page-level panel: a tab's whole view, the guide's contents and sections. Draws the 5px extruded frame, its face, and the header bar. | `title`, `titleAs` (`h1`/`h2`), `actions` (header buttons), `face` (`ledger`: themed outline, default; `panel`: always `te-edge`), `as`, `cardClassName`, `cardTestId`, `headerClassName`. Leave out `title` to draw a custom header (FX card). |
 | `Button` | Every action button in headers, cards and dialogs: a 3D key with a 3px bevel that presses in, the same family as `Key`. Disabled styling is built in (grey, stays up). **Never hand-build a button.** | `variant`: `primary` (dark key, main action, one per area), `secondary` (default, light key: Cancel, Import, icon buttons), `accent` (orange key: writes to the mic, replaces or deletes data). Size in `className`: `h-8 px-3` (header, card), `h-[30px] px-4` (dialog), `w-8 h-8` (icon). |
-| `Key` | 3D hardware keys that press in, on the FX card and the mic: preset and effect arrows, ADD EFFECT, PLAY. Disabled keys fade and can't be pressed (built in). | `variant`: `light`, `dark` (PLAY, ADD EFFECT), `icon` (arrows: put adjacent keys side by side, with `pr-[3px] pb-[3px]` on the row for the bevel); `pressed` (latched on). Size: `h-[22px] px-2`, `h-[26px] px-3.5` (mic, ADD EFFECT), `w-[22px] h-[22px]` (icon). |
+| `Key` | 3D hardware keys that press in, on the FX card and the mic: preset and effect arrows, ADD EFFECT, PLAY / STOP, sample keys. Disabled keys fade and can't be pressed (built in). | `variant`: `light`, `dark` (PLAY, ADD EFFECT), `accent` (orange: PLAY latched as STOP), `icon` (arrows: put adjacent keys side by side, with `pr-[3px] pb-[3px]` on the row for the bevel); `pressed` (latched on). Size: `h-[22px] px-2`, `h-[26px] px-3.5` (mic, ADD EFFECT), `w-[22px] h-[22px]` (icon). |
 | `Card` | A tile inside a block (guide cards, sample slots). 3px extruded edge. | `as`, plus `className` for state outlines. Title it with `CARD_TITLE`. |
 | `Tag` | Small outlined label chip | `accent` for orange |
 | `Dialog` | Every modal. Draws the dimmed backdrop, plate, orange title strip with screws, and body. Handles Escape. | `title`, `titleId`, `role` (`alertdialog` for must-answer questions), `onClose` (Escape), `closeButton` (× and a backdrop click), `onSubmit` (the face becomes a form), `width` (`max-w-[420px]` default, `max-w-[480px]` for forms), `describedBy`, `testId`, `bodyClassName`. Focus the first control yourself (ref + `useEffect`). |
 | `Plate` | The floating 5px plate under Dialog and Toast, for a new kind of floating panel | `tone` (`accent`/`ink`, the title strip's bevel), `onSubmit`, width in `className` |
 | `TextField`, `TextArea` | Labelled form inputs (label above, field below) | `label`, plus the normal input props; `ref` works |
 | `SearchField` | One-line search box with an icon | `icon`, `aria-label`, input props |
-| `Segmented` | Joined radio keys where one is on: BUS 1 / BUS 2, the Library sort. The chosen key sits pressed with its LED lit orange. | `label`, `options` (`{ id, label, title? }`), `value`, `onChange`; `size`: `sm` (24px, hardware strips) or `md` (default, 32px, next to a field); `itemClassName` for a fixed key width (`w-[78px]`); `className` for position. |
+| `Segmented` | Joined radio keys where one is on: BUS 1 / BUS 2, SAMPLE / MIC, the Library sort. The chosen key sits pressed with its LED lit orange. | `label`, `options` (`{ id, label, title? }`), `value`, `onChange`; `size`: `sm` (24px, hardware strips), `mic` (26px and tight, beside the mic drawing) or `md` (default, 32px, next to a field); `itemClassName` for a fixed key width (`w-[78px]`); `className` for position. |
 
 ### Recipes (`src/theme/recipes.ts`)
 
@@ -149,7 +149,8 @@ Recipes are class strings for parts that are just styled elements, and they are 
 | `CARD`, `TAG` | Card and tag looks, when a component cannot be used (e.g. a `<button>` card) |
 | `BLOCK`, `BLOCK_CARD`, `BLOCK_PANEL`, `BLOCK_HEADER`, `BLOCK_TITLE` | Block internals. Use `<Block>`. |
 | `BTN_PRIMARY`, `BTN_SECONDARY`, `BTN_ACCENT`, `BTN_DISABLED` | Button looks. Use `<Button>`, or these on a link styled as a button (`<a className={`h-8 px-3 ${BTN_SECONDARY}`}>`). |
-| `KEY`, `KEY_DARK`, `KEY_ICON` | Key looks. Use `<Key>`. |
+| `KEY`, `KEY_DARK`, `KEY_ACCENT`, `KEY_ICON` | Key looks. Use `<Key>`. |
+| `KEY_CAP` | A key drawn as a label, not a control (the guide's numbered steps). Add `w-[22px] h-[22px]`. |
 | `FIELD_LABEL`, `FIELD` | Field internals. Use `<TextField>` / `<TextArea>`. |
 | `DIALOG_BACKDROP`, `DIALOG_TITLE_BAR`, `DIALOG_TITLE`, `DIALOG_BODY` | Dialog internals. Use `<Dialog>`. |
 

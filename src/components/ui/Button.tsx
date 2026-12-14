@@ -1,5 +1,5 @@
 import React, { forwardRef } from 'react';
-import { BTN_ACCENT, BTN_DISABLED, BTN_PRIMARY, BTN_SECONDARY, KEY, KEY_DARK, KEY_ICON } from '../../theme/recipes';
+import { BTN_ACCENT, BTN_DISABLED, BTN_PRIMARY, BTN_SECONDARY, KEY, KEY_ACCENT, KEY_DARK, KEY_ICON } from '../../theme/recipes';
 
 const BUTTON_VARIANTS = { primary: BTN_PRIMARY, secondary: BTN_SECONDARY, accent: BTN_ACCENT } as const;
 
@@ -17,10 +17,10 @@ export const Button = forwardRef<HTMLButtonElement, ButtonProps>(({ variant = 's
 ));
 Button.displayName = 'Button';
 
-const KEY_VARIANTS = { light: KEY, dark: KEY_DARK, icon: KEY_ICON } as const;
+const KEY_VARIANTS = { light: KEY, dark: KEY_DARK, accent: KEY_ACCENT, icon: KEY_ICON } as const;
 
 type KeyProps = React.ButtonHTMLAttributes<HTMLButtonElement> & {
-  /** light: a control key. dark: PLAY-style key. icon: a square arrow key (add w-[22px] h-[22px]). */
+  /** light: a control key. dark: PLAY-style key. accent: orange (PLAY while playing). icon: a square arrow key (add w-[22px] h-[22px]). */
   variant?: keyof typeof KEY_VARIANTS;
   /** Latched on: the key sits pressed down with no bevel. */
   pressed?: boolean;

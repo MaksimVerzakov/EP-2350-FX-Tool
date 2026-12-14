@@ -5,7 +5,7 @@ import type { EffectMeta } from '../types/config';
 import { DEFAULT_MCP_URL } from '../utils/presetUrl';
 import { TE_GUIDE_URL } from '../mcp/formatGuide';
 import type { AppView } from './TopBanner';
-import { BTN_SECONDARY, CARD, CODE, LINK, SECTION_PLATE, TEXT_BODY, TEXT_META, TEXT_MUTED } from '../theme/recipes';
+import { BTN_SECONDARY, CARD, KEY_CAP, CODE, LINK, SECTION_PLATE, TEXT_BODY, TEXT_META, TEXT_MUTED } from '../theme/recipes';
 import { Block, Button, Key, Tag } from './ui';
 
 /**
@@ -96,7 +96,7 @@ const Steps: React.FC<{ children: React.ReactNode[] }> = ({ children }) => (
   <ol className="flex flex-col gap-2">
     {children.map((child, i) => (
       <li key={i} className="flex items-start gap-2">
-        <span className="te-btn-3d shrink-0 w-[22px] h-[22px] flex items-center justify-center font-mono text-te-xs font-bold bg-te-control text-te-ink">
+        <span className={`${KEY_CAP} shrink-0 w-[22px] h-[22px]`}>
           {i + 1}
         </span>
         <span className={TEXT_BODY}>{child}</span>

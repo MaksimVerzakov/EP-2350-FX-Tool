@@ -2600,6 +2600,14 @@ console.log('✓ Suite 19: Design system (colour tokens) verified');
       );
     }
   }
+  // 20d. Keys and buttons come from the UI kit: no hand-built 3D keys outside src/components/ui
+  // (use Button, Key or Segmented; KEY_CAP for a key drawn as a label).
+  for (const file of listUi(path.join(ROOT_DIR, 'src'))) {
+    const rel = path.relative(path.join(ROOT_DIR, 'src'), file).split(path.sep).join('/');
+    if (rel.startsWith('components/ui/') || rel === 'theme/recipes.ts') continue;
+    const src = fs.readFileSync(file, 'utf8');
+    assert.ok(!/te-btn-3d/.test(src), `src/${rel} hand-builds a 3D key (te-btn-3d). Use Button, Key or Segmented from src/components/ui (see DESIGN.md).`);
+  }
 }
 console.log('✓ Suite 19b: Design system (recipes, DESIGN.md, no off-system styling) verified');
 

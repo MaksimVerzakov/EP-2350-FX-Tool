@@ -2,6 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { audioEngine, type InputMode } from '../dsp/AudioEngine';
 import { Play, Square } from 'lucide-react';
 import { ThemeMode } from '../types/config';
+import { Key, Segmented } from './ui';
 
 interface AudioPlayerCompactProps {
   theme?: ThemeMode;
@@ -45,62 +46,21 @@ export const AudioPlayerCompact: React.FC<AudioPlayerCompactProps> = ({ classNam
       className={`w-[275px] relative -left-[3px] -top-[3px] z-10 flex flex-col items-end gap-[24px] pr-[24px] select-none ${className}`}
     >
       {/* Floating PROJECT / SYSTEM style joined 3D switch */}
-      <div
-        className="flex items-start"
-        role="group"
-        aria-label="Audition input source"
-      >
-        <button
-          type="button"
-          onClick={() => handleSelectMode('sample')}
-          aria-pressed={inputMode === 'sample'}
-          title="Use built-in vocal speech loop"
-          className={`te-btn-3d h-[26px] w-[51px] px-[5px] flex items-center gap-[3px] font-mono text-te-xs font-bold tracking-normal uppercase cursor-pointer ${
-            'bg-te-control text-te-ink'
-          } ${
-            inputMode === 'sample'
-              ? 'te-btn-3d--pressed z-0'
-              : 'z-10 hover:brightness-105'
-          }`}
-        >
-          <span
-            className={`w-1.5 h-1.5 rounded-full border shrink-0 ${
-              inputMode === 'sample'
-                ? 'bg-te-accent border-te-edge'
-                : 'bg-transparent border-te-muted'
-            }`}
-          />
-          <span>SAMPLE</span>
-        </button>
-        <button
-          type="button"
-          onClick={() => handleSelectMode('mic')}
-          aria-pressed={inputMode === 'mic'}
-          title="Use live microphone input"
-          className={`te-btn-3d h-[26px] w-[50px] px-[5px] flex items-center justify-center gap-[3px] font-mono text-te-xs font-bold tracking-normal uppercase cursor-pointer ${
-            'bg-te-control text-te-ink'
-          } ${
-            inputMode === 'mic'
-              ? 'te-btn-3d--pressed z-0'
-              : 'z-10 hover:brightness-105'
-          }`}
-        >
-          <span
-            className={`w-1.5 h-1.5 rounded-full border shrink-0 ${
-              inputMode === 'mic'
-                ? 'bg-te-accent border-te-edge'
-                : 'bg-transparent border-te-muted'
-            }`}
-          />
-          <span>MIC</span>
-        </button>
-      </div>
+      <Segmented
+        label="Audition input source"
+        size="mic"
+        value={inputMode}
+        onChange={handleSelectMode}
+        options={[
+          { id: 'sample', label: 'SAMPLE', title: 'Use built-in vocal speech loop' },
+          { id: 'mic', label: 'MIC', title: 'Use live microphone input' }
+        ]}
+        itemClassName="w-[53px]"
+      />
 
       {/* Floating separate EP Sample Tool 3D PLAY button */}
-      <button
-        type="button"
+      <Key
         onClick={togglePlayback}
-        aria-pressed={isPlaying}
         title={
           isPlaying
             ? 'Stop audition playback'
@@ -108,13 +68,9 @@ export const AudioPlayerCompact: React.FC<AudioPlayerCompactProps> = ({ classNam
             ? 'Audition preset with live microphone input'
             : 'Audition preset with speech sample'
         }
-        className={`te-btn-3d te-btn-3d--pressable h-[26px] w-[76px] flex items-center justify-center gap-1.5 font-mono text-te-xs font-bold tracking-widest uppercase cursor-pointer ${
-          isPlaying
-            ? 'te-btn-3d--orange te-btn-3d--pressed bg-te-accent text-white'
-            : `te-btn-3d--dark ${
-                'bg-te-ink hover:bg-te-ink-hover'
-              } text-white`
-        }`}
+        variant={isPlaying ? 'accent' : 'dark'}
+        pressed={isPlaying}
+        className="h-[26px] w-[76px]"
       >
         {isPlaying ? (
           <>
@@ -127,7 +83,7 @@ export const AudioPlayerCompact: React.FC<AudioPlayerCompactProps> = ({ classNam
             <span>PLAY</span>
           </>
         )}
-      </button>
+      </Key>
     </div>
   );
 };
