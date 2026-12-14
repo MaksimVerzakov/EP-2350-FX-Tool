@@ -55,9 +55,9 @@ export const BTN_DISABLED = 'disabled:cursor-not-allowed disabled:bg-te-face dis
 
 // ── 3D buttons: the hardware-style keys on the FX card and the mic. Size: h-[22px] px-2 (small), h-[26px] (mic) ──
 /** Light key. */
-export const KEY = 'te-btn-3d te-btn-3d--pressable flex items-center justify-center gap-1 font-mono text-te-xs font-bold tracking-wider uppercase cursor-pointer bg-te-control text-te-ink hover:brightness-105';
+export const KEY = 'te-btn-3d te-btn-3d--pressable flex items-center justify-center gap-1 font-mono text-te-xs font-bold tracking-wider uppercase cursor-pointer bg-te-control text-te-ink hover:brightness-105 disabled:opacity-35 disabled:pointer-events-none';
 /** Dark key (PLAY). */
-export const KEY_DARK = 'te-btn-3d te-btn-3d--pressable te-btn-3d--dark flex items-center justify-center gap-1.5 font-mono text-te-xs font-bold tracking-widest uppercase cursor-pointer bg-te-ink hover:bg-te-ink-hover text-white';
+export const KEY_DARK = 'te-btn-3d te-btn-3d--pressable te-btn-3d--dark flex items-center justify-center gap-1.5 font-mono text-te-xs font-bold tracking-widest uppercase cursor-pointer bg-te-ink hover:bg-te-ink-hover text-white disabled:opacity-35 disabled:pointer-events-none';
 /** Square icon key (arrows): add w-[22px] h-[22px]. */
 export const KEY_ICON = 'te-btn-3d te-btn-3d--pressable flex items-center justify-center cursor-pointer z-10 hover:brightness-105 bg-te-control text-te-ink disabled:opacity-35 disabled:pointer-events-none';
 

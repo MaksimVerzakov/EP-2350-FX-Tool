@@ -1,20 +1,41 @@
 import React from 'react';
 
+const SIZES = {
+  /** Hardware strips (BUS 1 / BUS 2, SAMPLE / MIC): 24px keys, 9px labels. */
+  sm: 'h-[24px] px-2 text-te-xs',
+  /** Page controls next to a 32px field (Library sort): 32px keys, 10.5px labels. */
+  md: 'h-8 px-3 text-te-sm'
+} as const;
+
 type SegmentedProps<T extends string> = {
   /** Accessible name of the group. */
   label: string;
-  options: ReadonlyArray<{ id: T; label: React.ReactNode }>;
+  options: ReadonlyArray<{ id: T; label: React.ReactNode; title?: string }>;
   value: T;
   onChange: (id: T) => void;
+  /** sm: hardware strips. md (default): page controls. */
+  size?: keyof typeof SIZES;
+  /** Layout for the group (position, offsets). */
+  className?: string;
+  /** Width for each key, e.g. w-[78px], so the keys match. */
+  itemClassName?: string;
 };
 
 /**
- * Joined 3D radio keys where one is on, like BUS 1 / BUS 2 and SAMPLE / MIC: the chosen key sits
- * pressed down with its LED lit orange (the Library's POPULAR | NEWEST sort).
+ * Joined 3D radio keys where one is on: BUS 1 / BUS 2, SAMPLE / MIC, the Library's POPULAR | NEWEST.
+ * The chosen key sits pressed down with its LED lit orange; the others are raised with the LED off.
  */
-export function Segmented<T extends string>({ label, options, value, onChange }: SegmentedProps<T>) {
+export function Segmented<T extends string>({
+  label,
+  options,
+  value,
+  onChange,
+  size = 'md',
+  className = '',
+  itemClassName = ''
+}: SegmentedProps<T>) {
   return (
-    <div className="flex" role="group" aria-label={label}>
+    <div className={`flex items-start ${className}`.trim()} role="group" aria-label={label}>
       {options.map((o) => {
         const on = value === o.id;
         return (
@@ -23,9 +44,10 @@ export function Segmented<T extends string>({ label, options, value, onChange }:
             type="button"
             onClick={() => onChange(o.id)}
             aria-pressed={on}
-            className={`te-btn-3d h-8 px-3 flex items-center justify-center gap-1.5 font-mono text-te-sm font-bold uppercase tracking-wider cursor-pointer bg-te-control text-te-ink ${
+            title={o.title}
+            className={`te-btn-3d ${SIZES[size]} ${itemClassName} flex items-center justify-center gap-1.5 font-mono font-bold uppercase tracking-wider cursor-pointer bg-te-control text-te-ink ${
               on ? 'te-btn-3d--pressed z-0' : 'z-10 hover:brightness-105'
-            }`}
+            }`.replace(/\s+/g, ' ')}
           >
             <span
               aria-hidden="true"

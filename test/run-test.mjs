@@ -2636,7 +2636,8 @@ console.log('✓ Suite 19b: Design system (recipes, DESIGN.md, no off-system sty
     const before = ledger.slice(Math.max(0, at - 900), at);
     const wrap = before.lastIndexOf('<Tooltip label=');
     assert.ok(wrap > before.lastIndexOf('</Tooltip>'), `The ${icon} button must be wrapped in a Tooltip`);
-    assert.ok(before.slice(before.lastIndexOf('<button')).includes('aria-label='), `The ${icon} button must have an aria-label`);
+    const tag = Math.max(before.lastIndexOf('<button'), before.lastIndexOf('<Key'));
+    assert.ok(tag >= 0 && before.slice(tag).includes('aria-label='), `The ${icon} button must have an aria-label`);
   }
   assert.ok(ledger.includes("'SAMPLE stays on Bus 1'"), 'The disabled move-to-Bus-2 arrow must explain why');
 }
