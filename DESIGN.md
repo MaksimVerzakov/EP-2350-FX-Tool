@@ -106,7 +106,7 @@ Tracking: `tracking-wider` on mono labels and buttons, `tracking-tight` on Techn
   - Page blocks: `.te-bevel-frame`, 5px. The back face is on the grid and the front face floats up-left.
   - Cards: `.te-card-3d`, 3px.
   - Keys: `.te-btn-3d`, 3px. A key drops 3px and loses its bevel when pressed (`--pressed` or `--pressable:active`).
-  - Knobs (`Knob.tsx`): a flat grey base ring on the panel and a coloured cap raised on a 3px 45° side. **Knobs never press in**: the cap stays up while turned, so the perspective holds.
+  - Knobs (`Knob.tsx`): a flat grey base ring on the panel and a coloured cap raised on a 3px 45° side. The cap's **footprint** (where its side meets the ring) is centred on the ring, so the top face sits 3px up-left of centre. **Knobs never press in**: the cap stays up while turned, so the perspective holds.
   - A raised edge must never be covered by the next row: give the row with the keys `relative z-10`, or 3px of padding below it.
 - **Control heights:**
   - Small keys: 22px.

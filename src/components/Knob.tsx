@@ -398,9 +398,10 @@ export const Knob: React.FC<KnobProps> = ({
           {/* Base ring: flat on the panel, like the OP-1's grey collar. It never moves. */}
           <circle cx={c} cy={c} r={rBase} fill="#e2e4e2" stroke="#141617" strokeWidth="0.8" />
 
-          {/* Cap: raised on a 45° side, its footprint centred on the ring. It stays up while
-              turned: a knob doesn't press in, and dropping it broke the perspective. */}
-          <g transform={`translate(${-DEPTH / 2} ${-DEPTH / 2})`}>
+          {/* Cap: raised on a 45° side. Its footprint (the bottom of the side, where it stands on the
+              ring) is centred on the ring, so the top face sits DEPTH px up-left of centre: that is
+              what makes it read as standing on the ring. It stays up while turned. */}
+          <g transform={`translate(${-DEPTH} ${-DEPTH})`}>
             <path d={capSide} fill={accentColor} stroke="#141617" strokeWidth="0.8" strokeLinejoin="round" />
             <path d={capSide} fill="#000000" fillOpacity="0.3" />
             <circle cx={c} cy={c} r={rCap} fill={accentColor} stroke="#141617" strokeWidth="0.8" />
