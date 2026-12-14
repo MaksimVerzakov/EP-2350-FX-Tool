@@ -34,10 +34,14 @@ const TAP_SLOP = 4;
 const DOUBLE_TAP_MS = 320;
 /** Wheel delta that counts as one notch (mouse wheels send ~100, trackpads many small deltas). */
 const WHEEL_NOTCH = 40;
-/** Room around the cap for the value arc and the 45° extruded edge. */
-const PAD = 5;
 /** Extruded edge depth, matching the 3px keys. */
 const DEPTH = 2.5;
+/** Arc radius past the cap: clears the extruded edge, which reaches DEPTH·√2 (~3.5px) out at 4:30. */
+const ARC_GAP = 6;
+/** Value arc stroke width. */
+const ARC_STROKE = 2;
+/** Room around the cap for the value arc. */
+const PAD = ARC_GAP + ARC_STROKE / 2;
 /** Smallest touch target (WCAG 2.5.5 / Apple HIG). */
 const MIN_HIT = 44;
 
@@ -339,7 +343,7 @@ export const Knob: React.FC<KnobProps> = ({
   const rOuter = size / 2;
   const rInner = rOuter * 0.72;
   const rCenter = rOuter * 0.28;
-  const rArc = rOuter + 3;
+  const rArc = rOuter + ARC_GAP;
   const hit = Math.max(box, MIN_HIT);
   const pressed = isDragging;
   const isDarkAccent = DARK_ACCENTS.has(accentColor.toLowerCase());
@@ -428,7 +432,7 @@ export const Knob: React.FC<KnobProps> = ({
               d={arcPath(c, rArc, arcFrom, angle)}
               fill="none"
               style={{ stroke: 'rgb(var(--te-ink))' }}
-              strokeWidth="2"
+              strokeWidth={ARC_STROKE}
             />
           )}
 
