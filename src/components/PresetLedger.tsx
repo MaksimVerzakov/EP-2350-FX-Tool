@@ -12,7 +12,7 @@ import {
 } from 'lucide-react';
 import { themeColor } from '../theme/tokens';
 import { Tooltip } from './Tooltip';
-import { Block } from './ui';
+import { Block, Key, Segmented } from './ui';
 import { busLanes } from '../utils/busRouting';
 
 // Line icons drawn in the EP display style (square caps, 1.5 stroke, currentColor).
@@ -741,67 +741,59 @@ export const PresetLedger: React.FC<PresetLedgerProps> = ({
           {/* Action Controls: Positioned Directional Control Cluster & Delete */}
           <div className="flex items-center gap-1.5 shrink-0">
             {/* Unified Directional Cluster: [↑][↓][→] on Bus 1, [←][↑][↓] on Bus 2 */}
-            <div
-              className={`flex items-center border ${
-                'border-te-ink bg-te-field divide-te-ink'
-              } rounded-none divide-x`}
-            >
+            <div className="flex items-start pr-[3px] pb-[3px]">
               {/* Bus 2: [ ← ] to move to Bus 1 */}
               {activeBus === 2 && (
                 <Tooltip label="Move to Bus 1">
-                  <button
+                  <Key
+                    variant="icon"
                     onClick={() => handleTransferBus(globalIdx)}
-                    className={`p-1 ${
-                      'hover:bg-te-ink text-te-ink'
-                    } hover:text-white disabled:opacity-20 disabled:pointer-events-none active:translate-x-[1px] active:translate-y-[1px] transition-colors cursor-pointer`}
                     aria-label="Move effect to Bus 1"
+                    className="w-[22px] h-[22px]"
                   >
                     <ArrowLeft className="w-3 h-3" />
-                  </button>
+                  </Key>
                 </Tooltip>
               )}
 
               {/* Move Up */}
               <Tooltip label={busPosition === 0 ? 'Already first in chain' : 'Move earlier in chain'}>
-                <button
+                <Key
+                  variant="icon"
                   disabled={busPosition === 0}
                   onClick={() => handleMoveBusItem(busPosition, 'up')}
-                  className={`p-1 ${
-                    'hover:bg-te-ink text-te-ink'
-                  } hover:text-white disabled:opacity-20 disabled:pointer-events-none active:translate-x-[1px] active:translate-y-[1px] transition-colors cursor-pointer`}
                   aria-label="Move earlier in signal path"
+                  className="w-[22px] h-[22px]"
                 >
                   <ArrowUp className="w-3 h-3" />
-                </button>
+                </Key>
               </Tooltip>
 
               {/* Move Down */}
               <Tooltip label={busPosition === visibleBusItems.length - 1 ? 'Already last in chain' : 'Move later in chain'}>
-                <button
+                <Key
+                  variant="icon"
                   disabled={busPosition === visibleBusItems.length - 1}
                   onClick={() => handleMoveBusItem(busPosition, 'down')}
-                  className={`p-1 ${
-                    'hover:bg-te-ink text-te-ink'
-                  } hover:text-white disabled:opacity-20 disabled:pointer-events-none active:translate-x-[1px] active:translate-y-[1px] transition-colors cursor-pointer`}
                   aria-label="Move later in signal path"
+                  className="w-[22px] h-[22px]"
                 >
                   <ArrowDown className="w-3 h-3" />
-                </button>
+                </Key>
               </Tooltip>
 
               {/* Bus 1: [ → ] to move to Bus 2 */}
               {activeBus === 1 && (
                 <Tooltip label={isSample ? 'SAMPLE stays on Bus 1' : 'Move to Bus 2'}>
-                  <button
+                  <Key
+                    variant="icon"
                     disabled={isSample}
                     onClick={() => handleTransferBus(globalIdx)}
-                    className={`p-1 ${
-                      'hover:bg-te-ink text-te-ink'
-                    } hover:text-white disabled:opacity-20 disabled:pointer-events-none active:translate-x-[1px] active:translate-y-[1px] transition-colors cursor-pointer`}
                     aria-label={isSample ? 'SAMPLE is restricted to Bus 1' : 'Move effect to Bus 2'}
+                    className="w-[22px] h-[22px]"
                   >
                     <ArrowRight className="w-3 h-3" />
-                  </button>
+                  </Key>
                 </Tooltip>
               )}
             </div>
@@ -927,18 +919,11 @@ export const PresetLedger: React.FC<PresetLedgerProps> = ({
     <div className="flex items-start shrink-0 pb-[3px] w-full sm:w-auto">
       <div className="flex items-start w-full sm:w-auto" role="group" aria-label="Preset selector">
         <Tooltip label={opts.prevTitle}>
-          <button
-            type="button"
-            onClick={opts.onPrev}
-            aria-label={opts.prevTitle}
-            className={`te-btn-3d te-btn-3d--pressable w-[22px] h-[22px] flex items-center justify-center cursor-pointer z-10 hover:brightness-105 ${
-              'bg-te-control text-te-ink'
-            }`}
-          >
+          <Key variant="icon" onClick={opts.onPrev} aria-label={opts.prevTitle} className="w-[22px] h-[22px]">
             <svg viewBox="0 0 8 8" className="w-2 h-2 fill-current" aria-hidden="true">
               <polygon points="6,1 2,4 6,7" />
             </svg>
-          </button>
+          </Key>
         </Tooltip>
         <div
           className={`h-[22px] min-w-0 flex-1 sm:flex-none sm:w-[170px] translate-y-[3px] px-2.5 flex items-center justify-center font-mono font-bold text-te-sm tracking-wider uppercase border-y z-0 whitespace-nowrap ${
@@ -948,18 +933,11 @@ export const PresetLedger: React.FC<PresetLedgerProps> = ({
           {opts.label}
         </div>
         <Tooltip label={opts.nextTitle}>
-          <button
-            type="button"
-            onClick={opts.onNext}
-            aria-label={opts.nextTitle}
-            className={`te-btn-3d te-btn-3d--pressable w-[22px] h-[22px] flex items-center justify-center cursor-pointer z-10 hover:brightness-105 ${
-              'bg-te-control text-te-ink'
-            }`}
-          >
+          <Key variant="icon" onClick={opts.onNext} aria-label={opts.nextTitle} className="w-[22px] h-[22px]">
             <svg viewBox="0 0 8 8" className="w-2 h-2 fill-current" aria-hidden="true">
               <polygon points="2,1 6,4 2,7" />
             </svg>
-          </button>
+          </Key>
         </Tooltip>
       </div>
     </div>
@@ -1127,57 +1105,18 @@ export const PresetLedger: React.FC<PresetLedgerProps> = ({
           'bg-te-strip border-b border-te-ink'
         } flex flex-col items-center justify-center px-4 py-2 shrink-0 select-none`}
       >
-        <div
-          className="flex items-start relative -left-[1.5px] -top-[1.5px]"
-          role="group"
-          aria-label="Bus selector"
-        >
-          <button
-            type="button"
-            onClick={() => setActiveBus(1)}
-            aria-pressed={activeBus === 1}
-            title="Switch to Bus 1 (Primary signal path)"
-            className={`te-btn-3d h-[24px] w-[78px] px-2 flex items-center justify-center gap-1.5 font-mono text-te-xs font-bold tracking-wider uppercase cursor-pointer ${
-              'bg-te-control text-te-ink'
-            } ${
-              activeBus === 1
-                ? 'te-btn-3d--pressed z-0'
-                : 'z-10 hover:brightness-105'
-            }`}
-          >
-            <span
-              className={`w-1.5 h-1.5 rounded-full border shrink-0 ${
-                activeBus === 1
-                  ? 'bg-te-accent border-te-edge'
-                  : 'bg-transparent border-te-muted'
-              }`}
-            />
-            <span>BUS 1</span>
-          </button>
-
-          <button
-            type="button"
-            onClick={() => setActiveBus(2)}
-            aria-pressed={activeBus === 2}
-            title="Switch to Bus 2 (Parallel signal path)"
-            className={`te-btn-3d h-[24px] w-[78px] px-2 flex items-center justify-center gap-1.5 font-mono text-te-xs font-bold tracking-wider uppercase cursor-pointer ${
-              'bg-te-control text-te-ink'
-            } ${
-              activeBus === 2
-                ? 'te-btn-3d--pressed z-0'
-                : 'z-10 hover:brightness-105'
-            }`}
-          >
-            <span
-              className={`w-1.5 h-1.5 rounded-full border shrink-0 ${
-                activeBus === 2
-                  ? 'bg-te-accent border-te-edge'
-                  : 'bg-transparent border-te-muted'
-              }`}
-            />
-            <span>BUS 2</span>
-          </button>
-        </div>
+        <Segmented
+          label="Bus selector"
+          size="sm"
+          className="relative -left-[1.5px] -top-[1.5px]"
+          itemClassName="w-[78px]"
+          value={activeBus === 1 ? 'bus1' : 'bus2'}
+          onChange={(id) => setActiveBus(id === 'bus1' ? 1 : 2)}
+          options={[
+            { id: 'bus1', label: 'BUS 1', title: 'Switch to Bus 1 (Primary signal path)' },
+            { id: 'bus2', label: 'BUS 2', title: 'Switch to Bus 2 (Parallel signal path)' }
+          ]}
+        />
 
         {/* Plain-text effect counts underneath each bus */}
         <div className="w-[156px] grid grid-cols-2 mt-[6px] font-mono text-te-xs font-bold tracking-wider uppercase leading-none text-center">
@@ -1234,18 +1173,17 @@ export const PresetLedger: React.FC<PresetLedgerProps> = ({
                   : 'Bus 2 runs in parallel to Bus 1. Ideal for isolated dry vocal output or parallel saturation.'}
               </span>
             </div>
-            <button
+            <Key
+              variant="dark"
               data-add-effect-trigger="true"
               disabled={isAtEffectLimit}
               onClick={(e) => openAddMenu(e, undefined, 'empty')}
-              className={`te-btn-3d te-btn-3d--pressable te-btn-3d--dark h-[26px] px-3.5 flex items-center justify-center gap-1.5 font-mono text-te-xs font-bold tracking-widest uppercase cursor-pointer text-white ${
-                'bg-te-ink hover:bg-te-ink-hover'
-              } disabled:opacity-40 disabled:pointer-events-none`}
+              className="h-[26px] px-3.5"
               title={isAtEffectLimit ? `Maximum ${MAX_EFFECTS_PER_PRESET} effects per preset reached` : 'Add effect'}
             >
               <Plus className="w-3 h-3" />
               <span>{isAtEffectLimit ? `MAX ${MAX_EFFECTS_PER_PRESET} FX REACHED` : 'ADD EFFECT'}</span>
-            </button>
+            </Key>
           </div>
         ) : (
           <div className="w-full flex flex-col items-center max-w-3xl pr-[3px]">
@@ -1259,13 +1197,12 @@ export const PresetLedger: React.FC<PresetLedgerProps> = ({
 
             {/* Single Add Effect Button at the bottom (matches PLAY 3D dark button style) */}
             <div className="flex flex-col items-center mt-[22px] mb-3">
-              <button
+              <Key
+                variant="dark"
                 data-add-effect-trigger="true"
                 disabled={isAtEffectLimit}
                 onClick={(e) => openAddMenu(e, undefined, 'bottom')}
-                className={`te-btn-3d te-btn-3d--pressable te-btn-3d--dark h-[26px] px-3.5 flex items-center justify-center gap-1.5 font-mono text-te-xs font-bold tracking-widest uppercase cursor-pointer text-white ${
-                  'bg-te-ink hover:bg-te-ink-hover'
-                } disabled:opacity-40 disabled:pointer-events-none`}
+                className="h-[26px] px-3.5"
                 title={
                   isAtEffectLimit
                     ? `Maximum ${MAX_EFFECTS_PER_PRESET} effects per preset reached (including required SAMPLE)`
@@ -1274,7 +1211,7 @@ export const PresetLedger: React.FC<PresetLedgerProps> = ({
               >
                 <Plus className="w-3 h-3" />
                 <span>{isAtEffectLimit ? `MAX ${MAX_EFFECTS_PER_PRESET} FX REACHED` : 'ADD EFFECT'}</span>
-              </button>
+              </Key>
             </div>
           </div>
         )}

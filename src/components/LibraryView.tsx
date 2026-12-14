@@ -118,25 +118,24 @@ const PackCard: React.FC<{
         </Button>
         {card.deletable &&
           (confirmDelete ? (
-            <button
-              type="button"
+            <Button
+              variant="accent"
               onClick={onDelete}
               onBlur={() => setConfirmDelete(false)}
               aria-label={`Confirm delete ${name}`}
-              className="h-8 px-2 shrink-0 border border-te-edge bg-te-ink text-white font-mono text-te-xs font-bold uppercase cursor-pointer"
+              className="h-8 px-2 shrink-0"
             >
               Delete?
-            </button>
+            </Button>
           ) : (
-            <button
-              type="button"
+            <Button
               onClick={() => setConfirmDelete(true)}
               aria-label={`Delete ${name}`}
               title="Delete from this browser"
-              className="w-8 h-8 shrink-0 flex items-center justify-center border border-te-line-strong bg-te-surface text-te-muted hover:text-te-ink cursor-pointer"
+              className="w-8 h-8 shrink-0 flex items-center justify-center"
             >
               <Trash2 className="w-3.5 h-3.5" />
-            </button>
+            </Button>
           ))}
       </div>
     </article>

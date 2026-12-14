@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { Check, Download } from 'lucide-react';
+import { Button } from './ui';
 
 type SaveState = 'idle' | 'saving' | 'saved';
 
@@ -72,34 +73,32 @@ export const PackHeader: React.FC<PackHeaderProps> = ({
         className="h-[28px] w-full sm:w-[240px] px-2.5 bg-te-field border border-te-edge text-te-ink font-mono text-te-md font-bold tracking-wider uppercase placeholder:text-te-ink/45 focus:outline-none focus:ring-2 focus:ring-white/60"
       />
       <div className="flex items-center gap-1.5 sm:ml-auto">
-        <button
-          type="button"
+        <Button
           onClick={onDownload}
           aria-label="Download config.json"
           title="Download config.json (a zip when the pack has your own samples)"
-          className="w-[28px] h-[28px] shrink-0 flex items-center justify-center border border-te-edge bg-te-surface text-te-ink hover:bg-te-face cursor-pointer"
+          className="w-[28px] h-[28px] shrink-0 flex items-center justify-center"
         >
           <Download className="w-3.5 h-3.5" />
-        </button>
-        <button
-          type="button"
+        </Button>
+        <Button
           onClick={onSubmitToLibrary}
           title="Share this whole pack (one config.json) in the community library"
-          className="h-[28px] flex-1 sm:flex-none px-2 sm:px-3 whitespace-nowrap border border-te-edge bg-te-surface text-te-ink font-mono text-te-sm font-bold uppercase tracking-wider hover:bg-te-face cursor-pointer"
+          className="h-[28px] flex-1 sm:flex-none px-2 sm:px-3 whitespace-nowrap"
         >
           Submit to library
-        </button>
-        <button
-          type="button"
+        </Button>
+        <Button
+          variant="primary"
           onClick={handleSave}
           disabled={!canSave}
           aria-label="Save to the mic"
           title={saveTitle}
-          className="h-[28px] flex-1 sm:flex-none px-2 sm:px-3 whitespace-nowrap flex items-center justify-center gap-1.5 border border-te-edge bg-te-ink text-white font-mono text-te-sm font-bold uppercase tracking-wider hover:bg-te-ink-hover cursor-pointer disabled:cursor-not-allowed disabled:bg-te-face disabled:text-te-muted disabled:border-te-line-strong"
+          className="h-[28px] flex-1 sm:flex-none px-2 sm:px-3 whitespace-nowrap flex items-center justify-center gap-1.5"
         >
           {saveState === 'saved' && <Check className="w-3.5 h-3.5 text-te-accent" strokeWidth={3} data-testid="saved-indicator" />}
           <span className={saveState === 'saving' ? 'animate-pulse' : ''}>Save to mic</span>
-        </button>
+        </Button>
       </div>
     </div>
   );

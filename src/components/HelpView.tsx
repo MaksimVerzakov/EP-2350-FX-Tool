@@ -5,8 +5,8 @@ import type { EffectMeta } from '../types/config';
 import { DEFAULT_MCP_URL } from '../utils/presetUrl';
 import { TE_GUIDE_URL } from '../mcp/formatGuide';
 import type { AppView } from './TopBanner';
-import { BTN_SECONDARY, CARD, CODE, LINK, SECTION_PLATE, TEXT_BODY, TEXT_META, TEXT_MUTED } from '../theme/recipes';
-import { Block, Key, Tag } from './ui';
+import { BTN_SECONDARY, CARD, KEY, KEY_CAP, CODE, LINK, SECTION_PLATE, TEXT_BODY, TEXT_META, TEXT_MUTED } from '../theme/recipes';
+import { Block, Button, Key, Tag } from './ui';
 
 /**
  * The HELP tab: the whole guide to the tool, at /guide. The build also renders this component
@@ -96,7 +96,7 @@ const Steps: React.FC<{ children: React.ReactNode[] }> = ({ children }) => (
   <ol className="flex flex-col gap-2">
     {children.map((child, i) => (
       <li key={i} className="flex items-start gap-2">
-        <span className="te-btn-3d shrink-0 w-[22px] h-[22px] flex items-center justify-center font-mono text-te-xs font-bold bg-te-control text-te-ink">
+        <span className={`${KEY_CAP} shrink-0 w-[22px] h-[22px]`}>
           {i + 1}
         </span>
         <span className={TEXT_BODY}>{child}</span>
@@ -249,8 +249,6 @@ export const HelpView: React.FC<HelpViewProps> = ({ isDeviceConnected, onChangeV
 
   const effects = Object.values(EFFECTS_REGISTRY);
   const singleInstance = effects.filter((e) => e.singleInstance).map((e) => e.type);
-  const openButton =
-    'self-start h-8 px-3 border border-te-edge bg-te-ink text-white font-mono text-te-sm font-bold uppercase tracking-wider hover:bg-te-ink-hover cursor-pointer disabled:cursor-not-allowed disabled:bg-te-face disabled:text-te-muted disabled:border-te-line-strong';
 
   return (
     <div
@@ -285,13 +283,10 @@ export const HelpView: React.FC<HelpViewProps> = ({ isDeviceConnected, onChangeV
           </ol>
           <div className="border-t border-te-rule px-3 py-2 flex flex-col gap-1.5">
             <span className="font-mono text-te-xs font-bold uppercase tracking-wider text-te-muted">Jump to effect</span>
-            <div className="flex flex-wrap gap-1">
+            {/* Small light keys, like the editor's: 7px gaps leave room for each 3px bevel */}
+            <div className="flex flex-wrap gap-[7px] pr-[3px] pb-[3px]">
               {effects.map((e) => (
-                <a
-                  key={e.type}
-                  href={`#fx-${e.type.toLowerCase()}`}
-                  className="px-1.5 py-px border border-te-line-strong font-mono text-te-xs uppercase text-te-ink hover:border-te-edge no-underline"
-                >
+                <a key={e.type} href={`#fx-${e.type.toLowerCase()}`} className={`${KEY} h-[22px] px-2 no-underline`}>
                   {e.type}
                 </a>
               ))}
@@ -378,15 +373,15 @@ export const HelpView: React.FC<HelpViewProps> = ({ isDeviceConnected, onChangeV
                   <div key={v.id} className={CARD}>
                     <h3 className="border-b border-te-rule pb-1.5 font-te-bold text-te-md uppercase tracking-tight text-te-ink">{v.title}</h3>
                     <p className={`${TEXT_MUTED} flex-1`}>{v.text}</p>
-                    <button
-                      type="button"
+                    <Button
+                      variant="primary"
                       onClick={() => onChangeView(v.id)}
                       disabled={disabled}
                       title={disabled ? 'Connect the mic first' : undefined}
-                      className={openButton}
+                      className="self-start h-8 px-3"
                     >
                       {disabled ? 'Needs the mic' : `Open ${v.title.toLowerCase()}`}
-                    </button>
+                    </Button>
                   </div>
                 );
               })}
