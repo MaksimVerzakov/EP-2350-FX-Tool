@@ -166,11 +166,39 @@ export function localLibraryApiPlugin(): Plugin {
         }
       ];
 
+      // Authenticate a dev seed user through the real OTP flow to insert example community packs
+      let seedCode = '';
+      await handleLibraryRequest(
+        new Request('http://localhost/api/auth/request-code', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ email: 'seed@ep2350.local' })
+        }),
+        devEnv,
+        {
+          devEmailSink: (msg) => {
+            seedCode = msg.code;
+          }
+        }
+      );
+      const seedVerify = await handleLibraryRequest(
+        new Request('http://localhost/api/auth/verify-code', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ email: 'seed@ep2350.local', code: seedCode })
+        }),
+        devEnv
+      );
+      const seedCookie = (seedVerify.headers.get('set-cookie') || '').split(';')[0];
+
       for (const seed of seeds) {
         const res = await handleLibraryRequest(
           new Request('http://localhost/api/presets', {
             method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
+            headers: {
+              'Content-Type': 'application/json',
+              ...(seedCookie ? { Cookie: seedCookie } : {})
+            },
             body: JSON.stringify(seed.payload)
           }),
           devEnv

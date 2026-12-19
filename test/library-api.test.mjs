@@ -100,8 +100,43 @@ const baseEnv = {
   DB: db,
   FX_TOOL_URL: 'https://ep2350.fans',
   ALLOW_UNVERIFIED_UPLOADS: 'true',
+  ALLOW_DEV_AUTH: 'true',
   USE_HASH_SALT: 'test-salt'
 };
+
+/** Helper to sign in a user through the real OTP endpoints and return the Cookie header value. */
+async function signInForTest(email, env = baseEnv, now = () => new Date('2026-11-28T00:30:00Z')) {
+  let otp = '';
+  const reqRes = await handleLibraryRequest(
+    new Request('https://library.example/api/auth/request-code', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Origin: 'https://library.example' },
+      body: JSON.stringify({ email })
+    }),
+    env,
+    {
+      now,
+      devEmailSink: (msg) => {
+        otp = msg.code;
+      }
+    }
+  );
+  assert.strictEqual(reqRes.status, 200, `OTP request for ${email} must succeed`);
+  const verifyRes = await handleLibraryRequest(
+    new Request('https://library.example/api/auth/verify-code', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Origin: 'https://library.example' },
+      body: JSON.stringify({ email, code: otp })
+    }),
+    env,
+    { now }
+  );
+  assert.strictEqual(verifyRes.status, 200, `OTP verify for ${email} must succeed`);
+  return (verifyRes.headers.get('Set-Cookie') || '').split(';')[0];
+}
+
+const defaultAuthCookie = await signInForTest('uploader@example.com');
+const anonAuthCookie = await signInForTest('anon@example.com');
 
 // 2. Health check & CORS preflight
 {
@@ -126,11 +161,13 @@ const baseEnv = {
   const cfgJson = await cfgRes.json();
   assert.strictEqual(cfgJson.turnstileSiteKey, '0x4AAAAAA_PUBLIC_KEY');
   assert.strictEqual(cfgJson.requiresTurnstile, true);
+  assert.strictEqual(cfgJson.requiresTurnstileForSubmit, false);
+  assert.strictEqual(cfgJson.requiresAuth, true);
   assert.strictEqual(cfgJson.fxToolUrl, baseEnv.FX_TOOL_URL);
   console.log('✓ 1. Health check, /api/config & CORS preflight verified');
 }
 
-// 3. Turnstile fail-closed & verification behavior
+// 3. Submit auth enforcement (fail-closed 503 when unconfigured, 401 when signed out, 403 cross-origin)
 {
   const unconfiguredEnv = { DB: db };
   const resNoSecret = await handleLibraryRequest(
@@ -141,54 +178,104 @@ const baseEnv = {
     }),
     unconfiguredEnv
   );
-  assert.strictEqual(resNoSecret.status, 503, 'Must fail closed when TURNSTILE_SECRET_KEY is missing');
+  assert.strictEqual(resNoSecret.status, 503, 'Must fail closed when AUTH_SECRET is missing');
 
-  const turnstileEnv = { DB: db, TURNSTILE_SECRET_KEY: 'secret-test-key' };
-  const resMissingToken = await handleLibraryRequest(
+  const resUnauth = await handleLibraryRequest(
     new Request('https://library.example/api/presets', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ title: 'No Token', configJson: tinyPack })
+      body: JSON.stringify({ title: 'No Session', configJson: tinyPack })
     }),
-    turnstileEnv
+    baseEnv
   );
-  assert.strictEqual(resMissingToken.status, 403, 'Missing Turnstile token must return 403');
+  assert.strictEqual(resUnauth.status, 401, 'Unauthenticated submit must return 401');
 
-  const resFailedVerify = await handleLibraryRequest(
+  const resCrossOrigin = await handleLibraryRequest(
     new Request('https://library.example/api/presets', {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        title: 'Bad Token',
-        turnstileToken: 'bad-token',
-        configJson: tinyPack
-      })
+      headers: {
+        'Content-Type': 'application/json',
+        Origin: 'https://evil.example',
+        Cookie: defaultAuthCookie
+      },
+      body: JSON.stringify({ title: 'Cross Origin', configJson: tinyPack })
     }),
-    turnstileEnv,
-    {
-      fetchImpl: async () =>
-        new Response(JSON.stringify({ success: false, 'error-codes': ['invalid-input-response'] }), { status: 200 })
-    }
+    baseEnv
   );
-  assert.strictEqual(resFailedVerify.status, 403, 'Failed Turnstile challenge must return 403');
-  console.log('✓ 2. Turnstile fail-closed & challenge rejection verified');
+  assert.strictEqual(resCrossOrigin.status, 403, 'Cross-origin submit must return 403');
+  console.log('✓ 2. Submit auth enforcement (503 unconfigured, 401 signed-out, 403 CSRF) verified');
 }
 
-// 4. Upload a one-preset pack (with Turnstile success), auto-extracted effects & modulations
+// 4. Upload a one-preset pack (signed-in, no Turnstile needed on submit), auto-extracted effects & modulations
 let preset1Id = '';
 let preset1ShareUrl = '';
 {
-  const turnstileEnv = { DB: db, TURNSTILE_SECRET_KEY: 'secret-test-key', FX_TOOL_URL: baseEnv.FX_TOOL_URL };
-  let verifyCalled = false;
+  const prodEnv = {
+    DB: db,
+    TURNSTILE_SECRET_KEY: 'secret-test-key',
+    AUTH_SECRET: 'prod-submit-secret',
+    RESEND_API_KEY: 're_test_key',
+    FX_TOOL_URL: baseEnv.FX_TOOL_URL
+  };
+  let turnstileCalledOnRequestCode = false;
+  let turnstileCalledOnSubmit = false;
+  let sentOtp = '';
+  const prodNow = () => new Date('2026-11-28T01:00:00Z');
+
+  const codeRes = await handleLibraryRequest(
+    new Request('https://library.example/api/auth/request-code', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Origin: 'https://library.example',
+        'CF-Connecting-IP': '203.0.113.10'
+      },
+      body: JSON.stringify({ email: 'dubmaster@example.com', turnstileToken: 'valid-token' })
+    }),
+    prodEnv,
+    {
+      now: prodNow,
+      fetchImpl: async (url, init) => {
+        if (String(url).includes('siteverify')) {
+          turnstileCalledOnRequestCode = true;
+          assert.ok(String(init.body).includes('secret=secret-test-key'));
+          assert.ok(String(init.body).includes('response=valid-token'));
+          return new Response(JSON.stringify({ success: true }), { status: 200 });
+        }
+        const payload = JSON.parse(init.body);
+        sentOtp = String(payload.text).match(/\b(\d{6})\b/)[1];
+        return new Response(JSON.stringify({ id: 'em_dub' }), { status: 200 });
+      }
+    }
+  );
+  assert.strictEqual(codeRes.status, 200);
+  assert.strictEqual(turnstileCalledOnRequestCode, true, 'Turnstile must guard /api/auth/request-code');
+
+  const verifyRes = await handleLibraryRequest(
+    new Request('https://library.example/api/auth/verify-code', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Origin: 'https://library.example' },
+      body: JSON.stringify({ email: 'dubmaster@example.com', code: sentOtp })
+    }),
+    prodEnv,
+    { now: prodNow }
+  );
+  assert.strictEqual(verifyRes.status, 200);
+  const dubCookie = (verifyRes.headers.get('Set-Cookie') || '').split(';')[0];
+
   const res = await handleLibraryRequest(
     new Request('https://library.example/api/presets', {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json', 'CF-Connecting-IP': '203.0.113.10' },
+      headers: {
+        'Content-Type': 'application/json',
+        Origin: 'https://library.example',
+        Cookie: dubCookie,
+        'CF-Connecting-IP': '203.0.113.10'
+      },
       body: JSON.stringify({
         title: 'Dub Echo Scream',
         description: 'Classic tape echo with handle feedback swell',
         authorName: 'DubMaster',
-        turnstileToken: 'valid-token',
         configJson: onePresetPack({
           pos: 0,
           name: 'DUB ECHO',
@@ -202,20 +289,17 @@ let preset1ShareUrl = '';
         }, 'DUB ECHO PACK')
       })
     }),
-    turnstileEnv,
+    prodEnv,
     {
-      now: () => new Date('2026-11-28T01:00:00Z'),
-      fetchImpl: async (url, init) => {
-        verifyCalled = true;
-        assert.ok(String(url).includes('siteverify'));
-        assert.ok(String(init.body).includes('secret=secret-test-key'));
-        assert.ok(String(init.body).includes('response=valid-token'));
-        return new Response(JSON.stringify({ success: true }), { status: 200 });
+      now: prodNow,
+      fetchImpl: async () => {
+        turnstileCalledOnSubmit = true;
+        throw new Error('Turnstile should not be called on authenticated submit');
       }
     }
   );
 
-  assert.strictEqual(verifyCalled, true, 'Turnstile Siteverify must be called');
+  assert.strictEqual(turnstileCalledOnSubmit, false, 'Signed-in submit must not require a second Turnstile call');
   assert.strictEqual(res.status, 201);
   const created = await res.json();
   preset1Id = created.id;
@@ -231,7 +315,17 @@ let preset1ShareUrl = '';
   assert.strictEqual(created.useCount, 0);
   assert.ok(created.shareHash.startsWith('#pack='));
   assert.ok(created.fxToolUrl.startsWith('https://ep2350.fans/#pack='));
-  console.log(`✓ 3. Pack upload & metadata extraction verified (id=${preset1Id})`);
+
+  // Author displayName is remembered on the user profile
+  const meAfter = await (
+    await handleLibraryRequest(
+      new Request('https://library.example/api/auth/me', { headers: { Cookie: dubCookie } }),
+      prodEnv,
+      { now: prodNow }
+    )
+  ).json();
+  assert.strictEqual(meAfter.user.displayName, 'DubMaster', 'Submitted authorName must be saved to user.displayName');
+  console.log(`✓ 3. Authenticated pack upload, displayName persistence & metadata extraction verified (id=${preset1Id})`);
 }
 
 // 5. Duplicate upload detection (409 Conflict)
@@ -239,13 +333,14 @@ let preset1ShareUrl = '';
   const dupRes = await handleLibraryRequest(
     new Request('https://library.example/api/presets', {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: { 'Content-Type': 'application/json', Cookie: defaultAuthCookie },
       body: JSON.stringify({
         title: 'Duplicate Attempt',
         shareUrl: preset1ShareUrl
       })
     }),
-    baseEnv
+    baseEnv,
+    { now: () => new Date('2026-11-28T01:30:00Z') }
   );
   assert.strictEqual(dupRes.status, 409, 'Exact duplicate preset must return 409 Conflict');
   const dupJson = await dupRes.json();
@@ -258,7 +353,7 @@ let preset1ShareUrl = '';
   const badRes = await handleLibraryRequest(
     new Request('https://library.example/api/presets', {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: { 'Content-Type': 'application/json', Cookie: defaultAuthCookie },
       body: JSON.stringify({
         title: 'Broken Dual Delay',
         configJson: onePresetPack({
@@ -271,7 +366,8 @@ let preset1ShareUrl = '';
         })
       })
     }),
-    baseEnv
+    baseEnv,
+    { now: () => new Date('2026-11-28T01:45:00Z') }
   );
   assert.strictEqual(badRes.status, 400, 'Hardware-invalid preset must return 400');
   const badJson = await badRes.json();
@@ -293,7 +389,7 @@ let packId = '';
   const packRes = await handleLibraryRequest(
     new Request('https://library.example/api/presets', {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: { 'Content-Type': 'application/json', Cookie: anonAuthCookie },
       body: JSON.stringify({
         title: 'Official Dub Pack',
         description: '4-slot dub sound system pack',
@@ -340,10 +436,11 @@ let preset2Id = '';
     const lone = await handleLibraryRequest(
       new Request('https://library.example/api/presets', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: { 'Content-Type': 'application/json', Cookie: defaultAuthCookie },
         body: JSON.stringify(body)
       }),
-      baseEnv
+      baseEnv,
+      { now: () => new Date('2026-11-28T02:30:00Z') }
     );
     assert.strictEqual(lone.status, 400, `${body.title}: single presets must be refused`);
     assert.match((await lone.json()).error, /only takes whole packs/);
@@ -352,7 +449,7 @@ let preset2Id = '';
   const res = await handleLibraryRequest(
     new Request('https://library.example/api/presets', {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: { 'Content-Type': 'application/json', Cookie: defaultAuthCookie },
       body: JSON.stringify({
         title: 'Broken Radio Fuzz',
         description: 'Lo-fi megaphone distortion',
@@ -787,6 +884,64 @@ sqlite.close();
 
   authSqlite.close();
   console.log('✓ 13. Failed email delivery rolls back OTP challenge for immediate retry');
+}
+
+// 14. Per-user daily submission cap (10 packs per 24h) and remembered displayName fallback
+{
+  const { sqlite: capSqlite, db: capDb } = createSqliteD1Adapter();
+  const capEnv = {
+    DB: capDb,
+    FX_TOOL_URL: 'https://ep2350.fans',
+    ALLOW_DEV_AUTH: 'true',
+    ALLOW_UNVERIFIED_UPLOADS: 'true'
+  };
+  const t0 = new Date('2026-12-20T00:00:00Z').getTime();
+  const capCookie = await signInForTest('prolific@example.com', capEnv, () => new Date(t0));
+
+  for (let i = 0; i < 10; i++) {
+    const packJson = onePresetPack(
+      { pos: 0, name: `PACK ${i}`, list: [{ effect: 'DIST', amount: 5 + i, mix: 0.5 }, { effect: 'SAMPLE' }] },
+      `CAP PACK ${i}`
+    );
+    const res = await handleLibraryRequest(
+      new Request('https://library.example/api/presets', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Origin: 'https://library.example', Cookie: capCookie },
+        body: JSON.stringify({
+          title: `Cap Pack ${i}`,
+          // Set authorName only on first submission; subsequent ones inherit remembered displayName
+          ...(i === 0 ? { authorName: 'ProlificMaker' } : {}),
+          configJson: packJson
+        })
+      }),
+      capEnv,
+      { now: () => new Date(t0 + i * 60_000) }
+    );
+    assert.strictEqual(res.status, 201, `Submission ${i + 1}/10 must succeed`);
+    const created = await res.json();
+    assert.strictEqual(created.authorName, 'ProlificMaker');
+  }
+
+  // 11th submission within 24 hours is rate-limited (429)
+  const eleventh = await handleLibraryRequest(
+    new Request('https://library.example/api/presets', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Origin: 'https://library.example', Cookie: capCookie },
+      body: JSON.stringify({
+        title: 'Cap Pack 11',
+        configJson: onePresetPack(
+          { pos: 0, name: 'PACK 11', list: [{ effect: 'DIST', amount: 25, mix: 0.5 }, { effect: 'SAMPLE' }] },
+          'CAP PACK 11'
+        )
+      })
+    }),
+    capEnv,
+    { now: () => new Date(t0 + 11 * 60_000) }
+  );
+  assert.strictEqual(eleventh.status, 429, '11th submission within 24h must return 429');
+
+  capSqlite.close();
+  console.log('✓ 14. Per-user daily submission cap (10/24h) & displayName fallback verified');
 }
 
 console.log('\n✅ ALL PRESETS LIBRARY API TESTS PASSED!');

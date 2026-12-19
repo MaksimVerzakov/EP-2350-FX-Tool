@@ -31,6 +31,8 @@ import { verifyTurnstileToken } from './turnstile';
 const DEFAULT_FX_TOOL_URL = 'https://ep2350.fans';
 const MAX_UPLOAD_BODY_BYTES = 64 * 1024; // 64 KB cap (a full 4-preset pack is ~3 KB)
 const MAX_AUTH_BODY_BYTES = 8 * 1024; // 8 KB cap for auth payloads
+const MAX_SUBMISSIONS_PER_USER_DAY = 10;
+const SUBMISSION_RATE_WINDOW_MS = 24 * 60 * 60 * 1000;
 const MAX_TITLE_LEN = 80;
 const MAX_DESCRIPTION_LEN = 500;
 const MAX_AUTHOR_LEN = 40;
@@ -356,29 +358,41 @@ async function handleCreatePreset(
   fxToolBaseUrl: string,
   options: LibraryApiOptions
 ): Promise<Response> {
+  if (!isAllowedSameOrigin(request)) {
+    return jsonResponse({ error: 'Cross-origin authenticated requests are not allowed.' }, 403);
+  }
+
+  const secret = resolveAuthSecret(env);
+  if (!secret) {
+    return jsonResponse({ error: 'Authentication is not configured on the server.' }, 503);
+  }
+
+  const createdAt = (options.now ? options.now() : new Date()).getTime();
+  const sessionUser = await resolveRequestUser(request, env, db, createdAt);
+  if (!sessionUser) {
+    return jsonResponse(
+      { error: 'Sign in with your email to submit a pack to the community library.' },
+      401,
+      { 'Cache-Control': 'no-store' }
+    );
+  }
+
   const parsedBody = await readBoundedJsonBody(request, MAX_UPLOAD_BODY_BYTES);
   if (!parsedBody.ok) {
     return jsonResponse({ error: parsedBody.error }, parsedBody.status);
   }
   const body = parsedBody.data;
 
-  const remoteIp =
-    request.headers.get('CF-Connecting-IP') ||
-    request.headers.get('X-Forwarded-For')?.split(',')[0]?.trim() ||
-    null;
+  const recentRow = await db
+    .prepare('SELECT COUNT(*) AS total FROM presets WHERE user_id = ? AND created_at >= ?')
+    .bind(sessionUser.id, createdAt - SUBMISSION_RATE_WINDOW_MS)
+    .first<{ total: number }>();
 
-  const turnstile = await verifyTurnstileToken({
-    secret: env.TURNSTILE_SECRET_KEY,
-    allowUnverified: env.ALLOW_UNVERIFIED_UPLOADS === 'true',
-    token: typeof body.turnstileToken === 'string' ? body.turnstileToken : undefined,
-    remoteIp,
-    fetchImpl: options.fetchImpl
-  });
-
-  if (!turnstile.ok) {
+  if (Number(recentRow?.total ?? 0) >= MAX_SUBMISSIONS_PER_USER_DAY) {
     return jsonResponse(
-      { error: turnstile.error || 'Verification failed.', errorCodes: turnstile.errorCodes },
-      env.TURNSTILE_SECRET_KEY ? 403 : 503
+      { error: `Daily submission limit reached (${MAX_SUBMISSIONS_PER_USER_DAY} packs per 24 hours). Please try again tomorrow.` },
+      429,
+      { 'Cache-Control': 'no-store' }
     );
   }
 
@@ -407,7 +421,8 @@ async function handleCreatePreset(
     return jsonResponse({ error: 'A pack title is required.' }, 400);
   }
   const description = sanitizeText(body.description, MAX_DESCRIPTION_LEN);
-  const authorName = sanitizeText(body.authorName, MAX_AUTHOR_LEN) || 'Anonymous';
+  const explicitAuthor = sanitizeText(body.authorName, MAX_AUTHOR_LEN);
+  const authorName = explicitAuthor || sessionUser.displayName || 'Anonymous';
 
   const existing = await db
     .prepare('SELECT id, title FROM presets WHERE content_hash = ?')
@@ -423,12 +438,6 @@ async function handleCreatePreset(
       },
       409
     );
-  }
-
-  const createdAt = (options.now ? options.now() : new Date()).getTime();
-  const sessionUser = await resolveRequestUser(request, env, db, createdAt);
-  if (sessionUser && !isAllowedSameOrigin(request)) {
-    return jsonResponse({ error: 'Cross-origin authenticated requests are not allowed.' }, 403);
   }
 
   const id = generatePresetId();
@@ -454,13 +463,21 @@ async function handleCreatePreset(
       submission.hasShake ? 1 : 0,
       submission.hasLfo ? 1 : 0,
       createdAt,
-      sessionUser?.id ?? null
+      sessionUser.id
     )
     .run();
+
+  if (explicitAuthor && explicitAuthor !== sessionUser.displayName) {
+    await db
+      .prepare('UPDATE users SET display_name = ? WHERE id = ?')
+      .bind(explicitAuthor, sessionUser.id)
+      .run();
+  }
 
   options.log?.({
     event: 'preset_created',
     id,
+    userId: sessionUser.id,
     type: submission.type,
     effects: submission.effects
   });
@@ -741,6 +758,8 @@ export async function handleLibraryRequest(
         fxToolUrl: fxToolBaseUrl,
         turnstileSiteKey: env.TURNSTILE_SITE_KEY || null,
         requiresTurnstile: Boolean(env.TURNSTILE_SECRET_KEY),
+        requiresTurnstileForSubmit: false,
+        requiresAuth: true,
         authConfigured: isAuthConfigured(env, options)
       },
       200,

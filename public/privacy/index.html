@@ -15,12 +15,13 @@
       <a class="home" href="../">EP-2350 FX Tool</a>
 
       <h1>Privacy policy</h1>
-      <p class="updated">Last updated 9 December 2026</p>
+      <p class="updated">Last updated 20 December 2026</p>
 
       <div class="summary">
         <p><strong>In short:</strong></p>
         <ul>
-          <li>There are no accounts. Nothing asks for your name or email.</li>
+          <li>Signing in is optional and only required to submit a pack to the community library. Everything else works without an account.</li>
+          <li>When you sign in to submit, we store only your email address (never shown publicly) and a 30-day session cookie.</li>
           <li>The packs and samples you make stay in your browser.</li>
           <li>The MCP server keeps a short technical log for 7 days. It never stores the packs you send it, or your IP address.</li>
           <li>The web app uses Google Analytics to count visits.</li>
@@ -58,15 +59,40 @@
         send to the mic go straight from your computer to the device and pass through no server.
       </p>
 
-      <h3>Community packs</h3>
+      <h3>Community packs &amp; optional sign-in</h3>
       <p>
         The Library view loads community packs from this site's own pack library (<code>ep2350.fans/api</code>), which
         receives the search words you type there along with the usual request details (IP address, browser). Opening a
         community pack adds one to its use count; to count each visitor once a day, the server keeps only a one-way
-        hash of the IP address, browser and date, not the address itself. When you press SUBMIT TO LIBRARY and send the form, the pack, the
-        name, author and description you typed are stored and become public. That form loads
-        <a href="https://www.cloudflare.com/turnstile-privacy-policy/">Cloudflare Turnstile</a> to tell people from bots.
+        hash of the IP address, browser and date, not the address itself.
       </p>
+      <p>
+        Browsing, editing, audio preview and USB mic transfers require no account. Submitting a new pack to the
+        community library requires passwordless email sign-in using a one-time 6-digit code:
+      </p>
+      <ul>
+        <li>
+          <strong>Email address:</strong> stored in the library database to identify your submissions and remember your
+          optional display name. Your email address is <strong>never</strong> shown publicly or included in API responses
+          to other users.
+        </li>
+        <li>
+          <strong>One-time codes &amp; rate limits:</strong> codes are stored only as a keyed hash, expire after 10
+          minutes, and are automatically deleted after 1 hour along with the one-way IP hash used to prevent abuse.
+          Sign-in code requests use <a href="https://www.cloudflare.com/turnstile-privacy-policy/">Cloudflare Turnstile</a>
+          to stop automated spam and <a href="https://resend.com/legal/privacy-policy">Resend</a> to deliver the email.
+        </li>
+        <li>
+          <strong>Session cookie:</strong> after you verify a code, the server sets a strictly necessary
+          <code>HttpOnly</code> session cookie (<code>ep2350_session</code>, <code>SameSite=Lax</code>) for 30 days so
+          you do not need a new code for every submission. Pressing <strong>Sign out</strong> deletes the session on the
+          server and clears the cookie.
+        </li>
+        <li>
+          <strong>Published packs:</strong> when you submit a pack, its <code>config.json</code>, title, author name and
+          description become public in the community library.
+        </li>
+      </ul>
 
       <h3>Visit statistics</h3>
       <p>
@@ -122,7 +148,11 @@
         <li>Your packs and samples live in your browser, so you control them: clear site data to delete them.</li>
         <li>Block Google Analytics with a content blocker or Google's opt-out add-on.</li>
         <li>
-          Because there are no accounts, server logs can't be linked to you by name. If you want to ask about them,
+          Sign out anytime from the Submit dialog to revoke your session and clear the cookie. To request deletion of
+          your email record, open an issue on GitHub (see below).
+        </li>
+        <li>
+          MCP server logs are not linked to any account. If you want to ask about them,
           open an issue on GitHub (see below) and they can be looked up by time and request ID within the 7 days.
         </li>
       </ul>

@@ -20,7 +20,12 @@
       "migrations_dir": "migrations"
     }
   ],
-  // TURNSTILE_SECRET_KEY (and optionally USE_HASH_SALT) are secrets: cf workers secrets update TURNSTILE_SECRET_KEY --worker ep-2350-fx-tool
+  // Secrets (set via `cf workers secrets update <NAME> --worker ep-2350-fx-tool`):
+  //   - TURNSTILE_SECRET_KEY (bot protection on /api/auth/request-code)
+  //   - AUTH_SECRET (random 32+ byte secret for HMAC-hashing OTP codes, sessions, and rate-limit IP hashes)
+  //   - RESEND_API_KEY (Resend free-tier API key for sending passwordless email OTP codes)
+  //   - USE_HASH_SALT (optional salt for daily use-count visitor hashing)
+  // Optional var: AUTH_EMAIL_FROM (defaults to "EP-2350 FX Tool <login@ep2350.fans>").
   "vars": {
     "FX_TOOL_URL": "https://ep2350.fans",
     "TURNSTILE_SITE_KEY": "0x4AAAAAAGWf2InBrmFP4IEu"
