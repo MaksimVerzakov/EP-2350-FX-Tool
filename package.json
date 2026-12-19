@@ -9,7 +9,7 @@
     "build": "tsc && vite build && node --no-warnings scripts/build-worker.mjs",
     "preview": "vite preview",
     "test": "node test/run-test.mjs",
-    "test:library": "node --no-warnings test/library-api.test.mjs",
+    "test:library": "node --no-warnings test/library-api.test.mjs && node --no-warnings test/auth-core.test.mjs",
     "test:e2e": "playwright test",
     "version:patch": "npm version patch --no-git-tag-version",
     "version:minor": "npm version minor --no-git-tag-version",
