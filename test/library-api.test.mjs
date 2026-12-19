@@ -9,16 +9,22 @@ import { generateOfficialSeedSql } from '../scripts/seed-library-sql.mjs';
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 const ROOT_DIR = path.resolve(__dirname, '..');
-const MIGRATION_PATH = path.join(ROOT_DIR, 'migrations/0001_init.sql');
+const MIGRATIONS_DIR = path.join(ROOT_DIR, 'migrations');
 
 /**
  * Minimal Cloudflare D1 adapter backed by Node's built-in `node:sqlite` DatabaseSync.
- * Executes the exact SQL migration and parameterized SQL statements used in production.
+ * Executes all SQL migrations and parameterized SQL statements used in production.
  */
 function createSqliteD1Adapter() {
   const sqlite = new DatabaseSync(':memory:');
   sqlite.exec('PRAGMA foreign_keys = ON;');
-  sqlite.exec(fs.readFileSync(MIGRATION_PATH, 'utf8'));
+  const migrationFiles = fs
+    .readdirSync(MIGRATIONS_DIR)
+    .filter((f) => f.endsWith('.sql'))
+    .sort();
+  for (const file of migrationFiles) {
+    sqlite.exec(fs.readFileSync(path.join(MIGRATIONS_DIR, file), 'utf8'));
+  }
 
   const makeStatement = (query, boundValues = []) => ({
     bind(...values) {
@@ -510,6 +516,277 @@ sqlite.close();
   assert.strictEqual(body.total, 3, 'Seed SQL must insert exactly 3 official packs');
   seedSqlite.close();
   console.log('✓ 10. Official packs D1 seed SQL idempotency verified');
+}
+
+// 11. Auth endpoints: fail-closed config, Turnstile & same-origin CSRF checks
+{
+  const { sqlite: authSqlite, db: authDb } = createSqliteD1Adapter();
+
+  // Missing AUTH_SECRET -> 503
+  const noSecretRes = await handleLibraryRequest(
+    new Request('https://ep2350.fans/api/auth/request-code', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ email: 'user@example.com' })
+    }),
+    { DB: authDb }
+  );
+  assert.strictEqual(noSecretRes.status, 503, 'Missing AUTH_SECRET must fail closed with 503');
+
+  // Missing RESEND_API_KEY -> 503
+  const noEmailRes = await handleLibraryRequest(
+    new Request('https://ep2350.fans/api/auth/request-code', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ email: 'user@example.com' })
+    }),
+    { DB: authDb, AUTH_SECRET: 'secret-key' }
+  );
+  assert.strictEqual(noEmailRes.status, 503, 'Missing RESEND_API_KEY must fail closed with 503');
+
+  // Cross-origin Origin header -> 403
+  const csrfRes = await handleLibraryRequest(
+    new Request('https://ep2350.fans/api/auth/request-code', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Origin: 'https://evil.example' },
+      body: JSON.stringify({ email: 'user@example.com' })
+    }),
+    { DB: authDb, AUTH_SECRET: 'secret-key', RESEND_API_KEY: 're_test', TURNSTILE_SECRET_KEY: 'ts_secret' }
+  );
+  assert.strictEqual(csrfRes.status, 403, 'Cross-origin Origin must be rejected on auth endpoints');
+
+  // Missing Turnstile token -> 403
+  const noTurnstileRes = await handleLibraryRequest(
+    new Request('https://ep2350.fans/api/auth/request-code', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Origin: 'https://ep2350.fans' },
+      body: JSON.stringify({ email: 'user@example.com' })
+    }),
+    { DB: authDb, AUTH_SECRET: 'secret-key', RESEND_API_KEY: 're_test', TURNSTILE_SECRET_KEY: 'ts_secret' }
+  );
+  assert.strictEqual(noTurnstileRes.status, 403, 'Missing Turnstile token must return 403');
+
+  // /api/config reflects authConfigured accurately
+  const cfgUnconfigured = await (
+    await handleLibraryRequest(new Request('https://ep2350.fans/api/config'), { DB: authDb })
+  ).json();
+  assert.strictEqual(cfgUnconfigured.authConfigured, false);
+
+  const cfgConfigured = await (
+    await handleLibraryRequest(new Request('https://ep2350.fans/api/config'), {
+      DB: authDb,
+      AUTH_SECRET: 'secret-key',
+      RESEND_API_KEY: 're_test'
+    })
+  ).json();
+  assert.strictEqual(cfgConfigured.authConfigured, true);
+
+  authSqlite.close();
+  console.log('✓ 11. Auth fail-closed config, Turnstile & CSRF checks verified');
+}
+
+// 12. Full HTTP email OTP login -> session cookie -> /api/auth/me -> pack submit user_id -> logout
+{
+  const { sqlite: authSqlite, db: authDb } = createSqliteD1Adapter();
+  const authEnv = {
+    DB: authDb,
+    FX_TOOL_URL: 'https://ep2350.fans',
+    AUTH_SECRET: 'prod-auth-secret-example',
+    RESEND_API_KEY: 're_test_key',
+    TURNSTILE_SECRET_KEY: 'ts_secret'
+  };
+  let nowMs = new Date('2026-12-20T00:00:00Z').getTime();
+  const now = () => new Date(nowMs);
+  let sentCode = '';
+
+  const mockFetch = async (url, init) => {
+    const target = String(url);
+    if (target.includes('siteverify')) {
+      return new Response(JSON.stringify({ success: true }), { status: 200 });
+    }
+    if (target.includes('api.resend.com/emails')) {
+      const payload = JSON.parse(init.body);
+      const match = String(payload.text).match(/\b(\d{6})\b/);
+      sentCode = match ? match[1] : '';
+      return new Response(JSON.stringify({ id: 'em_123' }), { status: 200 });
+    }
+    throw new Error(`Unexpected fetch URL: ${target}`);
+  };
+
+  // Signed-out /api/auth/me
+  const meOut = await handleLibraryRequest(new Request('https://ep2350.fans/api/auth/me'), authEnv, { now });
+  assert.strictEqual(meOut.status, 200);
+  assert.deepStrictEqual(await meOut.json(), { authenticated: false, user: null });
+
+  // Request OTP code
+  const reqCodeRes = await handleLibraryRequest(
+    new Request('https://ep2350.fans/api/auth/request-code', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Origin: 'https://ep2350.fans',
+        'CF-Connecting-IP': '203.0.113.55'
+      },
+      body: JSON.stringify({ email: 'Tess@Example.com', turnstileToken: 'valid-ts' })
+    }),
+    authEnv,
+    { now, fetchImpl: mockFetch }
+  );
+  assert.strictEqual(reqCodeRes.status, 200);
+  const reqCodeBody = await reqCodeRes.json();
+  assert.strictEqual(reqCodeBody.ok, true);
+  assert.strictEqual(reqCodeBody.cooldownSeconds, 60);
+  assert.match(sentCode, /^\d{6}$/, 'Resend must receive a 6-digit OTP');
+
+  // Immediate retry hits 60s cooldown (429 + Retry-After)
+  const cooldownRes = await handleLibraryRequest(
+    new Request('https://ep2350.fans/api/auth/request-code', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Origin: 'https://ep2350.fans',
+        'CF-Connecting-IP': '203.0.113.55'
+      },
+      body: JSON.stringify({ email: 'tess@example.com', turnstileToken: 'valid-ts' })
+    }),
+    authEnv,
+    { now, fetchImpl: mockFetch }
+  );
+  assert.strictEqual(cooldownRes.status, 429);
+  assert.ok(Number(cooldownRes.headers.get('Retry-After')) > 0);
+
+  // Wrong code -> 401
+  const wrongCode = sentCode === '000000' ? '999999' : '000000';
+  const badVerifyRes = await handleLibraryRequest(
+    new Request('https://ep2350.fans/api/auth/verify-code', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Origin: 'https://ep2350.fans' },
+      body: JSON.stringify({ email: 'tess@example.com', code: wrongCode })
+    }),
+    authEnv,
+    { now }
+  );
+  assert.strictEqual(badVerifyRes.status, 401);
+
+  // Valid code -> 200 + Set-Cookie (HttpOnly, SameSite=Lax, Secure)
+  const verifyRes = await handleLibraryRequest(
+    new Request('https://ep2350.fans/api/auth/verify-code', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Origin: 'https://ep2350.fans' },
+      body: JSON.stringify({ email: 'tess@example.com', code: sentCode })
+    }),
+    authEnv,
+    { now }
+  );
+  assert.strictEqual(verifyRes.status, 200);
+  const setCookie = verifyRes.headers.get('Set-Cookie') || '';
+  assert.ok(setCookie.includes('ep2350_session='), 'Verify must set session cookie');
+  assert.ok(setCookie.includes('HttpOnly'));
+  assert.ok(setCookie.includes('SameSite=Lax'));
+  assert.ok(setCookie.includes('Secure'));
+  const verifyBody = await verifyRes.json();
+  assert.strictEqual(verifyBody.ok, true);
+  assert.strictEqual(verifyBody.user.email, 'tess@example.com');
+  const cookiePair = setCookie.split(';')[0];
+
+  // Signed-in /api/auth/me
+  const meIn = await handleLibraryRequest(
+    new Request('https://ep2350.fans/api/auth/me', { headers: { Cookie: cookiePair } }),
+    authEnv,
+    { now }
+  );
+  assert.strictEqual(meIn.status, 200);
+  const meInBody = await meIn.json();
+  assert.strictEqual(meInBody.authenticated, true);
+  assert.strictEqual(meInBody.user.id, verifyBody.user.id);
+
+  // POST /api/presets with session cookie attaches user_id in D1
+  const createRes = await handleLibraryRequest(
+    new Request('https://ep2350.fans/api/presets', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Origin: 'https://ep2350.fans',
+        Cookie: cookiePair
+      },
+      body: JSON.stringify({
+        title: 'Authenticated Pack',
+        authorName: 'Tess',
+        turnstileToken: 'valid-ts',
+        configJson: tinyPack
+      })
+    }),
+    authEnv,
+    { now, fetchImpl: mockFetch }
+  );
+  assert.strictEqual(createRes.status, 201);
+  const createdPack = await createRes.json();
+  const storedRow = authSqlite.prepare('SELECT user_id FROM presets WHERE id = ?').get(createdPack.id);
+  assert.strictEqual(storedRow.user_id, verifyBody.user.id, 'Authenticated upload must store user_id');
+
+  // Logout revokes session and clears cookie
+  const logoutRes = await handleLibraryRequest(
+    new Request('https://ep2350.fans/api/auth/logout', {
+      method: 'POST',
+      headers: { Origin: 'https://ep2350.fans', Cookie: cookiePair }
+    }),
+    authEnv,
+    { now }
+  );
+  assert.strictEqual(logoutRes.status, 200);
+  assert.ok((logoutRes.headers.get('Set-Cookie') || '').includes('Max-Age=0'));
+
+  const meAfterLogout = await handleLibraryRequest(
+    new Request('https://ep2350.fans/api/auth/me', { headers: { Cookie: cookiePair } }),
+    authEnv,
+    { now }
+  );
+  assert.deepStrictEqual(await meAfterLogout.json(), { authenticated: false, user: null });
+
+  authSqlite.close();
+  console.log('✓ 12. Full HTTP OTP login, session cookie, user_id attachment & logout verified');
+}
+
+// 13. Email send failure rolls back OTP challenge so user can retry immediately
+{
+  const { sqlite: authSqlite, db: authDb } = createSqliteD1Adapter();
+  const authEnv = {
+    DB: authDb,
+    AUTH_SECRET: 'prod-auth-secret-example',
+    RESEND_API_KEY: 're_test_key',
+    ALLOW_UNVERIFIED_UPLOADS: 'true'
+  };
+
+  const failRes = await handleLibraryRequest(
+    new Request('https://ep2350.fans/api/auth/request-code', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Origin: 'https://ep2350.fans' },
+      body: JSON.stringify({ email: 'retry@example.com' })
+    }),
+    authEnv,
+    {
+      fetchImpl: async () => new Response('Upstream error', { status: 500 })
+    }
+  );
+  assert.strictEqual(failRes.status, 502);
+  assert.strictEqual(authSqlite.prepare('SELECT COUNT(*) AS c FROM auth_otps').get().c, 0);
+
+  // Immediate retry succeeds without cooldown
+  const retryRes = await handleLibraryRequest(
+    new Request('https://ep2350.fans/api/auth/request-code', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Origin: 'https://ep2350.fans' },
+      body: JSON.stringify({ email: 'retry@example.com' })
+    }),
+    authEnv,
+    {
+      fetchImpl: async () => new Response(JSON.stringify({ id: 'em_ok' }), { status: 200 })
+    }
+  );
+  assert.strictEqual(retryRes.status, 200);
+
+  authSqlite.close();
+  console.log('✓ 13. Failed email delivery rolls back OTP challenge for immediate retry');
 }
 
 console.log('\n✅ ALL PRESETS LIBRARY API TESTS PASSED!');

@@ -1,5 +1,25 @@
 import type { D1Database, LibraryWorkerEnv } from './d1Types';
 import {
+  type AuthUser,
+  OTP_COOLDOWN_MS,
+  OTP_TTL_MINUTES,
+  buildClearSessionCookie,
+  buildSessionCookie,
+  checkOtpRateLimits,
+  extractSessionToken,
+  getSessionUser,
+  hashIpAddress,
+  isAllowedSameOrigin,
+  isSecureRequest,
+  issueOtpChallenge,
+  normalizeEmail,
+  pruneExpiredAuthRows,
+  resolveAuthSecret,
+  revokeSession,
+  verifyOtpChallenge
+} from './auth';
+import { type DevEmailSink, sendOtpEmail } from './email';
+import {
   type LibraryEntryType,
   buildFxToolLink,
   generatePresetId,
@@ -10,6 +30,7 @@ import { verifyTurnstileToken } from './turnstile';
 
 const DEFAULT_FX_TOOL_URL = 'https://ep2350.fans';
 const MAX_UPLOAD_BODY_BYTES = 64 * 1024; // 64 KB cap (a full 4-preset pack is ~3 KB)
+const MAX_AUTH_BODY_BYTES = 8 * 1024; // 8 KB cap for auth payloads
 const MAX_TITLE_LEN = 80;
 const MAX_DESCRIPTION_LEN = 500;
 const MAX_AUTHOR_LEN = 40;
@@ -47,6 +68,7 @@ export interface LibraryApiOptions {
   fetchImpl?: typeof fetch;
   now?: () => Date;
   log?: (entry: Record<string, unknown>) => void;
+  devEmailSink?: DevEmailSink;
 }
 
 function corsHeaders(extra: Record<string, string> = {}): Headers {
@@ -65,6 +87,54 @@ function jsonResponse(body: unknown, status = 200, extraHeaders: Record<string, 
     status,
     headers: corsHeaders(extraHeaders)
   });
+}
+
+function authJsonResponse(
+  body: unknown,
+  status = 200,
+  extraHeaders: Record<string, string> = {},
+  setCookie?: string
+): Response {
+  const headers = new Headers({
+    'Content-Type': 'application/json; charset=utf-8',
+    'Cache-Control': 'no-store',
+    ...extraHeaders
+  });
+  if (setCookie) {
+    headers.append('Set-Cookie', setCookie);
+  }
+  return new Response(JSON.stringify(body), { status, headers });
+}
+
+function extractClientIp(request: Request): string {
+  return (
+    request.headers.get('CF-Connecting-IP') ||
+    request.headers.get('X-Forwarded-For')?.split(',')[0]?.trim() ||
+    'unknown'
+  );
+}
+
+function isAuthConfigured(env: LibraryWorkerEnv, options: LibraryApiOptions): boolean {
+  const hasSecret = resolveAuthSecret(env) !== null;
+  const hasEmail = Boolean(
+    options.devEmailSink ||
+    (typeof env.RESEND_API_KEY === 'string' && env.RESEND_API_KEY.trim().length > 0) ||
+    env.ALLOW_DEV_AUTH === 'true'
+  );
+  return hasSecret && hasEmail;
+}
+
+async function resolveRequestUser(
+  request: Request,
+  env: LibraryWorkerEnv,
+  db: D1Database,
+  nowMs: number
+): Promise<AuthUser | null> {
+  const token = extractSessionToken(request);
+  if (!token) return null;
+  const secret = resolveAuthSecret(env);
+  if (!secret) return null;
+  return getSessionUser(db, secret, token, nowMs);
 }
 
 function sanitizeText(value: unknown, maxLen: number): string {
@@ -355,16 +425,21 @@ async function handleCreatePreset(
     );
   }
 
-  const id = generatePresetId();
   const createdAt = (options.now ? options.now() : new Date()).getTime();
+  const sessionUser = await resolveRequestUser(request, env, db, createdAt);
+  if (sessionUser && !isAllowedSameOrigin(request)) {
+    return jsonResponse({ error: 'Cross-origin authenticated requests are not allowed.' }, 403);
+  }
+
+  const id = generatePresetId();
   const effectsJson = JSON.stringify(submission.effects);
 
   await db
     .prepare(
       `INSERT INTO presets (
         id, type, title, description, author_name, config_json, content_hash,
-        effects_json, has_handle, has_shake, has_lfo, use_count, created_at
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?)`
+        effects_json, has_handle, has_shake, has_lfo, use_count, created_at, user_id
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?, ?)`
     )
     .bind(
       id,
@@ -378,7 +453,8 @@ async function handleCreatePreset(
       submission.hasHandle ? 1 : 0,
       submission.hasShake ? 1 : 0,
       submission.hasLfo ? 1 : 0,
-      createdAt
+      createdAt,
+      sessionUser?.id ?? null
     )
     .run();
 
@@ -463,6 +539,183 @@ async function handleRecordUse(
   });
 }
 
+async function handleAuthRequestCode(
+  request: Request,
+  env: LibraryWorkerEnv,
+  db: D1Database,
+  options: LibraryApiOptions
+): Promise<Response> {
+  if (!isAllowedSameOrigin(request)) {
+    return authJsonResponse({ error: 'Cross-origin authentication requests are not allowed.' }, 403);
+  }
+
+  const secret = resolveAuthSecret(env);
+  if (!secret) {
+    return authJsonResponse({ error: 'Authentication is not configured on the server.' }, 503);
+  }
+
+  const hasEmailDelivery = Boolean(
+    options.devEmailSink ||
+    (typeof env.RESEND_API_KEY === 'string' && env.RESEND_API_KEY.trim().length > 0) ||
+    env.ALLOW_DEV_AUTH === 'true'
+  );
+  if (!hasEmailDelivery) {
+    return authJsonResponse({ error: 'Email delivery is not configured on the server.' }, 503);
+  }
+
+  const parsedBody = await readBoundedJsonBody(request, MAX_AUTH_BODY_BYTES);
+  if (!parsedBody.ok) {
+    return authJsonResponse({ error: parsedBody.error }, parsedBody.status);
+  }
+  const body = parsedBody.data;
+
+  const email = normalizeEmail(body.email);
+  if (!email) {
+    return authJsonResponse({ error: 'Please enter a valid email address.' }, 400);
+  }
+
+  const clientIp = extractClientIp(request);
+  const turnstile = await verifyTurnstileToken({
+    secret: env.TURNSTILE_SECRET_KEY,
+    allowUnverified: env.ALLOW_UNVERIFIED_UPLOADS === 'true' || env.ALLOW_DEV_AUTH === 'true',
+    token: typeof body.turnstileToken === 'string' ? body.turnstileToken : undefined,
+    remoteIp: clientIp === 'unknown' ? null : clientIp,
+    fetchImpl: options.fetchImpl
+  });
+
+  if (!turnstile.ok) {
+    return authJsonResponse(
+      { error: turnstile.error || 'Verification failed.', errorCodes: turnstile.errorCodes },
+      env.TURNSTILE_SECRET_KEY ? 403 : 503
+    );
+  }
+
+  const nowMs = (options.now ? options.now() : new Date()).getTime();
+  await pruneExpiredAuthRows(db, nowMs);
+
+  const ipHash = await hashIpAddress(secret, clientIp);
+  const rateLimit = await checkOtpRateLimits(db, email, ipHash, nowMs);
+  if (!rateLimit.allowed) {
+    const retryAfter = rateLimit.retryAfterSeconds ?? 60;
+    const message =
+      rateLimit.reason === 'cooldown'
+        ? `Please wait ${retryAfter}s before requesting another code.`
+        : 'Too many sign-in attempts. Please try again later.';
+    return authJsonResponse(
+      { error: message, retryAfterSeconds: retryAfter },
+      429,
+      { 'Retry-After': String(retryAfter) }
+    );
+  }
+
+  const challenge = await issueOtpChallenge(db, secret, email, ipHash, nowMs);
+  const emailRes = await sendOtpEmail({
+    to: email,
+    code: challenge.code,
+    env,
+    expiresMinutes: OTP_TTL_MINUTES,
+    fetchImpl: options.fetchImpl,
+    devEmailSink: options.devEmailSink,
+    log: options.log
+  });
+
+  if (!emailRes.ok) {
+    // Remove the failed challenge row so a transient delivery error does not impose a cooldown.
+    await db.prepare('DELETE FROM auth_otps WHERE id = ?').bind(challenge.otpId).run();
+    const status = emailRes.unconfigured ? 503 : emailRes.rateLimited ? 429 : 502;
+    return authJsonResponse({ error: emailRes.error }, status);
+  }
+
+  options.log?.({ event: 'auth_otp_sent' });
+
+  return authJsonResponse(
+    {
+      ok: true,
+      cooldownSeconds: Math.round(OTP_COOLDOWN_MS / 1000),
+      expiresMinutes: OTP_TTL_MINUTES
+    },
+    200
+  );
+}
+
+async function handleAuthVerifyCode(
+  request: Request,
+  env: LibraryWorkerEnv,
+  db: D1Database,
+  options: LibraryApiOptions
+): Promise<Response> {
+  if (!isAllowedSameOrigin(request)) {
+    return authJsonResponse({ error: 'Cross-origin authentication requests are not allowed.' }, 403);
+  }
+
+  const secret = resolveAuthSecret(env);
+  if (!secret) {
+    return authJsonResponse({ error: 'Authentication is not configured on the server.' }, 503);
+  }
+
+  const parsedBody = await readBoundedJsonBody(request, MAX_AUTH_BODY_BYTES);
+  if (!parsedBody.ok) {
+    return authJsonResponse({ error: parsedBody.error }, parsedBody.status);
+  }
+  const body = parsedBody.data;
+  const nowMs = (options.now ? options.now() : new Date()).getTime();
+
+  const verified = await verifyOtpChallenge(
+    db,
+    secret,
+    typeof body.email === 'string' ? body.email : '',
+    typeof body.code === 'string' ? body.code : '',
+    nowMs
+  );
+
+  if (!verified.ok) {
+    const status =
+      verified.reason === 'invalid_format' ? 400 : verified.reason === 'too_many_attempts' ? 429 : 401;
+    return authJsonResponse({ error: verified.error }, status);
+  }
+
+  options.log?.({ event: 'auth_login', userId: verified.user.id });
+
+  const cookie = buildSessionCookie(verified.sessionToken, {
+    secure: isSecureRequest(request)
+  });
+
+  return authJsonResponse({ ok: true, user: verified.user }, 200, {}, cookie);
+}
+
+async function handleAuthMe(
+  request: Request,
+  env: LibraryWorkerEnv,
+  db: D1Database,
+  options: LibraryApiOptions
+): Promise<Response> {
+  const nowMs = (options.now ? options.now() : new Date()).getTime();
+  const user = await resolveRequestUser(request, env, db, nowMs);
+  if (!user) {
+    return authJsonResponse({ authenticated: false, user: null }, 200);
+  }
+  return authJsonResponse({ authenticated: true, user }, 200);
+}
+
+async function handleAuthLogout(
+  request: Request,
+  env: LibraryWorkerEnv,
+  db: D1Database
+): Promise<Response> {
+  if (!isAllowedSameOrigin(request)) {
+    return authJsonResponse({ error: 'Cross-origin authentication requests are not allowed.' }, 403);
+  }
+
+  const token = extractSessionToken(request);
+  const secret = resolveAuthSecret(env);
+  if (token && secret) {
+    await revokeSession(db, secret, token);
+  }
+
+  const clearCookie = buildClearSessionCookie({ secure: isSecureRequest(request) });
+  return authJsonResponse({ ok: true }, 200, {}, clearCookie);
+}
+
 export async function handleLibraryRequest(
   request: Request,
   env: LibraryWorkerEnv = {},
@@ -487,7 +740,8 @@ export async function handleLibraryRequest(
       {
         fxToolUrl: fxToolBaseUrl,
         turnstileSiteKey: env.TURNSTILE_SITE_KEY || null,
-        requiresTurnstile: Boolean(env.TURNSTILE_SECRET_KEY)
+        requiresTurnstile: Boolean(env.TURNSTILE_SECRET_KEY),
+        authConfigured: isAuthConfigured(env, options)
       },
       200,
       { 'Cache-Control': 'public, max-age=300' }
@@ -499,6 +753,34 @@ export async function handleLibraryRequest(
   }
 
   try {
+    if (pathname === '/api/auth/request-code') {
+      if (request.method === 'POST') {
+        return await handleAuthRequestCode(request, env, env.DB, options);
+      }
+      return authJsonResponse({ error: 'Method not allowed.' }, 405);
+    }
+
+    if (pathname === '/api/auth/verify-code') {
+      if (request.method === 'POST') {
+        return await handleAuthVerifyCode(request, env, env.DB, options);
+      }
+      return authJsonResponse({ error: 'Method not allowed.' }, 405);
+    }
+
+    if (pathname === '/api/auth/me') {
+      if (request.method === 'GET') {
+        return await handleAuthMe(request, env, env.DB, options);
+      }
+      return authJsonResponse({ error: 'Method not allowed.' }, 405);
+    }
+
+    if (pathname === '/api/auth/logout') {
+      if (request.method === 'POST') {
+        return await handleAuthLogout(request, env, env.DB);
+      }
+      return authJsonResponse({ error: 'Method not allowed.' }, 405);
+    }
+
     if (pathname === '/api/presets') {
       if (request.method === 'GET') {
         return await handleListPresets(url, env.DB, fxToolBaseUrl);
