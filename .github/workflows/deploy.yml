@@ -40,6 +40,9 @@ jobs:
       - name: Run Production Test Suite
         run: npm test
 
+      - name: Run Community Pack & Auth API Tests
+        run: npm run test:library
+
       - name: Compute Next Semantic Version
         id: semver
         run: |
