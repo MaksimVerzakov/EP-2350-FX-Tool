@@ -190,6 +190,29 @@ export const SubmitPackDialog: React.FC<SubmitPackDialogProps> = ({
     );
   }
 
+  if (config && !config.authConfigured) {
+    return (
+      <Dialog
+        title="SUBMIT TO LIBRARY"
+        titleId="submit-pack-title"
+        testId="submit-pack-dialog"
+        width="max-w-[480px]"
+        onClose={onClose}
+        closeButton
+      >
+        <p role="alert" data-testid="auth-unconfigured" className={`${TEXT_MESSAGE} text-te-accent-deep`}>
+          Pack submissions are temporarily unavailable because sign-in is not configured on the server. Please try again
+          later.
+        </p>
+        <div className="flex justify-end gap-2 pt-1">
+          <Button onClick={onClose} className="h-[30px] px-4">
+            Close
+          </Button>
+        </div>
+      </Dialog>
+    );
+  }
+
   if (authState === 'signed_out' || !user) {
     return (
       <AuthOtpDialog

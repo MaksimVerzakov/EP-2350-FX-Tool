@@ -57,6 +57,8 @@ async function mockLibrary(
     validCode?: string;
     /** User returned after verifying the OTP code. */
     verifiedUser?: MockAuthUser;
+    /** Whether /api/config reports authConfigured (defaults to true). */
+    authConfigured?: boolean;
   } = {}
 ): Promise<LibraryMock> {
   const mock: LibraryMock = {
@@ -83,7 +85,7 @@ async function mockLibrary(
         turnstileSiteKey: null,
         requiresTurnstile: false,
         requiresTurnstileForSubmit: false,
-        authConfigured: true
+        authConfigured: opts.authConfigured ?? true
       });
     }
     if (url.pathname === '/api/auth/me' && req.method() === 'GET') {
@@ -250,6 +252,15 @@ test.describe('Submit to library', () => {
     await expect(dialog).toHaveCount(0);
     await expect(page.getByTestId('toast')).toContainText(/submitted to the library/i);
     expect(mock.submits).toHaveLength(1);
+  });
+
+  test('shows unavailable notice instead of email form when auth is not configured', async ({ page }) => {
+    await mockLibrary(page, { authConfigured: false });
+    const dialog = await openDialog(page);
+    await expect(dialog.getByTestId('auth-unconfigured')).toContainText(/sign-in is not configured/i);
+    await expect(dialog.getByTestId('auth-step-email')).toHaveCount(0);
+    await dialog.locator('button', { hasText: /^Close$/ }).click();
+    await expect(dialog).toHaveCount(0);
   });
 
   test('sign out inside the submit dialog returns to email sign-in', async ({ page }) => {

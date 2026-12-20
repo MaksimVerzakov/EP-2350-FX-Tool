@@ -5,6 +5,7 @@ import { DatabaseSync } from 'node:sqlite';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { bundleTs } from '../scripts/bundle-ts.mjs';
 import { generateOfficialSeedSql } from '../scripts/seed-library-sql.mjs';
+import { runLiveSmoke } from '../scripts/smoke-live.mjs';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -15,12 +16,12 @@ const MIGRATIONS_DIR = path.join(ROOT_DIR, 'migrations');
  * Minimal Cloudflare D1 adapter backed by Node's built-in `node:sqlite` DatabaseSync.
  * Executes all SQL migrations and parameterized SQL statements used in production.
  */
-function createSqliteD1Adapter() {
+function createSqliteD1Adapter({ migrationFilter } = {}) {
   const sqlite = new DatabaseSync(':memory:');
   sqlite.exec('PRAGMA foreign_keys = ON;');
   const migrationFiles = fs
     .readdirSync(MIGRATIONS_DIR)
-    .filter((f) => f.endsWith('.sql'))
+    .filter((f) => f.endsWith('.sql') && (!migrationFilter || migrationFilter(f)))
     .sort();
   for (const file of migrationFiles) {
     sqlite.exec(fs.readFileSync(path.join(MIGRATIONS_DIR, file), 'utf8'));
@@ -971,6 +972,96 @@ sqlite.close();
 
   capSqlite.close();
   console.log('✓ 14. Per-user daily submission cap (10/24h) & displayName fallback verified');
+}
+
+// 15. Live smoke script (scripts/smoke-live.mjs) against the real bundled Cloudflare Worker
+{
+  const { outFile: workerPath } = await bundleTs({
+    rootDir: ROOT_DIR,
+    entry: 'src/mcp/worker.ts',
+    outFile: path.join(ROOT_DIR, 'node_modules/.cache/ep2350-library-test/worker.mjs'),
+    platform: 'neutral'
+  });
+  const fullWorker = (await import(`${pathToFileURL(workerPath).href}?t=${Date.now()}`)).default;
+
+  const mockAssets = {
+    fetch: async (req) => {
+      const p = new URL(req.url).pathname;
+      if (p === '/robots.txt') return new Response('User-agent: *\nAllow: /\n', { headers: { 'Content-Type': 'text/plain' } });
+      if (p === '/sitemap.xml') {
+        return new Response('<?xml version="1.0"?><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"></urlset>', {
+          headers: { 'Content-Type': 'application/xml' }
+        });
+      }
+      return new Response('<!doctype html><html><body><div id="root"></div></body></html>', {
+        headers: { 'Content-Type': 'text/html; charset=utf-8' }
+      });
+    }
+  };
+
+  const makeWorkerFetch = (env) => async (input, init) => {
+    const req = input instanceof Request ? input : new Request(input, init);
+    return fullWorker.fetch(req, env);
+  };
+
+  // 15a. Fully configured Worker + migrated D1 -> all 10 smoke checks pass
+  const { sqlite: okSqlite, db: okDb } = createSqliteD1Adapter();
+  const okSummary = await runLiveSmoke({
+    baseUrl: 'https://ep2350.fans',
+    fetchImpl: makeWorkerFetch({
+      DB: okDb,
+      ASSETS: mockAssets,
+      FX_TOOL_URL: 'https://ep2350.fans',
+      AUTH_SECRET: 'smoke-test-secret',
+      RESEND_API_KEY: 're_smoke_test',
+      TURNSTILE_SITE_KEY: '0x4AAAAAA_SMOKE',
+      TURNSTILE_SECRET_KEY: 'ts_smoke_secret'
+    })
+  });
+  assert.strictEqual(okSummary.ok, true, `Expected all live smoke checks to pass, failed: ${JSON.stringify(okSummary.failed)}`);
+  assert.strictEqual(okSummary.results.length, 10);
+  okSqlite.close();
+
+  // 15b. Missing secrets -> smoke check fails cleanly with actionable diagnostics
+  const { sqlite: noSecSqlite, db: noSecDb } = createSqliteD1Adapter();
+  const noSecSummary = await runLiveSmoke({
+    baseUrl: 'https://ep2350.fans',
+    fetchImpl: makeWorkerFetch({
+      DB: noSecDb,
+      ASSETS: mockAssets,
+      FX_TOOL_URL: 'https://ep2350.fans'
+    })
+  });
+  assert.strictEqual(noSecSummary.ok, false, 'Smoke check must fail when Worker secrets are missing');
+  const failedNamesNoSec = noSecSummary.failed.map((f) => f.name);
+  assert.ok(failedNamesNoSec.some((n) => n.includes('/api/config')), 'Must flag /api/config when secrets missing');
+  assert.ok(failedNamesNoSec.some((n) => n.includes('/api/auth/verify-code')), 'Must flag /api/auth/verify-code when AUTH_SECRET missing');
+  assert.ok(failedNamesNoSec.some((n) => n.includes('POST /api/presets')), 'Must flag POST /api/presets when AUTH_SECRET missing');
+  noSecSqlite.close();
+
+  // 15c. Unapplied 0002_auth.sql migration (0001_init.sql only) -> schema probes catch 500s
+  const { sqlite: oldSqlite, db: oldDb } = createSqliteD1Adapter({
+    migrationFilter: (f) => f === '0001_init.sql'
+  });
+  const oldSummary = await runLiveSmoke({
+    baseUrl: 'https://ep2350.fans',
+    fetchImpl: makeWorkerFetch({
+      DB: oldDb,
+      ASSETS: mockAssets,
+      FX_TOOL_URL: 'https://ep2350.fans',
+      AUTH_SECRET: 'smoke-test-secret',
+      RESEND_API_KEY: 're_smoke_test',
+      TURNSTILE_SITE_KEY: '0x4AAAAAA_SMOKE',
+      TURNSTILE_SECRET_KEY: 'ts_smoke_secret'
+    })
+  });
+  assert.strictEqual(oldSummary.ok, false, 'Smoke check must fail when 0002_auth.sql migration is missing');
+  const failedNamesOld = oldSummary.failed.map((f) => f.name);
+  assert.ok(failedNamesOld.some((n) => n.includes('/api/auth/me')), 'Must catch missing sessions/users tables via /api/auth/me probe');
+  assert.ok(failedNamesOld.some((n) => n.includes('/api/auth/verify-code')), 'Must catch missing auth_otps table via /api/auth/verify-code probe');
+  oldSqlite.close();
+
+  console.log('✓ 15. Live smoke script (healthy Worker, missing secrets & missing 0002_auth.sql detection) verified');
 }
 
 console.log('\n✅ ALL PRESETS LIBRARY API TESTS PASSED!');
