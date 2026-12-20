@@ -1,66 +1,14 @@
 import assert from 'node:assert';
-import fs from 'node:fs';
 import path from 'node:path';
-import { DatabaseSync } from 'node:sqlite';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { bundleTs } from '../scripts/bundle-ts.mjs';
+import { createSqliteD1 } from '../scripts/sqlite-d1.mjs';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 const ROOT_DIR = path.resolve(__dirname, '..');
 
-function createMigratedD1() {
-  const sqlite = new DatabaseSync(':memory:');
-  sqlite.exec('PRAGMA foreign_keys = ON;');
-  sqlite.exec(fs.readFileSync(path.join(ROOT_DIR, 'migrations/0001_init.sql'), 'utf8'));
-  sqlite.exec(fs.readFileSync(path.join(ROOT_DIR, 'migrations/0002_auth.sql'), 'utf8'));
-
-  const makeStatement = (query, boundValues = []) => ({
-    bind(...values) {
-      return makeStatement(query, values);
-    },
-    async first(colName) {
-      const stmt = sqlite.prepare(query);
-      const row = stmt.get(...boundValues);
-      if (!row) return null;
-      if (colName) return row[colName] ?? null;
-      return { ...row };
-    },
-    async run() {
-      const stmt = sqlite.prepare(query);
-      const info = stmt.run(...boundValues);
-      return {
-        results: [],
-        success: true,
-        meta: {
-          changes: Number(info.changes ?? 0),
-          last_row_id: Number(info.lastInsertRowid ?? 0)
-        }
-      };
-    },
-    async all() {
-      const stmt = sqlite.prepare(query);
-      const rows = stmt.all(...boundValues).map((r) => ({ ...r }));
-      return {
-        results: rows,
-        success: true,
-        meta: { changes: 0 }
-      };
-    }
-  });
-
-  return {
-    sqlite,
-    db: {
-      prepare: (query) => makeStatement(query),
-      async batch(statements) {
-        const out = [];
-        for (const stmt of statements) out.push(await stmt.run());
-        return out;
-      }
-    }
-  };
-}
+const createMigratedD1 = () => createSqliteD1();
 
 console.log('=== RUNNING EP-2350 AUTH CORE & EMAIL ADAPTER TEST SUITE ===\n');
 

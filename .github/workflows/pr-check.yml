@@ -27,6 +27,9 @@ jobs:
       - name: Run Production Test Suite
         run: npm test
 
+      - name: Run UI Component Tests (Vitest)
+        run: npm run test:ui
+
       - name: Run Community Pack API Tests
         run: npm run test:library
 
