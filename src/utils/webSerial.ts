@@ -33,6 +33,10 @@ function toBase64(bytes: Uint8Array): string {
 }
 
 
+function isSafeDeviceFileName(name: string): boolean {
+  return /^[A-Za-z0-9_.-]{1,64}$/.test(name) && !name.startsWith('.') && !name.includes('..');
+}
+
 export const EP2350_USB_VID = 0x2367;
 export const EP2350_USB_PID = 0x0620;
 
@@ -388,6 +392,8 @@ export class Ep2350SerialClient {
     effectType?: string
   ): void {
     if (!this.connected) return;
+    if (!Number.isInteger(slot) || slot < 0 || slot > 3) return;
+    if (!Number.isInteger(row) || row < 0 || row >= 16) return;
     if (param === 'BUS' || !/^[A-Za-z0-9_-]+$/.test(param)) return;
     if (!Number.isFinite(value)) return;
 
@@ -464,7 +470,7 @@ export class Ep2350SerialClient {
    * real name. The old file is removed first, so no extra room is needed.
    */
   async writeFile(name: string, bytes: Uint8Array, onProgress?: (sent: number, total: number) => void): Promise<void> {
-    if (!/^[A-Za-z0-9_.-]{1,64}$/.test(name) || name.startsWith('.')) {
+    if (!isSafeDeviceFileName(name)) {
       throw new Error(`Unsafe file name: ${name}`);
     }
     const path = JSON.stringify(`/fat/${name}`);
@@ -509,7 +515,7 @@ export class Ep2350SerialClient {
         results.push(true);
         continue;
       }
-      if (!/^[A-Za-z0-9_.-]{1,64}$/.test(s.file)) throw new Error(`Unsafe file name: ${s.file}`);
+      if (!isSafeDeviceFileName(s.file)) throw new Error(`Unsafe file name: ${s.file}`);
       const mode = ['oneshot', 'hold', 'startstop'].includes(s.playmode ?? '') ? s.playmode! : 'oneshot';
       const duck = Number.isFinite(s.duck) ? Math.max(0, Math.min(1, s.duck!)) : 0;
       const out = await this.evalReplRaw(
