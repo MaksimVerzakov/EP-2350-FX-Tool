@@ -44,6 +44,14 @@ export interface LibraryWorkerEnv {
   TURNSTILE_SITE_KEY?: string;
   TURNSTILE_SECRET_KEY?: string;
   USE_HASH_SALT?: string;
+  /** Secret key used to HMAC-hash OTP codes, session tokens, and rate-limit IP hashes. */
+  AUTH_SECRET?: string;
+  /** Resend API key used to send passwordless OTP emails (free tier works on Workers Free). */
+  RESEND_API_KEY?: string;
+  /** Sender header for OTP emails, e.g. "EP-2350 FX Tool <login@ep2350.fans>". */
+  AUTH_EMAIL_FROM?: string;
   /** Set to "true" only in local development or automated tests without Turnstile. */
   ALLOW_UNVERIFIED_UPLOADS?: string;
+  /** Set to "true" only in local development or automated tests without AUTH_SECRET / RESEND_API_KEY. */
+  ALLOW_DEV_AUTH?: string;
 }

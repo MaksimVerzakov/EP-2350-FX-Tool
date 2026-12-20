@@ -1,0 +1,339 @@
+import assert from 'node:assert';
+import fs from 'node:fs';
+import path from 'node:path';
+import { DatabaseSync } from 'node:sqlite';
+import { fileURLToPath, pathToFileURL } from 'node:url';
+import { bundleTs } from '../scripts/bundle-ts.mjs';
+
+const __filename = fileURLToPath(import.meta.url);
+const __dirname = path.dirname(__filename);
+const ROOT_DIR = path.resolve(__dirname, '..');
+
+function createMigratedD1() {
+  const sqlite = new DatabaseSync(':memory:');
+  sqlite.exec('PRAGMA foreign_keys = ON;');
+  sqlite.exec(fs.readFileSync(path.join(ROOT_DIR, 'migrations/0001_init.sql'), 'utf8'));
+  sqlite.exec(fs.readFileSync(path.join(ROOT_DIR, 'migrations/0002_auth.sql'), 'utf8'));
+
+  const makeStatement = (query, boundValues = []) => ({
+    bind(...values) {
+      return makeStatement(query, values);
+    },
+    async first(colName) {
+      const stmt = sqlite.prepare(query);
+      const row = stmt.get(...boundValues);
+      if (!row) return null;
+      if (colName) return row[colName] ?? null;
+      return { ...row };
+    },
+    async run() {
+      const stmt = sqlite.prepare(query);
+      const info = stmt.run(...boundValues);
+      return {
+        results: [],
+        success: true,
+        meta: {
+          changes: Number(info.changes ?? 0),
+          last_row_id: Number(info.lastInsertRowid ?? 0)
+        }
+      };
+    },
+    async all() {
+      const stmt = sqlite.prepare(query);
+      const rows = stmt.all(...boundValues).map((r) => ({ ...r }));
+      return {
+        results: rows,
+        success: true,
+        meta: { changes: 0 }
+      };
+    }
+  });
+
+  return {
+    sqlite,
+    db: {
+      prepare: (query) => makeStatement(query),
+      async batch(statements) {
+        const out = [];
+        for (const stmt of statements) out.push(await stmt.run());
+        return out;
+      }
+    }
+  };
+}
+
+console.log('=== RUNNING EP-2350 AUTH CORE & EMAIL ADAPTER TEST SUITE ===\n');
+
+const cacheDir = path.join(ROOT_DIR, 'node_modules/.cache/ep2350-auth-test');
+const [{ outFile: authOut }, { outFile: emailOut }] = await Promise.all([
+  bundleTs({ rootDir: ROOT_DIR, entry: 'src/library/auth.ts', outFile: path.join(cacheDir, 'auth.mjs'), platform: 'node' }),
+  bundleTs({ rootDir: ROOT_DIR, entry: 'src/library/email.ts', outFile: path.join(cacheDir, 'email.mjs'), platform: 'node' })
+]);
+
+const auth = await import(`${pathToFileURL(authOut).href}?t=${Date.now()}`);
+const emailMod = await import(`${pathToFileURL(emailOut).href}?t=${Date.now()}`);
+
+// 1. Secret resolution, email & OTP normalization, constant-time compare
+{
+  assert.strictEqual(auth.resolveAuthSecret({}), null, 'Must fail closed when AUTH_SECRET is missing');
+  assert.strictEqual(auth.resolveAuthSecret({ AUTH_SECRET: '  super-secret  ' }), 'super-secret');
+  assert.ok(auth.resolveAuthSecret({ ALLOW_DEV_AUTH: 'true' }), 'Dev fallback allowed only with ALLOW_DEV_AUTH=true');
+
+  assert.strictEqual(auth.normalizeEmail('  User@Example.COM '), 'user@example.com');
+  assert.strictEqual(auth.normalizeEmail('bad\r\n@example.com'), null);
+  assert.strictEqual(auth.normalizeEmail('not-an-email'), null);
+  assert.strictEqual(auth.normalizeEmail('a@b'), null);
+  assert.strictEqual(auth.normalizeEmail(`${'a'.repeat(65)}@example.com`), null);
+
+  assert.strictEqual(auth.normalizeOtpCode('123456'), '123456');
+  assert.strictEqual(auth.normalizeOtpCode(' 123 456 '), '123456');
+  assert.strictEqual(auth.normalizeOtpCode('123-456'), '123456');
+  assert.strictEqual(auth.normalizeOtpCode('12345'), null);
+  assert.strictEqual(auth.normalizeOtpCode('12345a'), null);
+
+  for (let i = 0; i < 50; i++) {
+    const code = auth.generateOtpCode();
+    assert.match(code, /^\d{6}$/, 'Generated OTP must always be 6 digits');
+  }
+
+  assert.strictEqual(auth.timingSafeEqualStrings('abcdef', 'abcdef'), true);
+  assert.strictEqual(auth.timingSafeEqualStrings('abcdef', 'abcdeg'), false);
+  assert.strictEqual(auth.timingSafeEqualStrings('abc', 'abcd'), false);
+  console.log('✓ 1. Secret resolution, normalization, OTP generation & constant-time compare verified');
+}
+
+// 2. Cookie & same-origin helpers
+{
+  const secureCookie = auth.buildSessionCookie('tok_1234567890abcdef', { secure: true, maxAgeSeconds: 3600 });
+  assert.ok(secureCookie.includes('ep2350_session=tok_1234567890abcdef'));
+  assert.ok(secureCookie.includes('HttpOnly'));
+  assert.ok(secureCookie.includes('SameSite=Lax'));
+  assert.ok(secureCookie.includes('Path=/api'));
+  assert.ok(secureCookie.includes('Max-Age=3600'));
+  assert.ok(secureCookie.includes('Secure'));
+
+  const devCookie = auth.buildSessionCookie('tok_1234567890abcdef', { secure: false });
+  assert.ok(!devCookie.includes('Secure'), 'Local HTTP cookie must omit Secure');
+
+  const cleared = auth.buildClearSessionCookie({ secure: true });
+  assert.ok(cleared.includes('Max-Age=0'));
+  assert.ok(cleared.includes('Secure'));
+
+  const reqWithCookie = new Request('https://ep2350.fans/api/auth/me', {
+    headers: { Cookie: 'foo=bar; ep2350_session=tok_1234567890abcdef; baz=1' }
+  });
+  assert.strictEqual(auth.extractSessionToken(reqWithCookie), 'tok_1234567890abcdef');
+  assert.strictEqual(auth.isSecureRequest(reqWithCookie), true);
+  assert.strictEqual(auth.isSecureRequest(new Request('http://localhost:3001/api/auth/me')), false);
+
+  assert.strictEqual(
+    auth.isAllowedSameOrigin(new Request('https://ep2350.fans/api/presets', { headers: { Origin: 'https://ep2350.fans' } })),
+    true
+  );
+  assert.strictEqual(
+    auth.isAllowedSameOrigin(new Request('https://ep2350.fans/api/presets', { headers: { Origin: 'https://evil.example' } })),
+    false
+  );
+  assert.strictEqual(auth.isAllowedSameOrigin(new Request('https://ep2350.fans/api/presets')), true);
+  console.log('✓ 2. Session cookies & same-origin CSRF checks verified');
+}
+
+// 3. OTP lifecycle, attempt lockout, single-use replay protection, user upsert & sessions
+{
+  const { db, sqlite } = createMigratedD1();
+  const secret = 'test-auth-secret-32-bytes-minimum';
+  const ipHash = await auth.hashIpAddress(secret, '203.0.113.42');
+  const t0 = 1_700_000_000_000;
+
+  // Issue challenge #1 and confirm code is hashed, not stored plaintext
+  const otp1 = await auth.issueOtpChallenge(db, secret, 'alice@example.com', ipHash, t0);
+  const storedOtp1 = sqlite.prepare('SELECT * FROM auth_otps WHERE id = ?').get(otp1.otpId);
+  assert.ok(storedOtp1, 'OTP row must be persisted');
+  assert.notStrictEqual(storedOtp1.code_hash, otp1.code, 'Plaintext OTP must never be stored');
+
+  // Issuing challenge #2 invalidates challenge #1
+  const otp2 = await auth.issueOtpChallenge(db, secret, 'alice@example.com', ipHash, t0 + 70_000);
+  const oldRowAfterReissue = sqlite.prepare('SELECT consumed_at FROM auth_otps WHERE id = ?').get(otp1.otpId);
+  assert.ok(oldRowAfterReissue.consumed_at !== null, 'Previous OTP must be invalidated when a new one is issued');
+
+  // Wrong code increments attempts; 5 wrong guesses lock out the OTP even if real code follows
+  const wrongCode = otp2.code === '000000' ? '999999' : '000000';
+  for (let attempt = 1; attempt <= 4; attempt++) {
+    const res = await auth.verifyOtpChallenge(db, secret, 'alice@example.com', wrongCode, t0 + 75_000);
+    assert.strictEqual(res.ok, false);
+    assert.strictEqual(res.reason, 'invalid_or_expired');
+  }
+  const fifth = await auth.verifyOtpChallenge(db, secret, 'alice@example.com', wrongCode, t0 + 76_000);
+  assert.strictEqual(fifth.ok, false);
+  assert.strictEqual(fifth.reason, 'too_many_attempts');
+
+  const afterLockout = await auth.verifyOtpChallenge(db, secret, 'alice@example.com', otp2.code, t0 + 77_000);
+  assert.strictEqual(afterLockout.ok, false, 'Real code must fail after 5 wrong attempts');
+
+  // Expired OTP is rejected
+  const otpExpired = await auth.issueOtpChallenge(db, secret, 'bob@example.com', ipHash, t0);
+  const expiredRes = await auth.verifyOtpChallenge(db, secret, 'bob@example.com', otpExpired.code, t0 + auth.OTP_TTL_MS + 1);
+  assert.strictEqual(expiredRes.ok, false);
+  assert.strictEqual(expiredRes.reason, 'invalid_or_expired');
+
+  // Valid OTP verifies once, creates user + hashed session, and blocks replay
+  const otp3 = await auth.issueOtpChallenge(db, secret, 'alice@example.com', ipHash, t0 + 140_000);
+  const spaced = `${otp3.code.slice(0, 3)} ${otp3.code.slice(3)}`;
+  const verified = await auth.verifyOtpChallenge(db, secret, 'ALICE@example.com', spaced, t0 + 145_000);
+  assert.strictEqual(verified.ok, true);
+  assert.ok(verified.user.id.startsWith('usr_'));
+  assert.strictEqual(verified.user.email, 'alice@example.com');
+  assert.ok(verified.sessionToken.length >= 32);
+
+  const sessionRow = sqlite.prepare('SELECT token_hash, user_id FROM sessions WHERE user_id = ?').get(verified.user.id);
+  assert.ok(sessionRow, 'Session row must exist');
+  assert.notStrictEqual(sessionRow.token_hash, verified.sessionToken, 'Plaintext session token must never be stored');
+
+  const replay = await auth.verifyOtpChallenge(db, secret, 'alice@example.com', otp3.code, t0 + 146_000);
+  assert.strictEqual(replay.ok, false, 'Replaying a consumed OTP must fail');
+
+  // Second login reuses same user ID
+  const otp4 = await auth.issueOtpChallenge(db, secret, 'alice@example.com', ipHash, t0 + 210_000);
+  const verified2 = await auth.verifyOtpChallenge(db, secret, 'alice@example.com', otp4.code, t0 + 215_000);
+  assert.strictEqual(verified2.ok, true);
+  assert.strictEqual(verified2.user.id, verified.user.id, 'Returning email must keep the same user id');
+
+  // Session lookup, throttled last_seen_at update, expiry & revocation
+  const activeUser = await auth.getSessionUser(db, secret, verified.sessionToken, t0 + 150_000);
+  assert.deepStrictEqual(activeUser, verified.user);
+
+  const touchedUser = await auth.getSessionUser(db, secret, verified.sessionToken, t0 + 150_000 + 2 * 60 * 60 * 1000);
+  assert.deepStrictEqual(touchedUser, verified.user);
+  const touchedRow = sqlite.prepare('SELECT last_seen_at FROM sessions WHERE token_hash = ?').get(sessionRow.token_hash);
+  assert.strictEqual(touchedRow.last_seen_at, t0 + 150_000 + 2 * 60 * 60 * 1000);
+
+  await auth.revokeSession(db, secret, verified.sessionToken);
+  assert.strictEqual(await auth.getSessionUser(db, secret, verified.sessionToken, t0 + 150_000), null);
+
+  // Expired second session is rejected and cleaned up
+  const expiredSession = await auth.getSessionUser(db, secret, verified2.sessionToken, verified2.expiresAt + 1);
+  assert.strictEqual(expiredSession, null);
+  assert.strictEqual(sqlite.prepare('SELECT COUNT(*) AS c FROM sessions').get().c, 0);
+
+  sqlite.close();
+  console.log('✓ 3. OTP lifecycle, attempt lockout, single-use replay & session lifecycle verified');
+}
+
+// 4. Rate limits (cooldown, email hourly, IP hourly) & pruning preserves rate window
+{
+  const { db, sqlite } = createMigratedD1();
+  const secret = 'test-auth-secret-rate-limits';
+  const ipHash = await auth.hashIpAddress(secret, '198.51.100.7');
+  const t0 = 1_700_100_000_000;
+
+  // First request allowed
+  assert.strictEqual((await auth.checkOtpRateLimits(db, 'rate@example.com', ipHash, t0)).allowed, true);
+  await auth.issueOtpChallenge(db, secret, 'rate@example.com', ipHash, t0);
+
+  // 10 seconds later -> cooldown blocked
+  const cool = await auth.checkOtpRateLimits(db, 'rate@example.com', ipHash, t0 + 10_000);
+  assert.strictEqual(cool.allowed, false);
+  assert.strictEqual(cool.reason, 'cooldown');
+  assert.strictEqual(cool.retryAfterSeconds, 50);
+
+  // Fill up to 5 requests in an hour for the same email (spaced 70s apart)
+  for (let i = 1; i < auth.OTP_MAX_PER_EMAIL_HOUR; i++) {
+    const ti = t0 + i * 70_000;
+    assert.strictEqual((await auth.checkOtpRateLimits(db, 'rate@example.com', ipHash, ti)).allowed, true);
+    await auth.issueOtpChallenge(db, secret, 'rate@example.com', ipHash, ti);
+  }
+  const sixthEmail = await auth.checkOtpRateLimits(db, 'rate@example.com', ipHash, t0 + 5 * 70_000);
+  assert.strictEqual(sixthEmail.allowed, false);
+  assert.strictEqual(sixthEmail.reason, 'email_hourly');
+
+  // Fill up to 10 requests in an hour from the same IP across distinct emails
+  for (let i = auth.OTP_MAX_PER_EMAIL_HOUR; i < auth.OTP_MAX_PER_IP_HOUR; i++) {
+    const ti = t0 + i * 70_000;
+    const addr = `other${i}@example.com`;
+    assert.strictEqual((await auth.checkOtpRateLimits(db, addr, ipHash, ti)).allowed, true);
+    await auth.issueOtpChallenge(db, secret, addr, ipHash, ti);
+  }
+  const eleventhIp = await auth.checkOtpRateLimits(db, 'fresh@example.com', ipHash, t0 + 11 * 70_000);
+  assert.strictEqual(eleventhIp.allowed, false);
+  assert.strictEqual(eleventhIp.reason, 'ip_hourly');
+
+  // Pruning at t0 + 20m must NOT erase recent rows inside the 1-hour rate window
+  await auth.pruneExpiredAuthRows(db, t0 + 20 * 60 * 1000);
+  const stillBlocked = await auth.checkOtpRateLimits(db, 'fresh@example.com', ipHash, t0 + 20 * 60 * 1000);
+  assert.strictEqual(stillBlocked.allowed, false, 'Pruning must not reset active 1-hour rate limits');
+
+  // Pruning after >1 hour removes expired rows and restores rate limit allowance
+  const afterWindow = t0 + 2 * 60 * 60 * 1000;
+  await auth.pruneExpiredAuthRows(db, afterWindow);
+  assert.strictEqual(sqlite.prepare('SELECT COUNT(*) AS c FROM auth_otps').get().c, 0);
+  assert.strictEqual((await auth.checkOtpRateLimits(db, 'rate@example.com', ipHash, afterWindow)).allowed, true);
+
+  sqlite.close();
+  console.log('✓ 4. Cooldown, hourly email/IP rate limits & safe pruning verified');
+}
+
+// 5. Resend email adapter behavior (fail-closed, success, 429, 500, dev sink)
+{
+  const unconfigured = await emailMod.sendOtpEmail({
+    to: 'user@example.com',
+    code: '482910',
+    env: {}
+  });
+  assert.strictEqual(unconfigured.ok, false);
+  assert.strictEqual(unconfigured.unconfigured, true);
+
+  let sentPayload = null;
+  let sentAuthHeader = null;
+  const sent = await emailMod.sendOtpEmail({
+    to: 'user@example.com',
+    code: '482910',
+    env: { RESEND_API_KEY: 're_test_123', AUTH_EMAIL_FROM: 'EP-2350 <login@ep2350.fans>' },
+    fetchImpl: async (url, init) => {
+      assert.strictEqual(url, emailMod.RESEND_API_URL);
+      sentAuthHeader = init.headers.Authorization;
+      sentPayload = JSON.parse(init.body);
+      return new Response(JSON.stringify({ id: 'em_001' }), { status: 200 });
+    }
+  });
+  assert.strictEqual(sent.ok, true);
+  assert.strictEqual(sent.id, 'em_001');
+  assert.strictEqual(sentAuthHeader, 'Bearer re_test_123');
+  assert.deepStrictEqual(sentPayload.to, ['user@example.com']);
+  assert.ok(sentPayload.text.includes('482910'));
+  assert.ok(sentPayload.html.includes('482 910'));
+
+  const limited = await emailMod.sendOtpEmail({
+    to: 'user@example.com',
+    code: '482910',
+    env: { RESEND_API_KEY: 're_test_123' },
+    fetchImpl: async () => new Response('Too many requests', { status: 429 })
+  });
+  assert.strictEqual(limited.ok, false);
+  assert.strictEqual(limited.rateLimited, true);
+
+  const serverErr = await emailMod.sendOtpEmail({
+    to: 'user@example.com',
+    code: '482910',
+    env: { RESEND_API_KEY: 're_secret_never_leak' },
+    fetchImpl: async () => new Response('Internal error', { status: 500 })
+  });
+  assert.strictEqual(serverErr.ok, false);
+  assert.ok(!serverErr.error.includes('re_secret_never_leak'));
+
+  const captured = [];
+  const viaSink = await emailMod.sendOtpEmail({
+    to: 'dev@example.com',
+    code: '112233',
+    env: {},
+    devEmailSink: (msg) => {
+      captured.push(msg);
+    }
+  });
+  assert.strictEqual(viaSink.ok, true);
+  assert.strictEqual(captured.length, 1);
+  assert.strictEqual(captured[0].code, '112233');
+
+  console.log('✓ 5. Resend email adapter (fail-closed, delivery, 429/500 & dev sink) verified');
+}
+
+console.log('\n✅ ALL AUTH CORE & EMAIL ADAPTER TESTS PASSED!');
