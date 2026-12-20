@@ -64,7 +64,7 @@ export function renderRobotsTxt(canonicalUrl: string = CANONICAL_APP_URL): strin
 
 /** The legal pages' "Last updated" dates. Bump with the page. */
 export const LEGAL_PAGES_UPDATED: Record<'privacy' | 'terms', string> = {
-  privacy: '2026-12-09',
+  privacy: '2026-12-20',
   terms: '2026-12-03'
 };
 
