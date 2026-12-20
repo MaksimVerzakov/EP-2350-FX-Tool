@@ -13,28 +13,40 @@ const createMigratedD1 = () => createSqliteD1();
 console.log('=== RUNNING EP-2350 AUTH CORE & EMAIL ADAPTER TEST SUITE ===\n');
 
 const cacheDir = path.join(ROOT_DIR, 'node_modules/.cache/ep2350-auth-test');
-const [{ outFile: authOut }, { outFile: emailOut }, { outFile: turnstileOut }, { outFile: authClientOut }] =
-  await Promise.all([
-    bundleTs({ rootDir: ROOT_DIR, entry: 'src/library/auth.ts', outFile: path.join(cacheDir, 'auth.mjs'), platform: 'node' }),
-    bundleTs({ rootDir: ROOT_DIR, entry: 'src/library/email.ts', outFile: path.join(cacheDir, 'email.mjs'), platform: 'node' }),
-    bundleTs({
-      rootDir: ROOT_DIR,
-      entry: 'src/library/turnstile.ts',
-      outFile: path.join(cacheDir, 'turnstile.mjs'),
-      platform: 'node'
-    }),
-    bundleTs({
-      rootDir: ROOT_DIR,
-      entry: 'src/utils/authClient.ts',
-      outFile: path.join(cacheDir, 'authClient.mjs'),
-      platform: 'node'
-    })
-  ]);
+const [
+  { outFile: authOut },
+  { outFile: emailOut },
+  { outFile: turnstileOut },
+  { outFile: authClientOut },
+  { outFile: usernamesOut }
+] = await Promise.all([
+  bundleTs({ rootDir: ROOT_DIR, entry: 'src/library/auth.ts', outFile: path.join(cacheDir, 'auth.mjs'), platform: 'node' }),
+  bundleTs({ rootDir: ROOT_DIR, entry: 'src/library/email.ts', outFile: path.join(cacheDir, 'email.mjs'), platform: 'node' }),
+  bundleTs({
+    rootDir: ROOT_DIR,
+    entry: 'src/library/turnstile.ts',
+    outFile: path.join(cacheDir, 'turnstile.mjs'),
+    platform: 'node'
+  }),
+  bundleTs({
+    rootDir: ROOT_DIR,
+    entry: 'src/utils/authClient.ts',
+    outFile: path.join(cacheDir, 'authClient.mjs'),
+    platform: 'node'
+  }),
+  bundleTs({
+    rootDir: ROOT_DIR,
+    entry: 'src/library/usernames.ts',
+    outFile: path.join(cacheDir, 'usernames.mjs'),
+    platform: 'node'
+  })
+]);
 
 const auth = await import(`${pathToFileURL(authOut).href}?t=${Date.now()}`);
 const emailMod = await import(`${pathToFileURL(emailOut).href}?t=${Date.now()}`);
 const turnstileMod = await import(`${pathToFileURL(turnstileOut).href}?t=${Date.now()}`);
 const authClient = await import(`${pathToFileURL(authClientOut).href}?t=${Date.now()}`);
+const usernames = await import(`${pathToFileURL(usernamesOut).href}?t=${Date.now()}`);
 
 // 1. Secret resolution, email & OTP normalization, constant-time compare
 {
@@ -58,6 +70,16 @@ const authClient = await import(`${pathToFileURL(authClientOut).href}?t=${Date.n
     const code = auth.generateOtpCode();
     assert.match(code, /^\d{6}$/, 'Generated OTP must always be 6 digits');
   }
+
+  // Reddit-style auto-generated usernames (Adjective-Noun-####)
+  const generatedNames = new Set();
+  for (let i = 0; i < 50; i++) {
+    const handle = usernames.generateRedditUsername();
+    assert.match(handle, usernames.REDDIT_USERNAME_PATTERN, `Handle must match Adjective-Noun-####: ${handle}`);
+    assert.ok(handle.length <= 40, `Handle must stay compact: ${handle}`);
+    generatedNames.add(handle);
+  }
+  assert.ok(generatedNames.size >= 45, 'Generated Reddit-style usernames must have high entropy');
 
   assert.strictEqual(auth.timingSafeEqualStrings('abcdef', 'abcdef'), true);
   assert.strictEqual(auth.timingSafeEqualStrings('abcdef', 'abcdeg'), false);
@@ -159,13 +181,18 @@ const authClient = await import(`${pathToFileURL(authClientOut).href}?t=${Date.n
   assert.strictEqual(expiredRes.ok, false);
   assert.strictEqual(expiredRes.reason, 'invalid_or_expired');
 
-  // Valid OTP verifies once, creates user + hashed session, and blocks replay
+  // Valid OTP verifies once, creates user with Reddit-style displayName + hashed session, and blocks replay
   const otp3 = await auth.issueOtpChallenge(db, secret, 'alice@example.com', ipHash, t0 + 140_000);
   const spaced = `${otp3.code.slice(0, 3)} ${otp3.code.slice(3)}`;
   const verified = await auth.verifyOtpChallenge(db, secret, 'ALICE@example.com', spaced, t0 + 145_000);
   assert.strictEqual(verified.ok, true);
   assert.ok(verified.user.id.startsWith('usr_'));
   assert.strictEqual(verified.user.email, 'alice@example.com');
+  assert.match(
+    verified.user.displayName,
+    usernames.REDDIT_USERNAME_PATTERN,
+    'New user must receive a Reddit-style auto-generated displayName'
+  );
   assert.ok(verified.sessionToken.length >= 32);
 
   const sessionRow = sqlite.prepare('SELECT token_hash, user_id FROM sessions WHERE user_id = ?').get(verified.user.id);
@@ -175,11 +202,25 @@ const authClient = await import(`${pathToFileURL(authClientOut).href}?t=${Date.n
   const replay = await auth.verifyOtpChallenge(db, secret, 'alice@example.com', otp3.code, t0 + 146_000);
   assert.strictEqual(replay.ok, false, 'Replaying a consumed OTP must fail');
 
-  // Second login reuses same user ID
+  // Second login reuses same user ID and keeps the assigned displayName
   const otp4 = await auth.issueOtpChallenge(db, secret, 'alice@example.com', ipHash, t0 + 210_000);
   const verified2 = await auth.verifyOtpChallenge(db, secret, 'alice@example.com', otp4.code, t0 + 215_000);
   assert.strictEqual(verified2.ok, true);
   assert.strictEqual(verified2.user.id, verified.user.id, 'Returning email must keep the same user id');
+  assert.strictEqual(verified2.user.displayName, verified.user.displayName, 'Returning email must keep its generated displayName');
+
+  // Legacy user with empty display_name is lazily backfilled on session lookup
+  sqlite.prepare("UPDATE users SET display_name = '' WHERE id = ?").run(verified.user.id);
+  const backfilledUser = await auth.getSessionUser(db, secret, verified.sessionToken, t0 + 148_000);
+  assert.ok(backfilledUser);
+  assert.match(
+    backfilledUser.displayName,
+    usernames.REDDIT_USERNAME_PATTERN,
+    'Empty legacy display_name must be lazily backfilled with a Reddit-style handle'
+  );
+  const dbDisplayName = sqlite.prepare('SELECT display_name FROM users WHERE id = ?').get(verified.user.id).display_name;
+  assert.strictEqual(dbDisplayName, backfilledUser.displayName, 'Backfilled displayName must persist in users table');
+  verified.user.displayName = backfilledUser.displayName;
 
   // Session lookup, throttled last_seen_at update, expiry & revocation
   const activeUser = await auth.getSessionUser(db, secret, verified.sessionToken, t0 + 150_000);

@@ -32,6 +32,8 @@ const worker = { fetch: (request, env) => handleLibraryRequest(request, env) };
 
 const { db, sqlite } = createSqliteD1Adapter();
 
+const REDDIT_USERNAME_RE = /^[A-Z][a-z]+-[A-Z][a-z]+-\d{4}$/;
+
 // The library only takes whole packs (one config.json); wrap test presets in one-preset packs.
 const onePresetPack = (preset, name = 'TEST PACK') => JSON.stringify({ name, presets: [preset] });
 const tinyPack = onePresetPack({ pos: 0, list: [{ effect: 'DIST', amount: 10, mix: 0.5 }] });
@@ -246,7 +248,12 @@ let preset1ShareUrl = '';
 
   assert.strictEqual(created.type, 'pack');
   assert.strictEqual(created.title, 'Dub Echo Scream');
-  assert.strictEqual(created.authorName, 'DubMaster');
+  assert.match(
+    created.authorName,
+    REDDIT_USERNAME_RE,
+    'Client-supplied authorName must be ignored in favor of the auto-generated Reddit-style username'
+  );
+  assert.notStrictEqual(created.authorName, 'DubMaster');
   assert.deepStrictEqual(created.effects, ['DELAY', 'REVERB'], 'Default trailing SAMPLE must not pollute effect tags');
   assert.strictEqual(created.hasHandle, true);
   assert.strictEqual(created.hasShake, false);
@@ -255,7 +262,7 @@ let preset1ShareUrl = '';
   assert.ok(created.shareHash.startsWith('#pack='));
   assert.ok(created.fxToolUrl.startsWith('https://ep2350.fans/#pack='));
 
-  // Author displayName is remembered on the user profile
+  // User profile retains its server-generated Reddit-style handle (client authorName cannot overwrite it)
   const meAfter = await (
     await handleLibraryRequest(
       new Request('https://library.example/api/auth/me', { headers: { Cookie: dubCookie } }),
@@ -263,8 +270,12 @@ let preset1ShareUrl = '';
       { now: prodNow }
     )
   ).json();
-  assert.strictEqual(meAfter.user.displayName, 'DubMaster', 'Submitted authorName must be saved to user.displayName');
-  console.log(`✓ 3. Authenticated pack upload, displayName persistence & metadata extraction verified (id=${preset1Id})`);
+  assert.strictEqual(
+    meAfter.user.displayName,
+    created.authorName,
+    'Submitted pack authorName must match the authenticated user auto-generated displayName'
+  );
+  console.log(`✓ 3. Authenticated pack upload, auto-generated username & metadata extraction verified (id=${preset1Id})`);
 }
 
 // 5. Duplicate upload detection (409 Conflict)
@@ -343,7 +354,11 @@ let packId = '';
   const createdPack = await packRes.json();
   packId = createdPack.id;
   assert.strictEqual(createdPack.type, 'pack');
-  assert.strictEqual(createdPack.authorName, 'Anonymous');
+  assert.match(
+    createdPack.authorName,
+    REDDIT_USERNAME_RE,
+    'Packs submitted without authorName must still be credited to the user auto-generated handle'
+  );
   assert.strictEqual(createdPack.config.samples, undefined, 'Custom samples block must be stripped');
   assert.ok(createdPack.shareHash.startsWith('#pack='));
   assert.ok(createdPack.effects.includes('DELAY'));
@@ -865,6 +880,14 @@ sqlite.close();
   };
   const t0 = new Date('2026-12-20T00:00:00Z').getTime();
   const capCookie = await signInForTest('prolific@example.com', capEnv, () => new Date(t0));
+  const capMe = await (
+    await handleLibraryRequest(
+      new Request('https://library.example/api/auth/me', { headers: { Cookie: capCookie } }),
+      capEnv,
+      { now: () => new Date(t0) }
+    )
+  ).json();
+  assert.match(capMe.user.displayName, REDDIT_USERNAME_RE);
 
   for (let i = 0; i < 10; i++) {
     const packJson = onePresetPack(
@@ -877,7 +900,7 @@ sqlite.close();
         headers: { 'Content-Type': 'application/json', Origin: 'https://library.example', Cookie: capCookie },
         body: JSON.stringify({
           title: `Cap Pack ${i}`,
-          // Set authorName only on first submission; subsequent ones inherit remembered displayName
+          // Attempt to spoof authorName on first submission; server must always use auto-generated displayName
           ...(i === 0 ? { authorName: 'ProlificMaker' } : {}),
           configJson: packJson
         })
@@ -887,7 +910,7 @@ sqlite.close();
     );
     assert.strictEqual(res.status, 201, `Submission ${i + 1}/10 must succeed`);
     const created = await res.json();
-    assert.strictEqual(created.authorName, 'ProlificMaker');
+    assert.strictEqual(created.authorName, capMe.user.displayName);
   }
 
   // 11th submission within 24 hours is rate-limited (429)
@@ -1231,6 +1254,388 @@ sqlite.close();
     fs.rmSync(tmpDist, { recursive: true, force: true });
   }
   console.log('✓ 17. Built Cloudflare Worker (dist/_worker.js) auth -> submit -> SSR /packs/<id> -> sitemap -> logout verified');
+}
+
+// 18. Pack ownership API: GET /api/presets/mine, PUT /api/presets/:id, DELETE /api/presets/:id + IDOR & CSRF protection
+{
+  const { sqlite: ownSqlite, db: ownDb } = createSqliteD1Adapter();
+  ownSqlite.exec(generateOfficialSeedSql(1_700_000_000_000));
+  // Seed a legacy pack (user_id = NULL) to verify nobody can edit or delete pre-auth packs
+  const legacyJson = onePresetPack(
+    { pos: 0, name: 'LEGACY', list: [{ effect: 'HIGHPASS', cutoff: 0.3 }, { effect: 'SAMPLE' }] },
+    'LEGACY PACK'
+  );
+  ownSqlite
+    .prepare(
+      `INSERT INTO presets (
+        id, type, title, description, author_name, config_json, content_hash,
+        effects_json, has_handle, has_shake, has_lfo, use_count, created_at
+      ) VALUES (?, 'pack', ?, ?, ?, ?, ?, ?, 0, 0, 0, 2, ?)`
+    )
+    .run('legacy-null-owner', 'Legacy Null Owner', 'Pre-auth pack', 'OldUser', legacyJson, 'legacy-hash-18', '["HIGHPASS"]', 1_700_000_100_000);
+
+  const ownEnv = {
+    DB: ownDb,
+    FX_TOOL_URL: 'https://ep2350.fans',
+    ALLOW_DEV_AUTH: 'true',
+    ALLOW_UNVERIFIED_UPLOADS: 'true'
+  };
+  const unconfiguredEnv = { DB: ownDb, FX_TOOL_URL: 'https://ep2350.fans' };
+  const t0 = new Date('2026-12-20T12:00:00Z').getTime();
+
+  const aliceCookie = await signInForTest('alice-own@example.com', ownEnv, () => new Date(t0));
+  const bobCookie = await signInForTest('bob-own@example.com', ownEnv, () => new Date(t0 + 1000));
+
+  const aliceMe = await (
+    await handleLibraryRequest(
+      new Request('https://ep2350.fans/api/auth/me', { headers: { Cookie: aliceCookie } }),
+      ownEnv,
+      { now: () => new Date(t0 + 2000) }
+    )
+  ).json();
+  assert.match(aliceMe.user.displayName, REDDIT_USERNAME_RE);
+
+  // 18a. GET /api/presets/mine auth & unconfigured guards
+  const mineUnconf = await handleLibraryRequest(
+    new Request('https://ep2350.fans/api/presets/mine', { headers: { Cookie: aliceCookie } }),
+    unconfiguredEnv
+  );
+  assert.strictEqual(mineUnconf.status, 503);
+
+  const mineAnon = await handleLibraryRequest(new Request('https://ep2350.fans/api/presets/mine'), ownEnv);
+  assert.strictEqual(mineAnon.status, 401);
+  assert.strictEqual(mineAnon.headers.get('Access-Control-Allow-Origin'), null);
+  assert.strictEqual(mineAnon.headers.get('Cache-Control'), 'no-store');
+
+  // Create two packs: one by Alice, one by Bob
+  const alicePackV1 = onePresetPack(
+    { pos: 0, name: 'ALICE ECHO', list: [{ effect: 'DELAY', time: 0.25, echo: 0.5 }, { effect: 'SAMPLE' }] },
+    'ALICE PACK'
+  );
+  const bobPack = onePresetPack(
+    { pos: 0, name: 'BOB FUZZ', list: [{ effect: 'DIST', amount: 18, mix: 0.7 }, { effect: 'SAMPLE' }] },
+    'BOB PACK'
+  );
+
+  const aliceCreateRes = await handleLibraryRequest(
+    new Request('https://ep2350.fans/api/presets', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Origin: 'https://ep2350.fans', Cookie: aliceCookie },
+      body: JSON.stringify({ title: 'Alice Pack', description: 'Original note', configJson: alicePackV1 })
+    }),
+    ownEnv,
+    { now: () => new Date(t0 + 3000) }
+  );
+  assert.strictEqual(aliceCreateRes.status, 201);
+  const aliceCreated = await aliceCreateRes.json();
+
+  const bobCreateRes = await handleLibraryRequest(
+    new Request('https://ep2350.fans/api/presets', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Origin: 'https://ep2350.fans', Cookie: bobCookie },
+      body: JSON.stringify({ title: 'Bob Pack', description: 'Bob note', configJson: bobPack })
+    }),
+    ownEnv,
+    { now: () => new Date(t0 + 4000) }
+  );
+  assert.strictEqual(bobCreateRes.status, 201);
+  const bobCreated = await bobCreateRes.json();
+
+  // Record a use on Alice's pack so we can verify use_count survives PUT and preset_uses cascades on DELETE
+  const useRes = await handleLibraryRequest(
+    new Request(`https://ep2350.fans/api/presets/${aliceCreated.id}/use`, {
+      method: 'POST',
+      headers: { 'CF-Connecting-IP': '203.0.113.99', 'User-Agent': 'OwnershipTest/1.0' }
+    }),
+    ownEnv,
+    { now: () => new Date(t0 + 5000) }
+  );
+  assert.strictEqual(useRes.status, 200);
+  assert.strictEqual((await useRes.json()).useCount, 1);
+
+  // 18b. GET /api/presets/mine returns ONLY caller's packs (no-store, no ACAO: *)
+  const aliceMineRes = await handleLibraryRequest(
+    new Request('https://ep2350.fans/api/presets/mine', { headers: { Cookie: aliceCookie } }),
+    ownEnv,
+    { now: () => new Date(t0 + 6000) }
+  );
+  assert.strictEqual(aliceMineRes.status, 200);
+  assert.strictEqual(aliceMineRes.headers.get('Access-Control-Allow-Origin'), null);
+  assert.strictEqual(aliceMineRes.headers.get('Cache-Control'), 'no-store');
+  const aliceMine = await aliceMineRes.json();
+  assert.strictEqual(aliceMine.total, 1);
+  assert.deepStrictEqual(
+    aliceMine.items.map((p) => p.id),
+    [aliceCreated.id],
+    'GET /api/presets/mine must return only Alice packs'
+  );
+
+  // 18c. PUT /api/presets/:id security & error cases
+  assert.strictEqual(
+    (
+      await handleLibraryRequest(
+        new Request(`https://ep2350.fans/api/presets/${aliceCreated.id}`, {
+          method: 'PUT',
+          headers: { 'Content-Type': 'application/json', Origin: 'https://ep2350.fans' },
+          body: JSON.stringify({ title: 'No Session' })
+        }),
+        ownEnv
+      )
+    ).status,
+    401,
+    'Signed-out PUT must return 401'
+  );
+
+  assert.strictEqual(
+    (
+      await handleLibraryRequest(
+        new Request(`https://ep2350.fans/api/presets/${aliceCreated.id}`, {
+          method: 'PUT',
+          headers: { 'Content-Type': 'application/json', Origin: 'https://evil.example', Cookie: aliceCookie },
+          body: JSON.stringify({ title: 'Cross Origin' })
+        }),
+        ownEnv
+      )
+    ).status,
+    403,
+    'Cross-origin PUT must return 403'
+  );
+
+  assert.strictEqual(
+    (
+      await handleLibraryRequest(
+        new Request(`https://ep2350.fans/api/presets/${aliceCreated.id}`, {
+          method: 'PUT',
+          headers: { 'Content-Type': 'text/plain', Origin: 'https://ep2350.fans', Cookie: aliceCookie },
+          body: '{"title":"Wrong Content Type"}'
+        }),
+        ownEnv
+      )
+    ).status,
+    415,
+    'Non-JSON Content-Type PUT must return 415'
+  );
+
+  assert.strictEqual(
+    (
+      await handleLibraryRequest(
+        new Request('https://ep2350.fans/api/presets/does-not-exist', {
+          method: 'PUT',
+          headers: { 'Content-Type': 'application/json', Origin: 'https://ep2350.fans', Cookie: aliceCookie },
+          body: JSON.stringify({ title: 'Ghost Pack' })
+        }),
+        ownEnv
+      )
+    ).status,
+    404,
+    'PUT on nonexistent pack must return 404'
+  );
+
+  // IDOR: Bob cannot edit Alice's pack; Alice cannot edit official te-* or legacy NULL-owner packs
+  for (const [label, targetId, cookie] of [
+    ['other user pack', aliceCreated.id, bobCookie],
+    ['official te-* pack', 'te-dub-pack', aliceCookie],
+    ['legacy NULL-owner pack', 'legacy-null-owner', aliceCookie]
+  ]) {
+    const res = await handleLibraryRequest(
+      new Request(`https://ep2350.fans/api/presets/${targetId}`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json', Origin: 'https://ep2350.fans', Cookie: cookie },
+        body: JSON.stringify({ title: 'Hijacked' })
+      }),
+      ownEnv
+    );
+    assert.strictEqual(res.status, 403, `PUT on ${label} must return 403`);
+  }
+
+  // 18d. PUT metadata-only edit preserves config_json & use_count and ignores spoofed authorName
+  const metaEditRes = await handleLibraryRequest(
+    new Request(`https://ep2350.fans/api/presets/${aliceCreated.id}`, {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json', Origin: 'https://ep2350.fans', Cookie: aliceCookie },
+      body: JSON.stringify({
+        title: 'Alice Pack Renamed',
+        description: 'Updated description',
+        authorName: 'SpoofedName'
+      })
+    }),
+    ownEnv,
+    { now: () => new Date(t0 + 7000) }
+  );
+  assert.strictEqual(metaEditRes.status, 200);
+  const metaEdited = await metaEditRes.json();
+  assert.strictEqual(metaEdited.title, 'Alice Pack Renamed');
+  assert.strictEqual(metaEdited.description, 'Updated description');
+  assert.strictEqual(metaEdited.authorName, aliceMe.user.displayName, 'PUT must ignore client-supplied authorName');
+  assert.strictEqual(metaEdited.useCount, 1, 'PUT must preserve useCount');
+  assert.deepStrictEqual(metaEdited.effects, ['DELAY']);
+
+  // Empty title rejected with 400
+  const emptyTitleRes = await handleLibraryRequest(
+    new Request(`https://ep2350.fans/api/presets/${aliceCreated.id}`, {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json', Origin: 'https://ep2350.fans', Cookie: aliceCookie },
+      body: JSON.stringify({ title: '   ' })
+    }),
+    ownEnv
+  );
+  assert.strictEqual(emptyTitleRes.status, 400);
+
+  // Hardware-invalid config update rejected with 400
+  const badConfigRes = await handleLibraryRequest(
+    new Request(`https://ep2350.fans/api/presets/${aliceCreated.id}`, {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json', Origin: 'https://ep2350.fans', Cookie: aliceCookie },
+      body: JSON.stringify({
+        title: 'Broken Update',
+        configJson: onePresetPack({
+          pos: 0,
+          list: [{ effect: 'DELAY', time: 0.2 }, { effect: 'DELAY', time: 0.5 }, { effect: 'SAMPLE' }]
+        })
+      })
+    }),
+    ownEnv
+  );
+  assert.strictEqual(badConfigRes.status, 400);
+
+  // Re-submitting identical configJson on self must NOT self-conflict with 409
+  const sameConfigRes = await handleLibraryRequest(
+    new Request(`https://ep2350.fans/api/presets/${aliceCreated.id}`, {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json', Origin: 'https://ep2350.fans', Cookie: aliceCookie },
+      body: JSON.stringify({ title: 'Alice Pack Same Config', configJson: alicePackV1 })
+    }),
+    ownEnv
+  );
+  assert.strictEqual(sameConfigRes.status, 200, 'Re-submitting own unchanged configJson must not return 409');
+
+  // Updating configJson to collide with Bob's pack returns 409
+  const dupConfigRes = await handleLibraryRequest(
+    new Request(`https://ep2350.fans/api/presets/${aliceCreated.id}`, {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json', Origin: 'https://ep2350.fans', Cookie: aliceCookie },
+      body: JSON.stringify({ title: 'Copy Bob', configJson: bobPack })
+    }),
+    ownEnv
+  );
+  assert.strictEqual(dupConfigRes.status, 409, 'Colliding with another pack config_hash must return 409');
+  assert.strictEqual((await dupConfigRes.json()).existingId, bobCreated.id);
+
+  // Valid configJson update recalculates effects, handle/shake/lfo flags, and content_hash
+  const alicePackV2 = onePresetPack(
+    {
+      pos: 0,
+      name: 'ALICE REVERB',
+      list: [{ effect: 'REVERB', time: 0.6, 'wet-level': 0.5 }, { effect: 'SAMPLE' }],
+      handle: { row: 0, param: 'time', depth: 0.2 }
+    },
+    'ALICE PACK V2'
+  );
+  const configEditRes = await handleLibraryRequest(
+    new Request(`https://ep2350.fans/api/presets/${aliceCreated.id}`, {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json', Origin: 'https://ep2350.fans', Cookie: aliceCookie },
+      body: JSON.stringify({ title: 'Alice Pack V2', configJson: alicePackV2 })
+    }),
+    ownEnv
+  );
+  assert.strictEqual(configEditRes.status, 200);
+  const configEdited = await configEditRes.json();
+  assert.deepStrictEqual(configEdited.effects, ['REVERB']);
+  assert.strictEqual(configEdited.hasHandle, true);
+
+  // 18e. DELETE /api/presets/:id security, IDOR & cascade
+  assert.strictEqual(
+    (
+      await handleLibraryRequest(
+        new Request(`https://ep2350.fans/api/presets/${aliceCreated.id}`, {
+          method: 'DELETE',
+          headers: { Origin: 'https://ep2350.fans' }
+        }),
+        ownEnv
+      )
+    ).status,
+    401,
+    'Signed-out DELETE must return 401'
+  );
+
+  assert.strictEqual(
+    (
+      await handleLibraryRequest(
+        new Request(`https://ep2350.fans/api/presets/${aliceCreated.id}`, {
+          method: 'DELETE',
+          headers: { Origin: 'https://evil.example', Cookie: aliceCookie }
+        }),
+        ownEnv
+      )
+    ).status,
+    403,
+    'Cross-origin DELETE must return 403'
+  );
+
+  assert.strictEqual(
+    (
+      await handleLibraryRequest(
+        new Request('https://ep2350.fans/api/presets/does-not-exist', {
+          method: 'DELETE',
+          headers: { Origin: 'https://ep2350.fans', Cookie: aliceCookie }
+        }),
+        ownEnv
+      )
+    ).status,
+    404,
+    'DELETE on nonexistent pack must return 404'
+  );
+
+  for (const [label, targetId, cookie] of [
+    ['other user pack', aliceCreated.id, bobCookie],
+    ['official te-* pack', 'te-dub-pack', aliceCookie],
+    ['legacy NULL-owner pack', 'legacy-null-owner', aliceCookie]
+  ]) {
+    const res = await handleLibraryRequest(
+      new Request(`https://ep2350.fans/api/presets/${targetId}`, {
+        method: 'DELETE',
+        headers: { Origin: 'https://ep2350.fans', Cookie: cookie }
+      }),
+      ownEnv
+    );
+    assert.strictEqual(res.status, 403, `DELETE on ${label} must return 403`);
+  }
+
+  // Owner DELETE removes preset, cascades preset_uses, and removes from GET /api/presets/mine & detail
+  const delRes = await handleLibraryRequest(
+    new Request(`https://ep2350.fans/api/presets/${aliceCreated.id}`, {
+      method: 'DELETE',
+      headers: { Origin: 'https://ep2350.fans', Cookie: aliceCookie }
+    }),
+    ownEnv
+  );
+  assert.strictEqual(delRes.status, 200);
+  assert.strictEqual(delRes.headers.get('Access-Control-Allow-Origin'), null);
+  assert.strictEqual(delRes.headers.get('Cache-Control'), 'no-store');
+  assert.deepStrictEqual(await delRes.json(), { ok: true, id: aliceCreated.id });
+
+  const afterDelDetail = await handleLibraryRequest(
+    new Request(`https://ep2350.fans/api/presets/${aliceCreated.id}`),
+    ownEnv
+  );
+  assert.strictEqual(afterDelDetail.status, 404, 'Deleted pack must return 404 on detail lookup');
+
+  const remainingUses = ownSqlite
+    .prepare('SELECT COUNT(*) AS c FROM preset_uses WHERE preset_id = ?')
+    .get(aliceCreated.id).c;
+  assert.strictEqual(remainingUses, 0, 'Deleting a pack must cascade-delete its preset_uses rows');
+
+  const aliceMineAfterDel = await (
+    await handleLibraryRequest(
+      new Request('https://ep2350.fans/api/presets/mine', { headers: { Cookie: aliceCookie } }),
+      ownEnv
+    )
+  ).json();
+  assert.strictEqual(aliceMineAfterDel.total, 0);
+
+  ownSqlite.close();
+  console.log('✓ 18. Pack ownership API (GET /mine, PUT, DELETE, IDOR, CSRF & FK cascade) verified');
 }
 
 console.log('\n✅ ALL PRESETS LIBRARY API TESTS PASSED!');

@@ -35,7 +35,7 @@ const MAX_SUBMISSIONS_PER_USER_DAY = 10;
 const SUBMISSION_RATE_WINDOW_MS = 24 * 60 * 60 * 1000;
 const MAX_TITLE_LEN = 80;
 const MAX_DESCRIPTION_LEN = 500;
-const MAX_AUTHOR_LEN = 40;
+const MAX_OWNED_LIST = 100;
 const VALID_EFFECTS = new Set([
   'DELAY',
   'DIST',
@@ -425,8 +425,8 @@ async function handleCreatePreset(
     return authJsonResponse({ error: 'A pack title is required.' }, 400);
   }
   const description = sanitizeText(body.description, MAX_DESCRIPTION_LEN);
-  const explicitAuthor = sanitizeText(body.authorName, MAX_AUTHOR_LEN);
-  const authorName = explicitAuthor || sessionUser.displayName || 'Anonymous';
+  // Always credit the server-assigned Reddit-style username; ignore any client-supplied authorName.
+  const authorName = sessionUser.displayName;
 
   const existing = await db
     .prepare('SELECT id, title FROM presets WHERE content_hash = ?')
@@ -471,13 +471,6 @@ async function handleCreatePreset(
     )
     .run();
 
-  if (explicitAuthor && explicitAuthor !== sessionUser.displayName) {
-    await db
-      .prepare('UPDATE users SET display_name = ? WHERE id = ?')
-      .bind(explicitAuthor, sessionUser.id)
-      .run();
-  }
-
   options.log?.({
     event: 'preset_created',
     id,
@@ -507,6 +500,255 @@ async function handleCreatePreset(
     },
     201
   );
+}
+
+interface OwnedPresetRow extends PresetRow {
+  user_id: string | null;
+}
+
+async function handleListMyPresets(
+  request: Request,
+  env: LibraryWorkerEnv,
+  db: D1Database,
+  fxToolBaseUrl: string,
+  options: LibraryApiOptions
+): Promise<Response> {
+  const secret = resolveAuthSecret(env);
+  if (!secret) {
+    return authJsonResponse({ error: 'Authentication is not configured on the server.' }, 503);
+  }
+
+  const nowMs = (options.now ? options.now() : new Date()).getTime();
+  const sessionUser = await resolveRequestUser(request, env, db, nowMs);
+  if (!sessionUser) {
+    return authJsonResponse({ error: 'Sign in with your email to view your submitted packs.' }, 401);
+  }
+
+  const rowsResult = await db
+    .prepare(
+      `SELECT id, type, title, description, author_name, config_json, content_hash, effects_json,
+              has_handle, has_shake, has_lfo, use_count, created_at
+       FROM presets
+       WHERE user_id = ?
+       ORDER BY created_at DESC
+       LIMIT ?`
+    )
+    .bind(sessionUser.id, MAX_OWNED_LIST)
+    .all<PresetRow>();
+
+  const items = (rowsResult.results || []).map((row) => formatPresetSummary(row, fxToolBaseUrl));
+  return authJsonResponse({ items, total: items.length }, 200);
+}
+
+async function handleUpdatePreset(
+  id: string,
+  request: Request,
+  env: LibraryWorkerEnv,
+  db: D1Database,
+  fxToolBaseUrl: string,
+  options: LibraryApiOptions
+): Promise<Response> {
+  if (!isAllowedSameOrigin(request)) {
+    return authJsonResponse({ error: 'Cross-origin authenticated requests are not allowed.' }, 403);
+  }
+
+  const secret = resolveAuthSecret(env);
+  if (!secret) {
+    return authJsonResponse({ error: 'Authentication is not configured on the server.' }, 503);
+  }
+
+  const nowMs = (options.now ? options.now() : new Date()).getTime();
+  const sessionUser = await resolveRequestUser(request, env, db, nowMs);
+  if (!sessionUser) {
+    return authJsonResponse({ error: 'Sign in with your email to edit your pack.' }, 401);
+  }
+
+  const parsedBody = await readBoundedJsonBody(request, MAX_UPLOAD_BODY_BYTES);
+  if (!parsedBody.ok) {
+    return authJsonResponse({ error: parsedBody.error }, parsedBody.status);
+  }
+  const body = parsedBody.data;
+
+  const existing = await db
+    .prepare(
+      `SELECT id, type, title, description, author_name, config_json, content_hash, effects_json,
+              has_handle, has_shake, has_lfo, use_count, created_at, user_id
+       FROM presets
+       WHERE id = ?`
+    )
+    .bind(id)
+    .first<OwnedPresetRow>();
+
+  if (!existing) {
+    return authJsonResponse({ error: 'Preset not found.' }, 404);
+  }
+
+  if (!existing.user_id || existing.user_id !== sessionUser.id) {
+    return authJsonResponse({ error: 'You can only edit packs that you submitted.' }, 403);
+  }
+
+  const hasConfigUpdate =
+    body.configJson !== undefined || body.shareUrl !== undefined || body.preset !== undefined;
+
+  let nextConfigJson = existing.config_json;
+  let nextContentHash = existing.content_hash;
+  let nextEffectsJson = existing.effects_json;
+  let nextHasHandle = existing.has_handle;
+  let nextHasShake = existing.has_shake;
+  let nextHasLfo = existing.has_lfo;
+  let warnings: unknown[] = [];
+
+  if (hasConfigUpdate) {
+    const submission = await parseAndValidateSubmission(
+      {
+        shareUrl: body.shareUrl,
+        configJson: body.configJson,
+        preset: body.preset
+      },
+      fxToolBaseUrl
+    );
+    if (!submission.ok) {
+      return authJsonResponse(
+        {
+          error: submission.error,
+          errors: submission.errors || [],
+          warnings: submission.warnings || []
+        },
+        400
+      );
+    }
+
+    const duplicate = await db
+      .prepare('SELECT id, title FROM presets WHERE content_hash = ? AND id != ?')
+      .bind(submission.contentHash, id)
+      .first<{ id: string; title: string }>();
+
+    if (duplicate) {
+      return authJsonResponse(
+        {
+          error: 'Another pack with this exact configuration is already in the library.',
+          existingId: duplicate.id,
+          existingTitle: duplicate.title
+        },
+        409
+      );
+    }
+
+    nextConfigJson = submission.configJson;
+    nextContentHash = submission.contentHash;
+    nextEffectsJson = JSON.stringify(submission.effects);
+    nextHasHandle = submission.hasHandle ? 1 : 0;
+    nextHasShake = submission.hasShake ? 1 : 0;
+    nextHasLfo = submission.hasLfo ? 1 : 0;
+    warnings = submission.warnings;
+  }
+
+  const nextTitle =
+    body.title !== undefined ? sanitizeText(body.title, MAX_TITLE_LEN) : existing.title;
+  if (!nextTitle) {
+    return authJsonResponse({ error: 'A pack title is required.' }, 400);
+  }
+  const nextDescription =
+    body.description !== undefined
+      ? sanitizeText(body.description, MAX_DESCRIPTION_LEN)
+      : existing.description;
+  const nextAuthorName = sessionUser.displayName;
+
+  await db
+    .prepare(
+      `UPDATE presets
+       SET title = ?, description = ?, author_name = ?, config_json = ?, content_hash = ?,
+           effects_json = ?, has_handle = ?, has_shake = ?, has_lfo = ?
+       WHERE id = ? AND user_id = ?`
+    )
+    .bind(
+      nextTitle,
+      nextDescription,
+      nextAuthorName,
+      nextConfigJson,
+      nextContentHash,
+      nextEffectsJson,
+      nextHasHandle,
+      nextHasShake,
+      nextHasLfo,
+      id,
+      sessionUser.id
+    )
+    .run();
+
+  options.log?.({
+    event: 'preset_updated',
+    id,
+    userId: sessionUser.id,
+    configUpdated: hasConfigUpdate
+  });
+
+  const updatedRow: PresetRow = {
+    id: existing.id,
+    type: existing.type,
+    title: nextTitle,
+    description: nextDescription,
+    author_name: nextAuthorName,
+    config_json: nextConfigJson,
+    content_hash: nextContentHash,
+    effects_json: nextEffectsJson,
+    has_handle: nextHasHandle,
+    has_shake: nextHasShake,
+    has_lfo: nextHasLfo,
+    use_count: existing.use_count,
+    created_at: existing.created_at
+  };
+
+  return authJsonResponse({ ...formatPresetDetail(updatedRow, fxToolBaseUrl), warnings }, 200);
+}
+
+async function handleDeletePreset(
+  id: string,
+  request: Request,
+  env: LibraryWorkerEnv,
+  db: D1Database,
+  options: LibraryApiOptions
+): Promise<Response> {
+  if (!isAllowedSameOrigin(request)) {
+    return authJsonResponse({ error: 'Cross-origin authenticated requests are not allowed.' }, 403);
+  }
+
+  const secret = resolveAuthSecret(env);
+  if (!secret) {
+    return authJsonResponse({ error: 'Authentication is not configured on the server.' }, 503);
+  }
+
+  const nowMs = (options.now ? options.now() : new Date()).getTime();
+  const sessionUser = await resolveRequestUser(request, env, db, nowMs);
+  if (!sessionUser) {
+    return authJsonResponse({ error: 'Sign in with your email to delete your pack.' }, 401);
+  }
+
+  const existing = await db
+    .prepare('SELECT id, user_id FROM presets WHERE id = ?')
+    .bind(id)
+    .first<{ id: string; user_id: string | null }>();
+
+  if (!existing) {
+    return authJsonResponse({ error: 'Preset not found.' }, 404);
+  }
+
+  if (!existing.user_id || existing.user_id !== sessionUser.id) {
+    return authJsonResponse({ error: 'You can only delete packs that you submitted.' }, 403);
+  }
+
+  await db
+    .prepare('DELETE FROM presets WHERE id = ? AND user_id = ?')
+    .bind(id, sessionUser.id)
+    .run();
+
+  options.log?.({
+    event: 'preset_deleted',
+    id,
+    userId: sessionUser.id
+  });
+
+  return authJsonResponse({ ok: true, id }, 200);
 }
 
 async function handleRecordUse(
@@ -814,6 +1056,13 @@ export async function handleLibraryRequest(
       return jsonResponse({ error: 'Method not allowed.' }, 405);
     }
 
+    if (pathname === '/api/presets/mine') {
+      if (request.method === 'GET') {
+        return await handleListMyPresets(request, env, env.DB, fxToolBaseUrl, options);
+      }
+      return authJsonResponse({ error: 'Method not allowed.' }, 405);
+    }
+
     const useMatch = pathname.match(/^\/api\/presets\/([a-zA-Z0-9_-]+)\/use$/);
     if (useMatch) {
       if (request.method === 'POST') {
@@ -826,6 +1075,12 @@ export async function handleLibraryRequest(
     if (itemMatch) {
       if (request.method === 'GET') {
         return await handleGetPreset(itemMatch[1], env.DB, fxToolBaseUrl);
+      }
+      if (request.method === 'PUT') {
+        return await handleUpdatePreset(itemMatch[1], request, env, env.DB, fxToolBaseUrl, options);
+      }
+      if (request.method === 'DELETE') {
+        return await handleDeletePreset(itemMatch[1], request, env, env.DB, options);
       }
       return jsonResponse({ error: 'Method not allowed.' }, 405);
     }

@@ -1,4 +1,5 @@
 import type { D1Database, LibraryWorkerEnv } from './d1Types';
+import { generateRedditUsername } from './usernames';
 
 /**
  * Passwordless email OTP & opaque session authentication core for the community pack library.
@@ -356,6 +357,39 @@ interface UserRow {
 }
 
 /**
+ * Allocates a Reddit-style handle (`Adjective-Noun-####`), retrying a few times if already taken.
+ */
+async function allocateUniqueUsername(db: D1Database): Promise<string> {
+  for (let attempt = 0; attempt < 5; attempt++) {
+    const candidate = generateRedditUsername();
+    const existing = await db
+      .prepare('SELECT 1 AS taken FROM users WHERE display_name = ? LIMIT 1')
+      .bind(candidate)
+      .first<{ taken: number }>();
+    if (!existing) return candidate;
+  }
+  return generateRedditUsername();
+}
+
+/**
+ * Ensures an existing user row has a non-empty auto-generated username (backfilling legacy rows).
+ */
+async function ensureUserDisplayName(db: D1Database, userId: string, currentName: string): Promise<string> {
+  const trimmed = (currentName || '').trim();
+  if (trimmed.length > 0) return trimmed;
+  const generated = await allocateUniqueUsername(db);
+  await db
+    .prepare("UPDATE users SET display_name = ? WHERE id = ? AND TRIM(display_name) = ''")
+    .bind(generated, userId)
+    .run();
+  const latest = await db
+    .prepare('SELECT display_name FROM users WHERE id = ?')
+    .bind(userId)
+    .first<{ display_name: string }>();
+  return (latest?.display_name || '').trim() || generated;
+}
+
+/**
  * Verifies the latest active OTP for an email, enforces max attempts,
  * upserts the user record, and mints a fresh 30-day session.
  */
@@ -484,12 +518,13 @@ export async function verifyOtpChallenge(
       .run();
   } else {
     const userId = generateUserId();
+    const generatedName = await allocateUniqueUsername(db);
     await db
       .prepare(
         `INSERT OR IGNORE INTO users (id, email, display_name, created_at, last_login_at)
-         VALUES (?, ?, '', ?, ?)`
+         VALUES (?, ?, ?, ?, ?)`
       )
-      .bind(userId, email, nowMs, nowMs)
+      .bind(userId, email, generatedName, nowMs, nowMs)
       .run();
     userRow = await db
       .prepare('SELECT id, email, display_name FROM users WHERE email = ?')
@@ -500,6 +535,8 @@ export async function verifyOtpChallenge(
   if (!userRow) {
     throw new Error('Failed to load user after OTP verification.');
   }
+
+  const displayName = await ensureUserDisplayName(db, userRow.id, userRow.display_name);
 
   const sessionToken = generateOpaqueToken(32);
   const tokenHash = await hashSessionToken(secret, sessionToken);
@@ -518,7 +555,7 @@ export async function verifyOtpChallenge(
     user: {
       id: userRow.id,
       email: userRow.email,
-      displayName: userRow.display_name
+      displayName
     },
     sessionToken,
     expiresAt: sessionExpiresAt
@@ -568,10 +605,12 @@ export async function getSessionUser(
       .run();
   }
 
+  const displayName = await ensureUserDisplayName(db, row.user_id, row.display_name);
+
   return {
     id: row.user_id,
     email: row.email,
-    displayName: row.display_name
+    displayName
   };
 }
 

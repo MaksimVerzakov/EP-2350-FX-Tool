@@ -71,25 +71,34 @@ test.describe('Full-stack Auth & Community Library (unmocked /api)', () => {
     const dialogAfterReload = page.getByTestId('submit-pack-dialog');
     await expect(dialogAfterReload.getByTestId('auth-signed-in-bar')).toContainText(email);
 
-    // 8. Submit the pack to real POST /api/presets (persists to SQLite + saves display_name)
+    // Server assigns a Reddit-style auto-generated username (Adjective-Noun-####)
+    const meRes = await page.evaluate(async () => {
+      const r = await fetch('/api/auth/me', { credentials: 'same-origin' });
+      return r.json();
+    });
+    const generatedHandle: string = meRes.user?.displayName || '';
+    expect(generatedHandle).toMatch(/^[A-Z][a-z]+-[A-Z][a-z]+-\d{4}$/);
+
+    // 8. Submit the pack to real POST /api/presets (client-supplied Author is ignored; server credits generated handle)
     await dialogAfterReload.getByLabel('Author').fill('FullStackMaker');
     await dialogAfterReload.getByLabel('Description').fill('Created by real unmocked E2E test.');
     await dialogAfterReload.getByRole('button', { name: 'Submit' }).click();
     await expect(dialogAfterReload).toHaveCount(0);
     await expect(page.getByTestId('toast')).toContainText(/submitted to the library/i);
 
-    // 9. Newly submitted pack appears in the live Library search results
+    // 9. Newly submitted pack appears in the live Library search results under the generated Reddit-style handle
     await nav(page, 'LIBRARY');
     await page.getByLabel('Search packs').fill(tag);
     const createdCard = packs.locator('article').filter({ hasText: new RegExp(tag, 'i') });
     await expect(createdCard).toHaveCount(1);
-    await expect(createdCard).toContainText(/by fullstackmaker/i);
+    await expect(createdCard).toContainText(new RegExp(`by\\s+${generatedHandle}`, 'i'));
+    await expect(createdCard).not.toContainText(/fullstackmaker/i);
 
-    // 10. Re-opening Submit to library prefills remembered displayName, and Sign out revokes cookie
+    // 10. Re-opening Submit to library keeps the server-generated displayName, and Sign out revokes cookie
     await nav(page, 'EDITOR');
     await page.getByRole('button', { name: 'Submit to library' }).click();
     const dialogBeforeLogout = page.getByTestId('submit-pack-dialog');
-    await expect(dialogBeforeLogout.getByLabel('Author')).toHaveValue('FullStackMaker');
+    await expect(dialogBeforeLogout.getByLabel('Author')).toHaveValue(generatedHandle);
     await dialogBeforeLogout.getByRole('button', { name: 'Sign out' }).click();
     await expect(dialogBeforeLogout.getByTestId('auth-step-email')).toBeVisible();
 
