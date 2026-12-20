@@ -1,9 +1,27 @@
-import React, { useRef, useState } from 'react';
-import { Download, Plus, Search, Trash2, Upload } from 'lucide-react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Download, Pencil, Plus, Search, Trash2, Upload } from 'lucide-react';
 import type { PackConfig } from '../types/config';
 import type { PackSelection } from '../utils/userPacks';
-import type { CommunityPack, CommunitySort } from '../utils/communityLibrary';
+import {
+  deleteCommunityPack,
+  fetchLibrarySubmitConfig,
+  fetchMyCommunityPacks,
+  type CommunityPack,
+  type CommunitySort,
+  type LibrarySubmitConfig
+} from '../utils/communityLibrary';
+import {
+  clearSignedInHint,
+  fetchAuthMe,
+  hasSignedInHint,
+  isCrossOriginApi,
+  logoutAuth,
+  type AuthUser
+} from '../utils/authClient';
 import { useCommunityPacks } from '../utils/useCommunityPacks';
+import type { ToastKind } from './Toast';
+import { AuthOtpDialog } from './AuthOtpDialog';
+import { EditCommunityPackDialog, type LocalPackOption } from './EditCommunityPackDialog';
 import { Block, Button, SearchField, Segmented } from './ui';
 
 /** Where a card's pack comes from: this browser, TE, the mic, or the community library. */
@@ -25,8 +43,12 @@ export interface LibraryCard {
   badge?: string;
   /** The pack already is on the mic: no SAVE TO MIC button. */
   onMic?: boolean;
-  /** Shown only for YOUR PACKS entries. */
+  /** Shown for YOUR PACKS entries and owned published community packs. */
   deletable?: boolean;
+  /** Tooltip for the delete icon button. */
+  deleteTitle?: string;
+  /** Shown for owned published community packs. */
+  editable?: boolean;
 }
 
 interface LibraryViewProps {
@@ -43,6 +65,7 @@ interface LibraryViewProps {
   onDelete: (card: LibraryCard) => void;
   onImportJson: (json: string) => void;
   onCreateNewPack: () => void;
+  onNotify?: (kind: ToastKind, title: string, text: string) => void;
 }
 
 const SectionTitle: React.FC<{ title: string; note?: string }> = ({ title, note }) => (
@@ -55,11 +78,13 @@ const SectionTitle: React.FC<{ title: string; note?: string }> = ({ title, note 
 const PackCard: React.FC<{
   card: LibraryCard;
   isDeviceConnected: boolean;
+  deleting?: boolean;
   onOpen: () => void;
   onSaveToMic: () => void;
   onDownload: () => void;
+  onEdit?: () => void;
   onDelete: () => void;
-}> = ({ card, isDeviceConnected, onOpen, onSaveToMic, onDownload, onDelete }) => {
+}> = ({ card, isDeviceConnected, deleting = false, onOpen, onSaveToMic, onDownload, onEdit, onDelete }) => {
   const [confirmDelete, setConfirmDelete] = useState(false);
   const name = card.title || card.pack.name || 'UNTITLED PACK';
   const presets = [...card.pack.presets].sort((a, b) => a.pos - b.pos);
@@ -93,50 +118,98 @@ const PackCard: React.FC<{
         ))}
       </ol>
 
-      <div className="mt-auto flex items-center gap-1.5">
-        <Button variant="primary" onClick={onOpen} className="flex-1 h-8">
-          View in editor
-        </Button>
-        {!card.onMic && (
-          <Button
-            variant="accent"
-            onClick={onSaveToMic}
-            disabled={!isDeviceConnected}
-            title={isDeviceConnected ? 'Write this pack to the mic' : 'Connect the mic to save this pack to it'}
-            className="flex-1 h-8"
-          >
-            Save to mic
+      <div className="mt-auto flex flex-col gap-1.5">
+        <div className="flex items-center gap-1.5">
+          <Button variant="primary" onClick={onOpen} className="flex-1 h-8">
+            View in editor
           </Button>
-        )}
-        <Button
-          onClick={onDownload}
-          aria-label={`Download ${name}`}
-          title="Download config.json"
-          className="w-8 h-8 shrink-0 flex items-center justify-center"
-        >
-          <Download className="w-3.5 h-3.5" />
-        </Button>
-        {card.deletable &&
-          (confirmDelete ? (
+          {!card.onMic && (
             <Button
               variant="accent"
-              onClick={onDelete}
-              onBlur={() => setConfirmDelete(false)}
-              aria-label={`Confirm delete ${name}`}
-              className="h-8 px-2 shrink-0"
+              onClick={onSaveToMic}
+              disabled={!isDeviceConnected}
+              title={isDeviceConnected ? 'Write this pack to the mic' : 'Connect the mic to save this pack to it'}
+              className="flex-1 h-8"
             >
-              Delete?
+              Save to mic
             </Button>
-          ) : (
+          )}
+          <Button
+            onClick={onDownload}
+            aria-label={`Download ${name}`}
+            title="Download config.json"
+            className="w-8 h-8 shrink-0 flex items-center justify-center"
+          >
+            <Download className="w-3.5 h-3.5" />
+          </Button>
+          {card.deletable &&
+            !card.editable &&
+            (confirmDelete ? (
+              <Button
+                variant="accent"
+                disabled={deleting}
+                onClick={onDelete}
+                onBlur={() => {
+                  if (!deleting) setConfirmDelete(false);
+                }}
+                aria-label={`Confirm delete ${name}`}
+                className="h-8 px-2 shrink-0"
+              >
+                {deleting ? 'Deleting…' : 'Delete?'}
+              </Button>
+            ) : (
+              <Button
+                disabled={deleting}
+                onClick={() => setConfirmDelete(true)}
+                aria-label={`Delete ${name}`}
+                title={card.deleteTitle || 'Delete from this browser'}
+                className="w-8 h-8 shrink-0 flex items-center justify-center"
+              >
+                <Trash2 className="w-3.5 h-3.5" />
+              </Button>
+            ))}
+        </div>
+
+        {card.editable && onEdit && (
+          <div className="flex items-center gap-1.5">
             <Button
-              onClick={() => setConfirmDelete(true)}
-              aria-label={`Delete ${name}`}
-              title="Delete from this browser"
-              className="w-8 h-8 shrink-0 flex items-center justify-center"
+              onClick={onEdit}
+              disabled={deleting}
+              aria-label={`Edit ${name}`}
+              title="Edit published pack"
+              className="flex-1 h-8 flex items-center justify-center gap-1.5"
             >
-              <Trash2 className="w-3.5 h-3.5" />
+              <Pencil className="w-3.5 h-3.5" />
+              Edit
             </Button>
-          ))}
+            {card.deletable &&
+              (confirmDelete ? (
+                <Button
+                  variant="accent"
+                  disabled={deleting}
+                  onClick={onDelete}
+                  onBlur={() => {
+                    if (!deleting) setConfirmDelete(false);
+                  }}
+                  aria-label={`Confirm delete ${name}`}
+                  className="flex-1 h-8"
+                >
+                  {deleting ? 'Deleting…' : 'Delete?'}
+                </Button>
+              ) : (
+                <Button
+                  disabled={deleting}
+                  onClick={() => setConfirmDelete(true)}
+                  aria-label={`Delete ${name}`}
+                  title={card.deleteTitle || 'Delete from the community library'}
+                  className="flex-1 h-8 flex items-center justify-center gap-1.5"
+                >
+                  <Trash2 className="w-3.5 h-3.5" />
+                  Delete
+                </Button>
+              ))}
+          </div>
+        )}
       </div>
     </article>
   );
@@ -177,15 +250,176 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
   onDownload,
   onDelete,
   onImportJson,
-  onCreateNewPack
+  onCreateNewPack,
+  onNotify
 }) => {
   const fileInputRef = useRef<HTMLInputElement>(null);
   // One search for every pack: yours and TE's are filtered here, the community's by the library API
   const c = useCommunityPacks(apiBase);
+  const crossOrigin = isCrossOriginApi(apiBase);
+
+  const [signedIn, setSignedIn] = useState(false);
+  const [myPacks, setMyPacks] = useState<CommunityPack[]>([]);
+  const [editingEntry, setEditingEntry] = useState<CommunityPack | null>(null);
+  const [deletingId, setDeletingId] = useState<string | null>(null);
+  const [authDialogOpen, setAuthDialogOpen] = useState(false);
+  const [authNotice, setAuthNotice] = useState('');
+  const [authConfig, setAuthConfig] = useState<LibrarySubmitConfig | null>(null);
+  const [checkingManage, setCheckingManage] = useState(false);
+  const [signingOut, setSigningOut] = useState(false);
+
+  const loadMyPacks = useCallback(
+    async (signal?: AbortSignal) => {
+      const res = await fetchMyCommunityPacks(apiBase, signal);
+      if (signal?.aborted) return null;
+      if (res.ok) {
+        setSignedIn(true);
+        setMyPacks(res.items);
+        return res.items;
+      }
+      if (res.kind === 'unauthorized') {
+        clearSignedInHint();
+        setSignedIn(false);
+        setMyPacks([]);
+      }
+      return null;
+    },
+    [apiBase]
+  );
+
+  // Only check /api/presets/mine on mount when this browser has a recent sign-in hint,
+  // so anonymous visitors browsing the Library trigger zero auth requests.
+  useEffect(() => {
+    if (crossOrigin || !hasSignedInHint()) return;
+    const ctrl = new AbortController();
+    void loadMyPacks(ctrl.signal).catch(() => undefined);
+    return () => ctrl.abort();
+  }, [crossOrigin, loadMyPacks]);
+
+  const myPackById = useMemo(() => new Map(myPacks.map((p) => [p.id, p])), [myPacks]);
+
+  const localPackOptions = useMemo<LocalPackOption[]>(
+    () =>
+      yours
+        .filter((card): card is LibraryCard & { ref: { kind: 'user'; id: string } } => card.ref.kind === 'user')
+        .map((card) => ({ id: card.ref.id, pack: card.pack })),
+    [yours]
+  );
+
+  const openSignInForManage = async (notice = '') => {
+    setCheckingManage(true);
+    try {
+      const [cfg, me] = await Promise.all([
+        fetchLibrarySubmitConfig(apiBase),
+        fetchAuthMe(apiBase).catch(() => null)
+      ]);
+      setAuthConfig(cfg);
+      if (me) {
+        const items = await loadMyPacks();
+        const count = items?.length ?? 0;
+        onNotify?.(
+          'success',
+          me.displayName ? `Signed in as ${me.displayName}` : 'Signed in',
+          count > 0
+            ? `You can edit or delete your ${count} published ${count === 1 ? 'pack' : 'packs'}.`
+            : 'You have no published packs yet.'
+        );
+        return;
+      }
+      if (!cfg.authConfigured) {
+        onNotify?.('error', 'Sign-in unavailable', 'Sign-in is not configured on the server right now.');
+        return;
+      }
+      setAuthNotice(notice);
+      setAuthDialogOpen(true);
+    } catch {
+      onNotify?.('error', 'Could not reach the library', 'Check your connection and try again.');
+    } finally {
+      setCheckingManage(false);
+    }
+  };
+
+  const handleLibraryAuthenticated = async (user: AuthUser) => {
+    setAuthDialogOpen(false);
+    setAuthNotice('');
+    const items = await loadMyPacks();
+    const count = items?.length ?? 0;
+    onNotify?.(
+      'success',
+      user.displayName ? `Signed in as ${user.displayName}` : 'Signed in',
+      count > 0
+        ? `You can edit or delete your ${count} published ${count === 1 ? 'pack' : 'packs'}.`
+        : 'You have no published packs yet.'
+    );
+  };
+
+  const handleLibrarySignOut = async () => {
+    setSigningOut(true);
+    await logoutAuth(apiBase);
+    setSigningOut(false);
+    setSignedIn(false);
+    setMyPacks([]);
+    setEditingEntry(null);
+    onNotify?.('success', 'Signed out', 'Your library session was cleared.');
+  };
+
+  const handleDeleteCommunity = async (entry: CommunityPack) => {
+    setDeletingId(entry.id);
+    const res = await deleteCommunityPack(apiBase, entry.id);
+    setDeletingId(null);
+    if (res.ok) {
+      setMyPacks((prev) => prev.filter((p) => p.id !== entry.id));
+      c.removeItem(entry.id);
+      onNotify?.('success', 'Deleted from the library', `${entry.title} was removed from the community packs.`);
+      return;
+    }
+    if (res.kind === 'unauthorized') {
+      clearSignedInHint();
+      setSignedIn(false);
+      setMyPacks([]);
+      void openSignInForManage('Your session expired. Sign in again to manage your packs.');
+      return;
+    }
+    onNotify?.('error', 'Could not delete pack', res.error);
+  };
+
+  const handleSavedCommunity = (updated: CommunityPack) => {
+    setEditingEntry(null);
+    setMyPacks((prev) => prev.map((p) => (p.id === updated.id ? updated : p)));
+    c.updateItem(updated);
+    onNotify?.('success', 'Pack updated', `${updated.title} was updated in the community library.`);
+  };
+
   const searching = c.query.trim() !== '';
   const shownYours = yours.filter((card) => cardMatches(card, c.query));
   const shownOfficial = official.filter((card) => cardMatches(card, c.query));
-  const shownCommunity = c.status === 'ready' ? c.items.map(toCommunityCard) : [];
+
+  // Merge community entries with any owned packs that match the search (in case they fall beyond page 1)
+  const communityEntries = useMemo(() => {
+    if (c.status !== 'ready') return [];
+    const byId = new Map<string, CommunityPack>();
+    for (const item of c.items) {
+      byId.set(item.id, myPackById.get(item.id) ?? item);
+    }
+    for (const mine of myPacks) {
+      if (!byId.has(mine.id) && cardMatches(toCommunityCard(mine), c.query)) {
+        byId.set(mine.id, mine);
+      }
+    }
+    return Array.from(byId.values());
+  }, [c.status, c.items, c.query, myPacks, myPackById, toCommunityCard]);
+
+  const shownCommunity = communityEntries.map((entry) => {
+    const baseCard = toCommunityCard(entry);
+    if (!myPackById.has(entry.id)) return baseCard;
+    return {
+      ...baseCard,
+      badge: 'Yours',
+      editable: true,
+      deletable: true,
+      deleteTitle: 'Delete from the community library'
+    };
+  });
   const packs = [...shownOfficial, ...shownCommunity];
   const nothingFound = searching && c.status === 'ready' && shownYours.length === 0 && packs.length === 0;
 
@@ -203,27 +437,59 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
 
   const renderGrid = (cards: LibraryCard[]) => (
     <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-[25px]">
-      {cards.map((card) => (
-        <PackCard
-          key={card.key}
-          card={card}
-          isDeviceConnected={isDeviceConnected}
-          onOpen={() => onOpen(card)}
-          onSaveToMic={() => onSaveToMic(card)}
-          onDownload={() => onDownload(card)}
-          onDelete={() => onDelete(card)}
-        />
-      ))}
+      {cards.map((card) => {
+        const ownedCommunity = card.ref.kind === 'community' ? myPackById.get(card.ref.id) : undefined;
+        return (
+          <PackCard
+            key={card.key}
+            card={card}
+            isDeviceConnected={isDeviceConnected}
+            deleting={ownedCommunity ? deletingId === ownedCommunity.id : false}
+            onOpen={() => onOpen(card)}
+            onSaveToMic={() => onSaveToMic(card)}
+            onDownload={() => onDownload(card)}
+            onEdit={ownedCommunity ? () => setEditingEntry(ownedCommunity) : undefined}
+            onDelete={() => {
+              if (ownedCommunity) {
+                void handleDeleteCommunity(ownedCommunity);
+              } else {
+                onDelete(card);
+              }
+            }}
+          />
+        );
+      })}
     </div>
   );
 
   return (
+    <>
     <Block
       data-testid="library-view"
       title="Library"
       actions={
         <>
           <input ref={fileInputRef} type="file" accept=".json" onChange={handleFileChange} className="hidden" />
+          {!crossOrigin &&
+            (signedIn ? (
+              <Button
+                onClick={() => void handleLibrarySignOut()}
+                disabled={signingOut}
+                title="Sign out of your library account"
+                className="h-8 px-3"
+              >
+                {signingOut ? 'Signing out…' : 'Sign out'}
+              </Button>
+            ) : (
+              <Button
+                onClick={() => void openSignInForManage()}
+                disabled={checkingManage}
+                title="Sign in to edit or delete your published packs"
+                className="h-8 px-3"
+              >
+                {checkingManage ? 'Checking…' : 'My packs'}
+              </Button>
+            ))}
           <Button
             onClick={() => fileInputRef.current?.click()}
             title="Import a config.json file into YOUR PACKS"
@@ -282,5 +548,32 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
         )}
       </div>
     </Block>
+    {authDialogOpen && (
+      <AuthOtpDialog
+        apiBase={apiBase}
+        turnstileSiteKey={authConfig?.turnstileSiteKey ?? null}
+        requiresTurnstile={!!authConfig?.requiresTurnstile}
+        notice={authNotice}
+        onClose={() => setAuthDialogOpen(false)}
+        onAuthenticated={(user) => void handleLibraryAuthenticated(user)}
+      />
+    )}
+    {editingEntry && (
+      <EditCommunityPackDialog
+        apiBase={apiBase}
+        entry={editingEntry}
+        localPacks={localPackOptions}
+        onClose={() => setEditingEntry(null)}
+        onSaved={handleSavedCommunity}
+        onUnauthorized={() => {
+          setEditingEntry(null);
+          clearSignedInHint();
+          setSignedIn(false);
+          setMyPacks([]);
+          void openSignInForManage('Your session expired. Sign in again to edit your pack.');
+        }}
+      />
+    )}
+    </>
   );
 };

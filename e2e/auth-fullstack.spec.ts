@@ -87,14 +87,45 @@ test.describe('Full-stack Auth & Community Library (unmocked /api)', () => {
     await expect(dialogAfterReload).toHaveCount(0);
     await expect(page.getByTestId('toast')).toContainText(/submitted to the library/i);
 
-    // 9. Newly submitted pack appears in the live Library search results under the generated Reddit-style handle
+    // 9. Newly submitted pack appears in the live Library search results under the generated Reddit-style handle,
+    //    with YOURS badge + Edit & Delete controls because this browser is signed in
     await nav(page, 'LIBRARY');
     await page.getByLabel('Search packs').fill(tag);
     const createdCard = packs.locator('article').filter({ hasText: new RegExp(tag, 'i') });
     await expect(createdCard).toHaveCount(1);
     await expect(createdCard).toContainText(new RegExp(`by\\s+${generatedHandle}`, 'i'));
+    await expect(createdCard).toContainText(/yours/i);
 
-    // 10. Re-opening Submit to library keeps displaying the generated handle, and Sign out revokes cookie
+    // 10. Edit the published pack via real PUT /api/presets/:id and verify persistence across reload
+    const updatedTitle = `Edited ${tag.toUpperCase()}`;
+    await createdCard.getByRole('button', { name: /^Edit / }).click();
+    const editDialog = page.getByTestId('edit-community-pack-dialog');
+    await expect(editDialog).toContainText(generatedHandle);
+    await editDialog.getByLabel('Name').fill(updatedTitle);
+    await editDialog.getByLabel('Description').fill('Updated via unmocked PUT /api/presets/:id.');
+    await editDialog.getByRole('button', { name: 'Save changes' }).click();
+    await expect(editDialog).toHaveCount(0);
+    await expect(page.getByTestId('toast')).toContainText(/pack updated/i);
+    await expect(createdCard).toContainText(updatedTitle);
+    await expect(createdCard).toContainText('Updated via unmocked PUT /api/presets/:id.');
+
+    await page.reload();
+    await page.getByLabel('Search packs').fill(tag);
+    const reloadedCard = packs.locator('article').filter({ hasText: updatedTitle });
+    await expect(reloadedCard).toHaveCount(1);
+    await expect(reloadedCard).toContainText('Updated via unmocked PUT /api/presets/:id.');
+
+    // 11. Delete the published pack via real DELETE /api/presets/:id and verify removal persists across reload
+    await reloadedCard.getByRole('button', { name: `Delete ${updatedTitle}` }).click();
+    await reloadedCard.getByRole('button', { name: `Confirm delete ${updatedTitle}` }).click();
+    await expect(page.getByTestId('toast')).toContainText(/deleted from the library/i);
+    await expect(reloadedCard).toHaveCount(0);
+
+    await page.reload();
+    await page.getByLabel('Search packs').fill(tag);
+    await expect(packs.locator('article').filter({ hasText: new RegExp(tag, 'i') })).toHaveCount(0);
+
+    // 12. Re-opening Submit to library keeps displaying the generated handle, and Sign out revokes cookie
     await nav(page, 'EDITOR');
     await page.getByRole('button', { name: 'Submit to library' }).click();
     const dialogBeforeLogout = page.getByTestId('submit-pack-dialog');

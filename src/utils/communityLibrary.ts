@@ -170,5 +170,128 @@ export async function submitCommunityPack(baseUrl: string, payload: SubmitPackRe
   return { ok: false, kind: 'error', error, details };
 }
 
+export type MyCommunityPacksResult =
+  | { ok: true; items: CommunityPack[] }
+  | { ok: false; kind: 'unauthorized' }
+  | { ok: false; kind: 'error'; error: string };
+
+/** Lists the signed-in user's own published packs (GET /api/presets/mine). */
+export async function fetchMyCommunityPacks(
+  baseUrl: string,
+  signal?: AbortSignal
+): Promise<MyCommunityPacksResult> {
+  let res: Response;
+  try {
+    res = await fetch(`${baseUrl}/api/presets/mine`, {
+      credentials: 'same-origin',
+      signal
+    });
+  } catch (err) {
+    if (signal?.aborted) throw err;
+    return { ok: false, kind: 'error', error: 'Could not reach the library. Check your connection.' };
+  }
+  if (res.status === 401) {
+    return { ok: false, kind: 'unauthorized' };
+  }
+  const body = (await res.json().catch(() => ({}))) as { items?: CommunityEntry[]; error?: string };
+  if (!res.ok) {
+    return { ok: false, kind: 'error', error: body.error || `Could not load your packs (HTTP ${res.status}).` };
+  }
+  const entries = Array.isArray(body.items) ? body.items : [];
+  return {
+    ok: true,
+    items: entries.map(decodeCommunityEntry).filter((p): p is CommunityPack => p !== null)
+  };
+}
+
+export interface UpdatePackRequest {
+  title: string;
+  description: string;
+  configJson?: string;
+}
+
+export type UpdatePackResult =
+  | { ok: true; pack: CommunityPack }
+  | { ok: false; kind: 'unauthorized'; error: string }
+  | { ok: false; kind: 'forbidden'; error: string }
+  | { ok: false; kind: 'exists'; error: string; existingId: string; existingTitle?: string }
+  | { ok: false; kind: 'error'; error: string; details: string[] };
+
+/** Updates a published pack owned by the signed-in user (PUT /api/presets/:id). */
+export async function updateCommunityPack(
+  baseUrl: string,
+  id: string,
+  payload: UpdatePackRequest
+): Promise<UpdatePackResult> {
+  let res: Response;
+  try {
+    res = await fetch(`${baseUrl}/api/presets/${encodeURIComponent(id)}`, {
+      method: 'PUT',
+      credentials: 'same-origin',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload)
+    });
+  } catch {
+    return { ok: false, kind: 'error', error: 'Could not reach the library. Check your connection.', details: [] };
+  }
+  const body = (await res.json().catch(() => ({}))) as Record<string, unknown>;
+  const error = typeof body.error === 'string' ? body.error : `Update failed (HTTP ${res.status}).`;
+  if (res.ok) {
+    const decoded = decodeCommunityEntry(body as unknown as CommunityEntry);
+    if (decoded) return { ok: true, pack: decoded };
+    return { ok: false, kind: 'error', error: 'Unexpected response from library.', details: [] };
+  }
+  if (res.status === 401) {
+    return { ok: false, kind: 'unauthorized', error };
+  }
+  if (res.status === 403) {
+    return { ok: false, kind: 'forbidden', error };
+  }
+  if (res.status === 409 && typeof body.existingId === 'string') {
+    return {
+      ok: false,
+      kind: 'exists',
+      error,
+      existingId: body.existingId,
+      existingTitle: typeof body.existingTitle === 'string' ? body.existingTitle : undefined
+    };
+  }
+  const details = Array.isArray(body.errors)
+    ? (body.errors as Array<{ message?: string; fix?: string }>).map((e) => [e.message, e.fix].filter(Boolean).join(' '))
+    : [];
+  return { ok: false, kind: 'error', error, details };
+}
+
+export type DeletePackResult =
+  | { ok: true; id: string }
+  | { ok: false; kind: 'unauthorized'; error: string }
+  | { ok: false; kind: 'forbidden'; error: string }
+  | { ok: false; kind: 'error'; error: string };
+
+/** Deletes a published pack owned by the signed-in user (DELETE /api/presets/:id). */
+export async function deleteCommunityPack(baseUrl: string, id: string): Promise<DeletePackResult> {
+  let res: Response;
+  try {
+    res = await fetch(`${baseUrl}/api/presets/${encodeURIComponent(id)}`, {
+      method: 'DELETE',
+      credentials: 'same-origin'
+    });
+  } catch {
+    return { ok: false, kind: 'error', error: 'Could not reach the library. Check your connection.' };
+  }
+  const body = (await res.json().catch(() => ({}))) as Record<string, unknown>;
+  const error = typeof body.error === 'string' ? body.error : `Delete failed (HTTP ${res.status}).`;
+  if (res.ok) {
+    return { ok: true, id };
+  }
+  if (res.status === 401) {
+    return { ok: false, kind: 'unauthorized', error };
+  }
+  if (res.status === 403) {
+    return { ok: false, kind: 'forbidden', error };
+  }
+  return { ok: false, kind: 'error', error };
+}
+
 /** A community pack's own page on ep2350.fans (`/packs/<id>`). */
 export const communityEntryUrl = (baseUrl: string, id: string) => `${baseUrl}/packs/${encodeURIComponent(id)}`;

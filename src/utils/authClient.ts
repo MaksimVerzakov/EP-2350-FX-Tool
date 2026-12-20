@@ -14,6 +14,37 @@ export type VerifyCodeResult =
   | { ok: true; user: AuthUser }
   | { ok: false; error: string };
 
+const SIGNED_IN_HINT_KEY = 'ep2350_signed_in_hint';
+
+/**
+ * Lightweight browser-only UI hint indicating this browser recently signed in.
+ * Never trusted for authorization (the server always verifies the HttpOnly session cookie);
+ * only used so anonymous Library browsing makes zero /api/presets/mine requests.
+ */
+export function hasSignedInHint(): boolean {
+  try {
+    return typeof window !== 'undefined' && window.localStorage.getItem(SIGNED_IN_HINT_KEY) === '1';
+  } catch {
+    return false;
+  }
+}
+
+export function markSignedInHint(): void {
+  try {
+    if (typeof window !== 'undefined') window.localStorage.setItem(SIGNED_IN_HINT_KEY, '1');
+  } catch {
+    // Ignore storage quota / privacy mode errors
+  }
+}
+
+export function clearSignedInHint(): void {
+  try {
+    if (typeof window !== 'undefined') window.localStorage.removeItem(SIGNED_IN_HINT_KEY);
+  } catch {
+    // Ignore storage errors
+  }
+}
+
 /** True when apiBase points at a different origin (e.g. GitHub Pages calling ep2350.fans). */
 export function isCrossOriginApi(apiBase: string): boolean {
   if (!apiBase || typeof window === 'undefined') return false;
@@ -32,12 +63,14 @@ export async function fetchAuthMe(baseUrl: string, signal?: AbortSignal): Promis
   if (!res.ok) throw new Error(`Could not check sign-in status (HTTP ${res.status}).`);
   const body = (await res.json()) as { authenticated?: boolean; user?: AuthUser | null };
   if (body.authenticated && body.user && typeof body.user.id === 'string' && typeof body.user.email === 'string') {
+    markSignedInHint();
     return {
       id: body.user.id,
       email: body.user.email,
       displayName: typeof body.user.displayName === 'string' ? body.user.displayName : ''
     };
   }
+  clearSignedInHint();
   return null;
 }
 
@@ -88,6 +121,7 @@ export async function verifyAuthCode(
   if (res.ok && body.ok === true && body.user && typeof body.user === 'object') {
     const raw = body.user as Record<string, unknown>;
     if (typeof raw.id === 'string' && typeof raw.email === 'string') {
+      markSignedInHint();
       return {
         ok: true,
         user: {
@@ -103,6 +137,7 @@ export async function verifyAuthCode(
 }
 
 export async function logoutAuth(baseUrl: string): Promise<void> {
+  clearSignedInHint();
   await fetch(`${baseUrl}/api/auth/logout`, {
     method: 'POST',
     credentials: 'same-origin'
