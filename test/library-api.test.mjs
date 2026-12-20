@@ -1,8 +1,10 @@
 import assert from 'node:assert';
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { fileURLToPath, pathToFileURL } from 'node:url';
+import { buildWorker } from '../scripts/build-worker.mjs';
 import { bundleTs } from '../scripts/bundle-ts.mjs';
 import { generateOfficialSeedSql } from '../scripts/seed-library-sql.mjs';
 import { runLiveSmoke } from '../scripts/smoke-live.mjs';
@@ -1062,6 +1064,237 @@ sqlite.close();
   oldSqlite.close();
 
   console.log('✓ 15. Live smoke script (healthy Worker, missing secrets & missing 0002_auth.sql detection) verified');
+}
+
+// 16. D1 migration upgrade path (0001_init.sql populated -> apply 0002_auth.sql -> legacy + auth coexistence + FK rules)
+{
+  const { sqlite: migSqlite, db: migDb } = createSqliteD1Adapter({
+    migrationFilter: (f) => f === '0001_init.sql'
+  });
+
+  // Populate pre-auth database: 3 official TE packs + 1 legacy community pack + 1 preset_uses row
+  migSqlite.exec(generateOfficialSeedSql(1_700_000_000_000));
+  const legacyPackJson = onePresetPack(
+    { pos: 0, name: 'LEGACY ECHO', list: [{ effect: 'DELAY', time: 0.4, echo: 0.5 }, { effect: 'SAMPLE' }] },
+    'LEGACY DUB'
+  );
+  migSqlite
+    .prepare(
+      `INSERT INTO presets (
+        id, type, title, description, author_name, config_json, content_hash,
+        effects_json, has_handle, has_shake, has_lfo, use_count, created_at
+      ) VALUES (?, 'pack', ?, ?, ?, ?, ?, ?, 0, 0, 0, 4, ?)`
+    )
+    .run('legacy-dub', 'Legacy Dub', 'Uploaded before auth existed', 'OldTimer', legacyPackJson, 'legacyhash001', '["DELAY"]', 1_700_000_500_000);
+  migSqlite
+    .prepare('INSERT INTO preset_uses (preset_id, visitor_hash, day) VALUES (?, ?, ?)')
+    .run('legacy-dub', 'vis-001', '2026-11-01');
+
+  // Upgrade live database to 0002_auth.sql
+  migSqlite.exec(fs.readFileSync(path.join(MIGRATIONS_DIR, '0002_auth.sql'), 'utf8'));
+
+  // Legacy rows keep user_id = NULL and remain readable and usable
+  const legacyRow = migSqlite.prepare('SELECT id, user_id, use_count FROM presets WHERE id = ?').get('legacy-dub');
+  assert.strictEqual(legacyRow.user_id, null, 'Pre-migration packs must have user_id = NULL');
+  assert.strictEqual(legacyRow.use_count, 4);
+
+  const migEnv = {
+    DB: migDb,
+    FX_TOOL_URL: 'https://ep2350.fans',
+    ALLOW_DEV_AUTH: 'true',
+    ALLOW_UNVERIFIED_UPLOADS: 'true'
+  };
+
+  const listAfterUpgrade = await (
+    await handleLibraryRequest(new Request('https://ep2350.fans/api/presets'), migEnv)
+  ).json();
+  assert.strictEqual(listAfterUpgrade.total, 4, 'All 3 official + 1 legacy pack must survive 0002_auth.sql upgrade');
+
+  const legacyDetail = await handleLibraryRequest(new Request('https://ep2350.fans/api/presets/legacy-dub'), migEnv);
+  assert.strictEqual(legacyDetail.status, 200);
+
+  const legacyUse = await (
+    await handleLibraryRequest(
+      new Request('https://ep2350.fans/api/presets/legacy-dub/use', {
+        method: 'POST',
+        headers: { 'CF-Connecting-IP': '198.51.100.9', 'User-Agent': 'UpgradeTest' }
+      }),
+      migEnv,
+      { now: () => new Date('2026-12-20T00:00:00Z') }
+    )
+  ).json();
+  assert.strictEqual(legacyUse.useCount, 5, 'Legacy pack use_count must continue incrementing post-migration');
+
+  // New user signs in, submits a pack with user_id, and deleting the user cascades sessions while preserving the pack (ON DELETE SET NULL)
+  const migCookie = await signInForTest('migrated@example.com', migEnv, () => new Date('2026-12-20T00:00:00Z'));
+  const newPackRes = await handleLibraryRequest(
+    new Request('https://ep2350.fans/api/presets', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Origin: 'https://ep2350.fans', Cookie: migCookie },
+      body: JSON.stringify({
+        title: 'Post-Migration Pack',
+        configJson: onePresetPack({ pos: 0, name: 'FRESH', list: [{ effect: 'REVERB', time: 0.5 }, { effect: 'SAMPLE' }] }, 'FRESH PACK')
+      })
+    }),
+    migEnv,
+    { now: () => new Date('2026-12-20T00:01:00Z') }
+  );
+  assert.strictEqual(newPackRes.status, 201);
+  const newPack = await newPackRes.json();
+  const ownerRow = migSqlite.prepare('SELECT user_id FROM presets WHERE id = ?').get(newPack.id);
+  assert.ok(ownerRow.user_id && ownerRow.user_id.startsWith('usr_'));
+  assert.strictEqual(migSqlite.prepare('SELECT COUNT(*) AS c FROM sessions WHERE user_id = ?').get(ownerRow.user_id).c, 1);
+
+  migSqlite.prepare('DELETE FROM users WHERE id = ?').run(ownerRow.user_id);
+  assert.strictEqual(
+    migSqlite.prepare('SELECT COUNT(*) AS c FROM sessions WHERE user_id = ?').get(ownerRow.user_id).c,
+    0,
+    'Deleting user must cascade-delete sessions'
+  );
+  assert.strictEqual(
+    migSqlite.prepare('SELECT user_id FROM presets WHERE id = ?').get(newPack.id).user_id,
+    null,
+    'Deleting user must preserve pack with user_id = NULL (ON DELETE SET NULL)'
+  );
+
+  migSqlite.close();
+  console.log('✓ 16. D1 migration upgrade (0001 -> 0002, legacy packs, FK cascade & set-null) verified');
+}
+
+// 17. Built Cloudflare Worker (dist/_worker.js) full lifecycle: auth -> submit -> SSR /packs/<id> -> /sitemap.xml -> logout
+{
+  const tmpDist = fs.mkdtempSync(path.join(os.tmpdir(), 'ep2350-built-worker-'));
+  try {
+    fs.copyFileSync(path.join(ROOT_DIR, 'index.html'), path.join(tmpDist, 'index.html'));
+    const { workerPath } = await buildWorker(tmpDist);
+    const builtWorker = (await import(`${pathToFileURL(workerPath).href}?t=${Date.now()}`)).default;
+
+    const { sqlite: wSqlite, db: wDb } = createSqliteD1Adapter();
+    wSqlite.exec(generateOfficialSeedSql(1_700_000_000_000));
+
+    const distAssets = {
+      fetch: async (req) => {
+        const pathname = new URL(req.url).pathname;
+        const rel = pathname === '/' ? 'index.html' : pathname.replace(/^\/+/, '');
+        const file = path.join(tmpDist, rel);
+        if (!fs.existsSync(file) || fs.statSync(file).isDirectory()) {
+          return new Response('Not Found', { status: 404 });
+        }
+        const ct = rel.endsWith('.xml')
+          ? 'application/xml; charset=utf-8'
+          : rel.endsWith('.txt')
+            ? 'text/plain; charset=utf-8'
+            : 'text/html; charset=utf-8';
+        return new Response(fs.readFileSync(file, 'utf8'), { headers: { 'Content-Type': ct } });
+      }
+    };
+
+    const wEnv = {
+      DB: wDb,
+      ASSETS: distAssets,
+      FX_TOOL_URL: 'https://ep2350.fans',
+      AUTH_SECRET: 'built-worker-secret',
+      ALLOW_DEV_AUTH: 'true',
+      ALLOW_UNVERIFIED_UPLOADS: 'true'
+    };
+
+    // Intercept console.log during ALLOW_DEV_AUTH OTP request to capture the dev OTP JSON log
+    let capturedOtp = '';
+    const origLog = console.log;
+    console.log = (...args) => {
+      if (typeof args[0] === 'string' && args[0].includes('"auth_dev_otp"')) {
+        try {
+          capturedOtp = JSON.parse(args[0]).code || '';
+        } catch {
+          // ignore
+        }
+      } else {
+        origLog(...args);
+      }
+    };
+
+    try {
+      const reqOtpRes = await builtWorker.fetch(
+        new Request('https://ep2350.fans/api/auth/request-code', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', Origin: 'https://ep2350.fans' },
+          body: JSON.stringify({ email: 'worker-e2e@example.com' })
+        }),
+        wEnv
+      );
+      assert.strictEqual(reqOtpRes.status, 200);
+      assert.strictEqual(reqOtpRes.headers.get('X-Content-Type-Options'), 'nosniff');
+      assert.match(capturedOtp, /^\d{6}$/, 'Built Worker must issue a 6-digit OTP');
+
+      const verifyRes = await builtWorker.fetch(
+        new Request('https://ep2350.fans/api/auth/verify-code', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', Origin: 'https://ep2350.fans' },
+          body: JSON.stringify({ email: 'worker-e2e@example.com', code: capturedOtp })
+        }),
+        wEnv
+      );
+      assert.strictEqual(verifyRes.status, 200);
+      const cookie = (verifyRes.headers.get('Set-Cookie') || '').split(';')[0];
+      assert.ok(cookie.startsWith('ep2350_session='));
+
+      const uploadRes = await builtWorker.fetch(
+        new Request('https://ep2350.fans/api/presets', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', Origin: 'https://ep2350.fans', Cookie: cookie },
+          body: JSON.stringify({
+            title: 'Built Worker Dub',
+            description: 'Uploaded through real dist/_worker.js',
+            authorName: 'WorkerTester',
+            configJson: onePresetPack(
+              { pos: 0, name: 'WORKER ECHO', list: [{ effect: 'DELAY', time: 0.3, echo: 0.6 }, { effect: 'SAMPLE' }] },
+              'BUILT WORKER DUB'
+            )
+          })
+        }),
+        wEnv
+      );
+      assert.strictEqual(uploadRes.status, 201);
+      assert.strictEqual(uploadRes.headers.get('Access-Control-Allow-Origin'), null);
+      const uploaded = await uploadRes.json();
+
+      // SSR pack page renders the newly uploaded pack with security headers & <base href="/" />
+      const ssrRes = await builtWorker.fetch(new Request(`https://ep2350.fans/packs/${uploaded.id}`), wEnv);
+      assert.strictEqual(ssrRes.status, 200);
+      assert.strictEqual(ssrRes.headers.get('X-Frame-Options'), 'DENY');
+      assert.ok((ssrRes.headers.get('Content-Security-Policy') || '').includes("frame-ancestors 'none'"));
+      const ssrHtml = await ssrRes.text();
+      assert.ok(ssrHtml.includes('<base href="/" />'));
+      assert.ok(ssrHtml.includes('Built Worker Dub') && ssrHtml.includes('WORKER ECHO'));
+
+      // Dynamic sitemap includes the newly uploaded pack (and excludes seeded te-* packs)
+      const smRes = await builtWorker.fetch(new Request('https://ep2350.fans/sitemap.xml'), wEnv);
+      assert.strictEqual(smRes.status, 200);
+      const smXml = await smRes.text();
+      assert.ok(smXml.includes(`<loc>https://ep2350.fans/packs/${uploaded.id}</loc>`), 'Sitemap must include newly uploaded pack');
+      assert.ok(!smXml.includes('/packs/te-'), 'Sitemap must not include official te-* packs');
+
+      // Logout revokes session
+      const outRes = await builtWorker.fetch(
+        new Request('https://ep2350.fans/api/auth/logout', {
+          method: 'POST',
+          headers: { Origin: 'https://ep2350.fans', Cookie: cookie }
+        }),
+        wEnv
+      );
+      assert.strictEqual(outRes.status, 200);
+      const meAfter = await (
+        await builtWorker.fetch(new Request('https://ep2350.fans/api/auth/me', { headers: { Cookie: cookie } }), wEnv)
+      ).json();
+      assert.strictEqual(meAfter.authenticated, false);
+    } finally {
+      console.log = origLog;
+      wSqlite.close();
+    }
+  } finally {
+    fs.rmSync(tmpDist, { recursive: true, force: true });
+  }
+  console.log('✓ 17. Built Cloudflare Worker (dist/_worker.js) auth -> submit -> SSR /packs/<id> -> sitemap -> logout verified');
 }
 
 console.log('\n✅ ALL PRESETS LIBRARY API TESTS PASSED!');
