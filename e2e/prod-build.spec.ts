@@ -134,8 +134,9 @@ test.describe('Production build (dist/ + dist/_worker.js + dist/_headers)', () =
     await dialog.getByLabel('6-digit code').fill(code);
     await dialog.getByRole('button', { name: 'Verify' }).click();
     await expect(dialog.getByTestId('auth-signed-in-bar')).toContainText(email);
+    await expect(dialog.getByTestId('auth-username')).toContainText(/[A-Z][a-z]+-[A-Z][a-z]+-\d{4}/);
+    await expect(dialog.getByLabel('Author')).toHaveCount(0);
 
-    await dialog.getByLabel('Author').fill('ProdBuilder');
     await dialog.getByRole('button', { name: 'Submit' }).click();
     await expect(dialog).toHaveCount(0);
     await expect(page.getByTestId('toast')).toContainText(/submitted to the library/i);

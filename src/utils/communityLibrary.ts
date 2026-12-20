@@ -125,7 +125,6 @@ export async function fetchLibrarySubmitConfig(baseUrl: string, signal?: AbortSi
 export interface SubmitPackRequest {
   title: string;
   description?: string;
-  authorName?: string;
   configJson: string;
   turnstileToken?: string;
 }
