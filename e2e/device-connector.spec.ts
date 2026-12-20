@@ -4,10 +4,10 @@ import { installMockSerial, nav, openPack, packCard, serialLog } from './helpers
 test.describe('Device connector block', () => {
   test.beforeEach(async ({ page }) => {
     await page.addInitScript(installMockSerial);
-    await page.goto('/');
   });
 
   test('shows a clickable "connect the mic" card while disconnected', async ({ page }) => {
+    await page.goto('/');
     const card = page.getByRole('button', { name: 'Connect the mic' });
     await expect(card).toBeVisible();
     await expect(card).toBeEnabled();
@@ -27,6 +27,7 @@ test.describe('Device connector block', () => {
   });
 
   test('connect → edit → save → eject', async ({ page }) => {
+    await page.goto('/');
     await page.getByRole('button', { name: 'Connect the mic' }).click();
 
     // The connector becomes a single EJECT button; the mic's pack leads YOUR PACKS
@@ -61,6 +62,7 @@ test.describe('Device connector block', () => {
   });
 
   test('a new pack from scratch can be saved to the mic', async ({ page }) => {
+    await page.goto('/');
     await page.getByRole('button', { name: 'Connect the mic' }).click();
     await expect(page.getByRole('button', { name: 'Eject the mic' })).toBeVisible();
 
@@ -100,6 +102,7 @@ test.describe('Device connector block', () => {
   });
 
   test('saving an edited official pack to the mic keeps a copy in YOUR PACKS', async ({ page }) => {
+    await page.goto('/');
     await page.getByRole('button', { name: 'Connect the mic' }).click();
     await expect(page.getByRole('button', { name: 'Eject the mic' })).toBeVisible();
 
@@ -114,6 +117,7 @@ test.describe('Device connector block', () => {
   });
 
   test('SAVE TO MIC on a library card writes that pack without opening it', async ({ page }) => {
+    await page.goto('/');
     await page.getByRole('button', { name: 'Connect the mic' }).click();
     await expect(page.getByTestId('pack-card-device')).toContainText('TING HARDWARE PACK');
 
