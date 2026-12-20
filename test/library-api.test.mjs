@@ -2,83 +2,19 @@ import assert from 'node:assert';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { DatabaseSync } from 'node:sqlite';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { buildWorker } from '../scripts/build-worker.mjs';
 import { bundleTs } from '../scripts/bundle-ts.mjs';
 import { generateOfficialSeedSql } from '../scripts/seed-library-sql.mjs';
 import { runLiveSmoke } from '../scripts/smoke-live.mjs';
+import { createSqliteD1 } from '../scripts/sqlite-d1.mjs';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 const ROOT_DIR = path.resolve(__dirname, '..');
 const MIGRATIONS_DIR = path.join(ROOT_DIR, 'migrations');
 
-/**
- * Minimal Cloudflare D1 adapter backed by Node's built-in `node:sqlite` DatabaseSync.
- * Executes all SQL migrations and parameterized SQL statements used in production.
- */
-function createSqliteD1Adapter({ migrationFilter } = {}) {
-  const sqlite = new DatabaseSync(':memory:');
-  sqlite.exec('PRAGMA foreign_keys = ON;');
-  const migrationFiles = fs
-    .readdirSync(MIGRATIONS_DIR)
-    .filter((f) => f.endsWith('.sql') && (!migrationFilter || migrationFilter(f)))
-    .sort();
-  for (const file of migrationFiles) {
-    sqlite.exec(fs.readFileSync(path.join(MIGRATIONS_DIR, file), 'utf8'));
-  }
-
-  const makeStatement = (query, boundValues = []) => ({
-    bind(...values) {
-      return makeStatement(query, values);
-    },
-    async first(colName) {
-      const stmt = sqlite.prepare(query);
-      const row = stmt.get(...boundValues);
-      if (!row) return null;
-      if (colName) return row[colName] ?? null;
-      return { ...row };
-    },
-    async run() {
-      const stmt = sqlite.prepare(query);
-      const info = stmt.run(...boundValues);
-      return {
-        results: [],
-        success: true,
-        meta: {
-          changes: Number(info.changes ?? 0),
-          last_row_id: Number(info.lastInsertRowid ?? 0)
-        }
-      };
-    },
-    async all() {
-      const stmt = sqlite.prepare(query);
-      const rows = stmt.all(...boundValues).map((r) => ({ ...r }));
-      return {
-        results: rows,
-        success: true,
-        meta: { changes: 0 }
-      };
-    }
-  });
-
-  return {
-    sqlite,
-    db: {
-      prepare(query) {
-        return makeStatement(query);
-      },
-      async batch(statements) {
-        const out = [];
-        for (const stmt of statements) {
-          out.push(await stmt.run());
-        }
-        return out;
-      }
-    }
-  };
-}
+const createSqliteD1Adapter = (opts) => createSqliteD1({ migrationsDir: MIGRATIONS_DIR, ...opts });
 
 console.log('=== RUNNING EP-2350 PRESETS LIBRARY API TEST SUITE ===\n');
 

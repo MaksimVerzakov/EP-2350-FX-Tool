@@ -1,14 +1,10 @@
 import type { Plugin } from 'vite';
-import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { bundleTs } from './bundle-ts.mjs';
-import { generateOfficialSeedSql } from './seed-library-sql.mjs';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const ROOT_DIR = path.resolve(__dirname, '..');
-
-const MIGRATIONS_DIR = path.resolve(ROOT_DIR, 'migrations');
 
 /**
  * Local dev middleware that mounts the real community pack API (src/library/api.ts) on `/api/*`,
@@ -19,7 +15,7 @@ export function localLibraryApiPlugin(): Plugin {
   return {
     name: 'ep2350-local-library-api',
     async configureServer(server) {
-      const { DatabaseSync } = await import('node:sqlite');
+      const { createSqliteD1 } = await import('./sqlite-d1.mjs');
       const cacheDir = path.resolve(ROOT_DIR, 'node_modules/.cache/ep2350-library-dev');
       const { outFile } = await bundleTs({ rootDir: ROOT_DIR, entry: 'src/library/api.ts', outFile: path.join(cacheDir, 'api.mjs'), platform: 'node' });
       const workerMod = await import(`${pathToFileURL(outFile).href}?t=${Date.now()}`);
@@ -31,60 +27,8 @@ export function localLibraryApiPlugin(): Plugin {
         }
       ) => Promise<Response>;
 
-      const sqlite = new DatabaseSync(':memory:');
-      sqlite.exec('PRAGMA foreign_keys = ON;');
-      const migrationFiles = fs
-        .readdirSync(MIGRATIONS_DIR)
-        .filter((f) => f.endsWith('.sql'))
-        .sort();
-      for (const file of migrationFiles) {
-        sqlite.exec(fs.readFileSync(path.join(MIGRATIONS_DIR, file), 'utf8'));
-      }
-      // The official TE packs, seeded exactly as in production (`te-` ids)
-      sqlite.exec(generateOfficialSeedSql());
-
-      const makeStatement = (query: string, boundValues: unknown[] = []) => ({
-        bind(...values: unknown[]) {
-          return makeStatement(query, values);
-        },
-        async first<T = Record<string, unknown>>(colName?: string): Promise<T | null> {
-          const stmt = sqlite.prepare(query);
-          const row = stmt.get(...(boundValues as any[])) as Record<string, unknown> | undefined;
-          if (!row) return null;
-          if (colName) return (row[colName] ?? null) as T | null;
-          return { ...row } as T;
-        },
-        async run() {
-          const stmt = sqlite.prepare(query);
-          const info = stmt.run(...(boundValues as any[]));
-          return {
-            results: [],
-            success: true,
-            meta: {
-              changes: Number(info.changes ?? 0),
-              last_row_id: Number(info.lastInsertRowid ?? 0)
-            }
-          };
-        },
-        async all<T = Record<string, unknown>>() {
-          const stmt = sqlite.prepare(query);
-          const rows = stmt.all(...(boundValues as any[])).map((r) => ({ ...(r as Record<string, unknown>) }));
-          return {
-            results: rows as T[],
-            success: true,
-            meta: { changes: 0 }
-          };
-        }
-      });
-
-      const db = {
-        prepare: (query: string) => makeStatement(query),
-        batch: async (statements: ReturnType<typeof makeStatement>[]) => {
-          const out = [];
-          for (const stmt of statements) out.push(await stmt.run());
-          return out;
-        }
-      };
+      // Official TE packs are seeded exactly as in production (`te-` ids)
+      const { sqlite, db } = createSqliteD1({ seedOfficial: true });
 
       const devEnv = {
         DB: db,

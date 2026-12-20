@@ -11,14 +11,12 @@
 import fs from 'node:fs';
 import http from 'node:http';
 import path from 'node:path';
-import { DatabaseSync } from 'node:sqlite';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import { generateOfficialSeedSql } from './seed-library-sql.mjs';
+import { createSqliteD1 } from './sqlite-d1.mjs';
 
 const __filename = fileURLToPath(import.meta.url);
 const ROOT_DIR = path.resolve(path.dirname(__filename), '..');
 const DIST_DIR = path.join(ROOT_DIR, 'dist');
-const MIGRATIONS_DIR = path.join(ROOT_DIR, 'migrations');
 const PORT = Number(process.env.PORT || 4173);
 
 const WORKER_PATH = path.join(DIST_DIR, '_worker.js');
@@ -116,58 +114,9 @@ function resolveStaticAssetFile(pathname) {
   return null;
 }
 
-function createSqliteD1() {
-  const sqlite = new DatabaseSync(':memory:');
-  sqlite.exec('PRAGMA foreign_keys = ON;');
-  const migrationFiles = fs
-    .readdirSync(MIGRATIONS_DIR)
-    .filter((f) => f.endsWith('.sql'))
-    .sort();
-  for (const file of migrationFiles) {
-    sqlite.exec(fs.readFileSync(path.join(MIGRATIONS_DIR, file), 'utf8'));
-  }
-  sqlite.exec(generateOfficialSeedSql());
-
-  const makeStatement = (query, boundValues = []) => ({
-    bind(...values) {
-      return makeStatement(query, values);
-    },
-    async first(colName) {
-      const row = sqlite.prepare(query).get(...boundValues);
-      if (!row) return null;
-      if (colName) return row[colName] ?? null;
-      return { ...row };
-    },
-    async run() {
-      const info = sqlite.prepare(query).run(...boundValues);
-      return {
-        results: [],
-        success: true,
-        meta: {
-          changes: Number(info.changes ?? 0),
-          last_row_id: Number(info.lastInsertRowid ?? 0)
-        }
-      };
-    },
-    async all() {
-      const rows = sqlite.prepare(query).all(...boundValues).map((r) => ({ ...r }));
-      return { results: rows, success: true, meta: { changes: 0 } };
-    }
-  });
-
-  return {
-    prepare: (query) => makeStatement(query),
-    batch: async (stmts) => {
-      const out = [];
-      for (const s of stmts) out.push(await s.run());
-      return out;
-    }
-  };
-}
-
 const headerRules = parseCloudflareHeadersFile(path.join(DIST_DIR, '_headers'));
 const worker = (await import(pathToFileURL(WORKER_PATH).href)).default;
-const db = createSqliteD1();
+const { db } = createSqliteD1({ seedOfficial: true });
 
 const enableTestOtpEndpoint = process.env.EP2350_E2E_DEV_OTP === '1';
 const lastOtpByEmail = new Map();
