@@ -71,16 +71,17 @@ test.describe('Full-stack Auth & Community Library (unmocked /api)', () => {
     const dialogAfterReload = page.getByTestId('submit-pack-dialog');
     await expect(dialogAfterReload.getByTestId('auth-signed-in-bar')).toContainText(email);
 
-    // Server assigns a Reddit-style auto-generated username (Adjective-Noun-####)
+    // Server assigns a Reddit-style auto-generated username (Adjective-Noun-####) shown in the signed-in bar
     const meRes = await page.evaluate(async () => {
       const r = await fetch('/api/auth/me', { credentials: 'same-origin' });
       return r.json();
     });
     const generatedHandle: string = meRes.user?.displayName || '';
     expect(generatedHandle).toMatch(/^[A-Z][a-z]+-[A-Z][a-z]+-\d{4}$/);
+    await expect(dialogAfterReload.getByTestId('auth-username')).toContainText(generatedHandle);
+    await expect(dialogAfterReload.getByLabel('Author')).toHaveCount(0);
 
-    // 8. Submit the pack to real POST /api/presets (client-supplied Author is ignored; server credits generated handle)
-    await dialogAfterReload.getByLabel('Author').fill('FullStackMaker');
+    // 8. Submit the pack to real POST /api/presets (server credits the generated handle automatically)
     await dialogAfterReload.getByLabel('Description').fill('Created by real unmocked E2E test.');
     await dialogAfterReload.getByRole('button', { name: 'Submit' }).click();
     await expect(dialogAfterReload).toHaveCount(0);
@@ -92,13 +93,12 @@ test.describe('Full-stack Auth & Community Library (unmocked /api)', () => {
     const createdCard = packs.locator('article').filter({ hasText: new RegExp(tag, 'i') });
     await expect(createdCard).toHaveCount(1);
     await expect(createdCard).toContainText(new RegExp(`by\\s+${generatedHandle}`, 'i'));
-    await expect(createdCard).not.toContainText(/fullstackmaker/i);
 
-    // 10. Re-opening Submit to library keeps the server-generated displayName, and Sign out revokes cookie
+    // 10. Re-opening Submit to library keeps displaying the generated handle, and Sign out revokes cookie
     await nav(page, 'EDITOR');
     await page.getByRole('button', { name: 'Submit to library' }).click();
     const dialogBeforeLogout = page.getByTestId('submit-pack-dialog');
-    await expect(dialogBeforeLogout.getByLabel('Author')).toHaveValue(generatedHandle);
+    await expect(dialogBeforeLogout.getByTestId('auth-username')).toContainText(generatedHandle);
     await dialogBeforeLogout.getByRole('button', { name: 'Sign out' }).click();
     await expect(dialogBeforeLogout.getByTestId('auth-step-email')).toBeVisible();
 

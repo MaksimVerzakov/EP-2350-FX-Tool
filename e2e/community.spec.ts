@@ -118,7 +118,7 @@ async function mockLibrary(
       currentUser = opts.verifiedUser ?? {
         id: 'usr_tess',
         email: payload.email || 'tess@example.com',
-        displayName: 'Tess'
+        displayName: 'Warm-Tape-4821'
       };
       return json(route, 200, { ok: true, user: currentUser });
     }
@@ -224,7 +224,7 @@ test.describe('Community packs in the Library', () => {
 });
 
 test.describe('Submit to library', () => {
-  const signedInUser: MockAuthUser = { id: 'usr_tess', email: 'tess@example.com', displayName: '' };
+  const signedInUser: MockAuthUser = { id: 'usr_tess', email: 'tess@example.com', displayName: 'Warm-Tape-4821' };
 
   const openDialog = async (page: Page) => {
     await page.goto('/');
@@ -259,9 +259,10 @@ test.describe('Submit to library', () => {
     await dialog.getByLabel('6-digit code').fill('482 910');
     await dialog.getByRole('button', { name: 'Verify' }).click();
 
-    // Transitions immediately to submit form with signed-in bar and remembered Author
+    // Transitions immediately to submit form with signed-in bar showing the auto-generated username (no Author input)
     await expect(dialog.getByTestId('auth-signed-in-bar')).toContainText('tess@example.com');
-    await expect(dialog.getByLabel('Author')).toHaveValue('Tess');
+    await expect(dialog.getByTestId('auth-username')).toContainText('Warm-Tape-4821');
+    await expect(dialog.getByLabel('Author')).toHaveCount(0);
     await dialog.getByRole('button', { name: 'Submit' }).click();
 
     await expect(dialog).toHaveCount(0);
@@ -297,7 +298,6 @@ test.describe('Submit to library', () => {
     });
     const dialog = await openDialog(page);
     await dialog.getByLabel('Name').fill('Custom Title');
-    await dialog.getByLabel('Author').fill('Custom Author');
     await dialog.getByLabel('Description').fill('Keep this text.');
     await dialog.getByRole('button', { name: 'Submit' }).click();
 
@@ -311,7 +311,6 @@ test.describe('Submit to library', () => {
     await dialog.getByRole('button', { name: 'Verify' }).click();
 
     await expect(dialog.getByLabel('Name')).toHaveValue('Custom Title');
-    await expect(dialog.getByLabel('Author')).toHaveValue('Custom Author');
     await expect(dialog.getByLabel('Description')).toHaveValue('Keep this text.');
 
     await dialog.getByRole('button', { name: 'Submit' }).click();
@@ -319,9 +318,9 @@ test.describe('Submit to library', () => {
     expect(mock.submits).toHaveLength(2);
     expect(mock.submits[1]).toMatchObject({
       title: 'Custom Title',
-      authorName: 'Custom Author',
       description: 'Keep this text.'
     });
+    expect(mock.submits[1]).not.toHaveProperty('authorName');
   });
 
   test('Turnstile gates Send code, sends token, and returns to step 1 on Resend', async ({ page }) => {
@@ -447,7 +446,8 @@ test.describe('Submit to library', () => {
     const dialog = await openDialog(page);
     await expect(dialog.getByTestId('submit-source')).toContainText('BROKEN RADIO PACK');
     await expect(dialog.getByLabel('Name')).toHaveValue('Broken Radio Pack');
-    await dialog.getByLabel('Author').fill('Tess');
+    await expect(dialog.getByTestId('auth-username')).toContainText('Warm-Tape-4821');
+    await expect(dialog.getByLabel('Author')).toHaveCount(0);
     await dialog.getByLabel('Description').fill('Radio noise for every take.');
     await dialog.getByRole('button', { name: 'Submit' }).click();
 
@@ -455,7 +455,8 @@ test.describe('Submit to library', () => {
     await expect(page.getByTestId('toast')).toContainText(/submitted to the library/i);
     expect(mock.submits).toHaveLength(1);
     const sent = mock.submits[0];
-    expect(sent).toMatchObject({ title: 'Broken Radio Pack', authorName: 'Tess', description: 'Radio noise for every take.' });
+    expect(sent).toMatchObject({ title: 'Broken Radio Pack', description: 'Radio noise for every take.' });
+    expect(sent).not.toHaveProperty('authorName');
     expect(JSON.parse(sent.configJson as string).name).toBe('BROKEN RADIO PACK');
   });
 

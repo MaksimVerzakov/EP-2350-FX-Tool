@@ -115,4 +115,53 @@ describe('SubmitPackDialog', () => {
     await user.type(codeInput, '123-456');
     expect(verifyBtn).toBeEnabled();
   });
+
+  it('shows the auto-generated username in the signed-in bar without a manual Author input', async () => {
+    const user = userEvent.setup();
+    const submittedPayloads: Array<Record<string, unknown>> = [];
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
+      const url = String(input);
+      if (url.endsWith('/api/config')) {
+        return new Response(
+          JSON.stringify({
+            turnstileSiteKey: null,
+            requiresTurnstile: false,
+            requiresTurnstileForSubmit: false,
+            authConfigured: true
+          }),
+          { status: 200, headers: { 'Content-Type': 'application/json' } }
+        );
+      }
+      if (url.endsWith('/api/auth/me')) {
+        return new Response(
+          JSON.stringify({
+            authenticated: true,
+            user: { id: 'usr_1', email: 'maker@example.com', displayName: 'Warm-Tape-4821' }
+          }),
+          { status: 200, headers: { 'Content-Type': 'application/json' } }
+        );
+      }
+      if (url.endsWith('/api/presets') && init?.method === 'POST') {
+        submittedPayloads.push(JSON.parse(String(init.body)));
+        return new Response(JSON.stringify({ id: 'pack-123', title: 'Dub Echo Pack' }), {
+          status: 201,
+          headers: { 'Content-Type': 'application/json' }
+        });
+      }
+      return new Response(JSON.stringify({ ok: false }), { status: 404 });
+    });
+
+    const onSubmitted = vi.fn();
+    render(<SubmitPackDialog {...baseProps} onSubmitted={onSubmitted} />);
+
+    const usernameEl = await screen.findByTestId('auth-username');
+    expect(usernameEl).toHaveTextContent(/posting as\s+warm-tape-4821/i);
+    expect(screen.getByTestId('auth-signed-in-bar')).toHaveTextContent('maker@example.com');
+    expect(screen.queryByLabelText(/author/i)).not.toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: 'Submit' }));
+    expect(onSubmitted).toHaveBeenCalledWith('Dub Echo Pack', '/packs/pack-123');
+    expect(submittedPayloads).toHaveLength(1);
+    expect(submittedPayloads[0]).not.toHaveProperty('authorName');
+  });
 });

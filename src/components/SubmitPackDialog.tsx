@@ -48,8 +48,6 @@ export const SubmitPackDialog: React.FC<SubmitPackDialogProps> = ({
   onSubmitted
 }) => {
   const [title, setTitle] = useState(() => toTitle(packName));
-  const [author, setAuthor] = useState('');
-  const [authorTouched, setAuthorTouched] = useState(false);
   const [description, setDescription] = useState('');
   const [config, setConfig] = useState<LibrarySubmitConfig | null>(null);
   const [configError, setConfigError] = useState('');
@@ -80,7 +78,6 @@ export const SubmitPackDialog: React.FC<SubmitPackDialogProps> = ({
         if (me) {
           setUser(me);
           setAuthState('signed_in');
-          if (!authorTouched && me.displayName) setAuthor(me.displayName);
         } else {
           setAuthState('signed_out');
         }
@@ -106,9 +103,6 @@ export const SubmitPackDialog: React.FC<SubmitPackDialogProps> = ({
     setAuthNotice('');
     setAuthState('signed_in');
     setOutcome({ kind: 'idle' });
-    if (!authorTouched && signedInUser.displayName) {
-      setAuthor(signedInUser.displayName);
-    }
   };
 
   const handleSignOut = async () => {
@@ -237,7 +231,6 @@ export const SubmitPackDialog: React.FC<SubmitPackDialogProps> = ({
     const result = await submitCommunityPack(apiBase, {
       title: title.trim(),
       description: description.trim() || undefined,
-      authorName: author.trim() || undefined,
       configJson,
       turnstileToken: token || undefined
     });
@@ -280,9 +273,22 @@ export const SubmitPackDialog: React.FC<SubmitPackDialogProps> = ({
         data-testid="auth-signed-in-bar"
         className="flex items-center justify-between gap-2 px-2.5 py-2 border border-te-rule bg-te-surface"
       >
-        <span className={`${TEXT_META} truncate`}>
-          Signed in as <strong className="text-te-ink normal-case">{user.email}</strong>
-        </span>
+        <div className="min-w-0 flex flex-col gap-0.5">
+          {user.displayName && (
+            <span data-testid="auth-username" className={`${TEXT_META} truncate`}>
+              Posting as <strong className="text-te-ink normal-case">{user.displayName}</strong>
+            </span>
+          )}
+          <span className={`${TEXT_META} truncate`}>
+            {user.displayName ? (
+              <span className="normal-case">{user.email}</span>
+            ) : (
+              <>
+                Signed in as <strong className="text-te-ink normal-case">{user.email}</strong>
+              </>
+            )}
+          </span>
+        </div>
         <Button onClick={() => void handleSignOut()} disabled={signingOut} className="h-[30px] px-3 shrink-0">
           {signingOut ? 'Signing out…' : 'Sign out'}
         </Button>
@@ -305,16 +311,6 @@ export const SubmitPackDialog: React.FC<SubmitPackDialogProps> = ({
         onChange={(e) => setTitle(e.target.value)}
         maxLength={80}
         required
-      />
-      <TextField
-        label="Author"
-        value={author}
-        onChange={(e) => {
-          setAuthorTouched(true);
-          setAuthor(e.target.value);
-        }}
-        maxLength={40}
-        placeholder="Anonymous"
       />
       <TextArea
         label="Description"
