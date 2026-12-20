@@ -8,7 +8,7 @@ import { generateOfficialSeedSql } from './seed-library-sql.mjs';
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const ROOT_DIR = path.resolve(__dirname, '..');
 
-const MIGRATION_PATH = path.resolve(ROOT_DIR, 'migrations/0001_init.sql');
+const MIGRATIONS_DIR = path.resolve(ROOT_DIR, 'migrations');
 
 /**
  * Local dev middleware that mounts the real community pack API (src/library/api.ts) on `/api/*`,
@@ -25,12 +25,21 @@ export function localLibraryApiPlugin(): Plugin {
       const workerMod = await import(`${pathToFileURL(outFile).href}?t=${Date.now()}`);
       const handleLibraryRequest = workerMod.handleLibraryRequest as (
         request: Request,
-        env?: Record<string, unknown>
+        env?: Record<string, unknown>,
+        options?: {
+          devEmailSink?: (msg: { to: string; code: string }) => void;
+        }
       ) => Promise<Response>;
 
       const sqlite = new DatabaseSync(':memory:');
       sqlite.exec('PRAGMA foreign_keys = ON;');
-      sqlite.exec(fs.readFileSync(MIGRATION_PATH, 'utf8'));
+      const migrationFiles = fs
+        .readdirSync(MIGRATIONS_DIR)
+        .filter((f) => f.endsWith('.sql'))
+        .sort();
+      for (const file of migrationFiles) {
+        sqlite.exec(fs.readFileSync(path.join(MIGRATIONS_DIR, file), 'utf8'));
+      }
       // The official TE packs, seeded exactly as in production (`te-` ids)
       sqlite.exec(generateOfficialSeedSql());
 
@@ -81,7 +90,13 @@ export function localLibraryApiPlugin(): Plugin {
         DB: db,
         FX_TOOL_URL: 'https://ep2350.fans',
         ALLOW_UNVERIFIED_UPLOADS: 'true',
+        ALLOW_DEV_AUTH: 'true',
         USE_HASH_SALT: 'local-dev-salt'
+      };
+      const devOptions = {
+        devEmailSink: (msg: { to: string; code: string }) => {
+          console.log(`\n[ep2350-dev-auth] One-time sign-in code for ${msg.to}: ${msg.code}\n`);
+        }
       };
 
       // The library only takes whole packs; wrap the example community presets in one-preset packs.
@@ -190,9 +205,21 @@ export function localLibraryApiPlugin(): Plugin {
             headers,
             body: chunks.length > 0 ? Buffer.concat(chunks) : undefined
           });
-          const webRes = await handleLibraryRequest(webReq, devEnv);
+          const webRes = await handleLibraryRequest(webReq, devEnv, devOptions);
           res.statusCode = webRes.status;
-          webRes.headers.forEach((value, key) => res.setHeader(key, value));
+          const setCookies =
+            typeof (webRes.headers as Headers & { getSetCookie?: () => string[] }).getSetCookie === 'function'
+              ? (webRes.headers as Headers & { getSetCookie: () => string[] }).getSetCookie()
+              : [];
+          webRes.headers.forEach((value, key) => {
+            if (key.toLowerCase() !== 'set-cookie') res.setHeader(key, value);
+          });
+          if (setCookies.length > 0) {
+            res.setHeader('Set-Cookie', setCookies);
+          } else {
+            const singleCookie = webRes.headers.get('set-cookie');
+            if (singleCookie) res.setHeader('Set-Cookie', singleCookie);
+          }
           const buf = Buffer.from(await webRes.arrayBuffer());
           res.end(buf);
         } catch (err) {
