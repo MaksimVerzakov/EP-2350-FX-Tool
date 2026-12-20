@@ -227,9 +227,12 @@ export function buildClearSessionCookie(options: { secure: boolean }): string {
 
 /**
  * CSRF guard for cookie-authenticated mutating endpoints.
- * When an Origin header is present, it must match the request's own origin.
+ * Rejects Fetch Metadata `Sec-Fetch-Site: cross-site` and any mismatched `Origin` header.
  */
 export function isAllowedSameOrigin(request: Request): boolean {
+  const fetchSite = (request.headers.get('Sec-Fetch-Site') || '').trim().toLowerCase();
+  if (fetchSite === 'cross-site') return false;
+
   const originHeader = request.headers.get('Origin');
   if (!originHeader) return true;
   try {
@@ -392,15 +395,37 @@ export async function verifyOtpChallenge(
     };
   }
 
-  if (Number(row.attempts) >= OTP_MAX_ATTEMPTS) {
-    await db
-      .prepare('UPDATE auth_otps SET consumed_at = ? WHERE id = ? AND consumed_at IS NULL')
-      .bind(nowMs, row.id)
-      .run();
+  // Atomically claim one attempt slot before comparing hashes so concurrent bursts
+  // can never execute more than OTP_MAX_ATTEMPTS checks against a single challenge.
+  const claimResult = await db
+    .prepare(
+      `UPDATE auth_otps
+       SET attempts = attempts + 1
+       WHERE id = ? AND consumed_at IS NULL AND expires_at > ? AND attempts < ?`
+    )
+    .bind(row.id, nowMs, OTP_MAX_ATTEMPTS)
+    .run();
+
+  if ((claimResult.meta?.changes ?? 0) === 0) {
+    const latest = await db
+      .prepare('SELECT attempts, expires_at, consumed_at FROM auth_otps WHERE id = ?')
+      .bind(row.id)
+      .first<{ attempts: number; expires_at: number; consumed_at: number | null }>();
+    if (latest && Number(latest.attempts) >= OTP_MAX_ATTEMPTS && Number(latest.expires_at) > nowMs) {
+      await db
+        .prepare('UPDATE auth_otps SET consumed_at = ? WHERE id = ? AND consumed_at IS NULL')
+        .bind(nowMs, row.id)
+        .run();
+      return {
+        ok: false,
+        reason: 'too_many_attempts',
+        error: 'Too many failed attempts. Request a new code.'
+      };
+    }
     return {
       ok: false,
-      reason: 'too_many_attempts',
-      error: 'Too many failed attempts. Request a new code.'
+      reason: 'invalid_or_expired',
+      error: 'Invalid or expired code. Request a new code and try again.'
     };
   }
 
@@ -408,14 +433,16 @@ export async function verifyOtpChallenge(
   const matches = timingSafeEqualStrings(expectedHash, row.code_hash);
 
   if (!matches) {
-    const nextAttempts = Number(row.attempts) + 1;
-    const exhausted = nextAttempts >= OTP_MAX_ATTEMPTS;
-    await db
-      .prepare('UPDATE auth_otps SET attempts = ?, consumed_at = ? WHERE id = ?')
-      .bind(nextAttempts, exhausted ? nowMs : null, row.id)
-      .run();
-
+    const updatedAttempts = await db
+      .prepare('SELECT attempts FROM auth_otps WHERE id = ?')
+      .bind(row.id)
+      .first<{ attempts: number }>();
+    const exhausted = Number(updatedAttempts?.attempts ?? Number(row.attempts) + 1) >= OTP_MAX_ATTEMPTS;
     if (exhausted) {
+      await db
+        .prepare('UPDATE auth_otps SET consumed_at = ? WHERE id = ? AND consumed_at IS NULL')
+        .bind(nowMs, row.id)
+        .run();
       return {
         ok: false,
         reason: 'too_many_attempts',

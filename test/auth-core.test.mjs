@@ -134,6 +134,15 @@ const emailMod = await import(`${pathToFileURL(emailOut).href}?t=${Date.now()}`)
     auth.isAllowedSameOrigin(new Request('https://ep2350.fans/api/presets', { headers: { Origin: 'https://evil.example' } })),
     false
   );
+  assert.strictEqual(
+    auth.isAllowedSameOrigin(new Request('https://ep2350.fans/api/presets', { headers: { 'Sec-Fetch-Site': 'cross-site' } })),
+    false,
+    'Sec-Fetch-Site: cross-site must be rejected even without Origin header'
+  );
+  assert.strictEqual(
+    auth.isAllowedSameOrigin(new Request('https://ep2350.fans/api/presets', { headers: { 'Sec-Fetch-Site': 'same-origin' } })),
+    true
+  );
   assert.strictEqual(auth.isAllowedSameOrigin(new Request('https://ep2350.fans/api/presets')), true);
   console.log('✓ 2. Session cookies & same-origin CSRF checks verified');
 }
@@ -169,6 +178,17 @@ const emailMod = await import(`${pathToFileURL(emailOut).href}?t=${Date.now()}`)
 
   const afterLockout = await auth.verifyOtpChallenge(db, secret, 'alice@example.com', otp2.code, t0 + 77_000);
   assert.strictEqual(afterLockout.ok, false, 'Real code must fail after 5 wrong attempts');
+
+  // 4 wrong attempts followed by the valid code on the 5th attempt must still succeed
+  const otpFifth = await auth.issueOtpChallenge(db, secret, 'fifth@example.com', ipHash, t0 + 80_000);
+  const wrongFifth = otpFifth.code === '111111' ? '222222' : '111111';
+  for (let attempt = 1; attempt <= 4; attempt++) {
+    const r = await auth.verifyOtpChallenge(db, secret, 'fifth@example.com', wrongFifth, t0 + 81_000);
+    assert.strictEqual(r.ok, false);
+  }
+  const fifthOk = await auth.verifyOtpChallenge(db, secret, 'fifth@example.com', otpFifth.code, t0 + 82_000);
+  assert.strictEqual(fifthOk.ok, true, '5th attempt with the correct code must still succeed');
+  await auth.revokeSession(db, secret, fifthOk.sessionToken);
 
   // Expired OTP is rejected
   const otpExpired = await auth.issueOtpChallenge(db, secret, 'bob@example.com', ipHash, t0);

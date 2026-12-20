@@ -53,9 +53,25 @@ function readPresets(config: Record<string, unknown>): PackPreset[] {
     }));
 }
 
-/** Replaces one tag or attribute in the app shell; a missing one is skipped, not fatal. */
+/**
+ * Replaces one tag in the app shell using a function replacer so `$` sequences
+ * (`$1`, `$'`, `` $` ``, `$&`) in user-controlled strings are never expanded.
+ */
 function swap(html: string, pattern: RegExp, replacement: string): string {
-  return pattern.test(html) ? html.replace(pattern, replacement) : html;
+  return pattern.test(html) ? html.replace(pattern, () => replacement) : html;
+}
+
+/** Replaces an attribute value captured between open/close groups without `$` expansion. */
+function swapAttr(html: string, pattern: RegExp, value: string): string {
+  return pattern.test(html) ? html.replace(pattern, (_match, open: string, close: string) => `${open}${value}${close}`) : html;
+}
+
+function serializeJsonLd(data: unknown): string {
+  return JSON.stringify(data)
+    .replace(/</g, '\\u003c')
+    .replace(/-->/g, '--\\u003e')
+    .replace(/\u2028/g, '\\u2028')
+    .replace(/\u2029/g, '\\u2029');
 }
 
 function withHead(
@@ -65,23 +81,24 @@ function withHead(
 ): string {
   const t = escapeHtml(head.title);
   const d = escapeHtml(head.description);
+  const u = escapeHtml(head.url);
   let html = shell;
   // The shell's asset paths are relative ("./assets/…"); /packs/<id> is one level down.
-  html = html.replace(/<head>/i, '<head>\n    <base href="/" />');
+  html = html.replace(/<head>/i, () => '<head>\n    <base href="/" />');
   html = swap(html, /<title>[\s\S]*?<\/title>/, `<title>${t}</title>`);
-  html = swap(html, /(<meta\s+name="description"\s+content=")[^"]*(")/, `$1${d}$2`);
-  html = swap(html, /(<link\s+rel="canonical"\s+href=")[^"]*(")/, `$1${head.url}$2`);
-  html = swap(html, /(<meta\s+property="og:url"\s+content=")[^"]*(")/, `$1${head.url}$2`);
-  html = swap(html, /(<meta\s+property="og:type"\s+content=")[^"]*(")/, `$1article$2`);
-  html = swap(html, /(<meta\s+property="og:title"\s+content=")[^"]*(")/, `$1${t}$2`);
-  html = swap(html, /(<meta\s+property="og:description"\s+content=")[^"]*(")/, `$1${d}$2`);
-  html = swap(html, /(<meta\s+name="twitter:title"\s+content=")[^"]*(")/, `$1${t}$2`);
-  html = swap(html, /(<meta\s+name="twitter:description"\s+content=")[^"]*(")/, `$1${d}$2`);
-  if (head.noindex) html = swap(html, /(<meta\s+name="robots"\s+content=")[^"]*(")/, '$1noindex$2');
+  html = swapAttr(html, /(<meta\s+name="description"\s+content=")[^"]*(")/, d);
+  html = swapAttr(html, /(<link\s+rel="canonical"\s+href=")[^"]*(")/, u);
+  html = swapAttr(html, /(<meta\s+property="og:url"\s+content=")[^"]*(")/, u);
+  html = swapAttr(html, /(<meta\s+property="og:type"\s+content=")[^"]*(")/, 'article');
+  html = swapAttr(html, /(<meta\s+property="og:title"\s+content=")[^"]*(")/, t);
+  html = swapAttr(html, /(<meta\s+property="og:description"\s+content=")[^"]*(")/, d);
+  html = swapAttr(html, /(<meta\s+name="twitter:title"\s+content=")[^"]*(")/, t);
+  html = swapAttr(html, /(<meta\s+name="twitter:description"\s+content=")[^"]*(")/, d);
+  if (head.noindex) html = swapAttr(html, /(<meta\s+name="robots"\s+content=")[^"]*(")/, 'noindex');
   html = swap(
     html,
     /<script type="application\/ld\+json">[\s\S]*?<\/script>/,
-    head.jsonLd ? `<script type="application/ld+json">${JSON.stringify(head.jsonLd).replace(/</g, '\\u003c')}</script>` : ''
+    head.jsonLd ? `<script type="application/ld+json">${serializeJsonLd(head.jsonLd)}</script>` : ''
   );
   html = swap(html, /\s*<noscript>[\s\S]*?<\/noscript>/, '');
   return swap(html, /<div id="root"><\/div>/, `<div id="root">${rootHtml}</div>`);

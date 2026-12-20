@@ -569,6 +569,12 @@ let preset2Id = '';
   assert.strictEqual(searchRes.libraryTotal, 3);
   assert.strictEqual(popular.libraryTotal, 3);
 
+  // Literal SQLite LIKE wildcard (%) must not match all rows
+  const pctSearch = await (
+    await worker.fetch(new Request('https://library.example/api/presets?q=%25'), baseEnv)
+  ).json();
+  assert.strictEqual(pctSearch.total, 0, 'Literal % in q must be escaped in SQLite LIKE');
+
   // Search also matches effect names
   const fxSearch = await (
     await worker.fetch(new Request('https://library.example/api/presets?q=highpass'), baseEnv)
@@ -651,6 +657,27 @@ sqlite.close();
     { DB: authDb, AUTH_SECRET: 'secret-key', RESEND_API_KEY: 're_test', TURNSTILE_SECRET_KEY: 'ts_secret' }
   );
   assert.strictEqual(csrfRes.status, 403, 'Cross-origin Origin must be rejected on auth endpoints');
+
+  // Cross-site Fetch Metadata without Origin header -> 403
+  const fetchSiteRes = await handleLibraryRequest(
+    new Request('https://ep2350.fans/api/auth/logout', {
+      method: 'POST',
+      headers: { 'Sec-Fetch-Site': 'cross-site' }
+    }),
+    { DB: authDb, AUTH_SECRET: 'secret-key' }
+  );
+  assert.strictEqual(fetchSiteRes.status, 403, 'Sec-Fetch-Site: cross-site must be rejected');
+
+  // Non-JSON Content-Type -> 415
+  const textPlainRes = await handleLibraryRequest(
+    new Request('https://ep2350.fans/api/auth/request-code', {
+      method: 'POST',
+      headers: { 'Content-Type': 'text/plain', Origin: 'https://ep2350.fans' },
+      body: JSON.stringify({ email: 'user@example.com' })
+    }),
+    { DB: authDb, AUTH_SECRET: 'secret-key', RESEND_API_KEY: 're_test', ALLOW_UNVERIFIED_UPLOADS: 'true' }
+  );
+  assert.strictEqual(textPlainRes.status, 415, 'Non-JSON Content-Type must return 415');
 
   // Missing Turnstile token -> 403
   const noTurnstileRes = await handleLibraryRequest(
@@ -817,6 +844,8 @@ sqlite.close();
     { now, fetchImpl: mockFetch }
   );
   assert.strictEqual(createRes.status, 201);
+  assert.strictEqual(createRes.headers.get('Access-Control-Allow-Origin'), null, 'Authenticated POST /api/presets must not send ACAO: *');
+  assert.strictEqual(createRes.headers.get('Cache-Control'), 'no-store');
   const createdPack = await createRes.json();
   const storedRow = authSqlite.prepare('SELECT user_id FROM presets WHERE id = ?').get(createdPack.id);
   assert.strictEqual(storedRow.user_id, verifyBody.user.id, 'Authenticated upload must store user_id');

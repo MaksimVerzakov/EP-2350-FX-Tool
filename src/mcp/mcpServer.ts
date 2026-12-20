@@ -21,6 +21,7 @@ import { formatResult, validateText } from '../validation/validateText';
 export const MCP_PATH = '/mcp';
 export const SUPPORTED_PROTOCOL_VERSIONS = ['2025-11-25', '2025-06-18', '2025-03-26', '2024-11-05'];
 const MAX_REQUEST_BYTES = 1024 * 1024;
+const MAX_BATCH_MESSAGES = 20;
 
 const EXAMPLE_PACKS: Record<string, string> = {
   broken_radio: brokenRadioRaw,
@@ -263,6 +264,37 @@ function safeLog(opts: McpOptions, entry: McpLogEntry) {
   }
 }
 
+async function readBoundedText(
+  request: Request,
+  maxBytes: number
+): Promise<{ ok: true; text: string } | { ok: false; status: number; message: string }> {
+  const declared = Number(request.headers.get('content-length'));
+  if (Number.isFinite(declared) && declared > maxBytes) {
+    return { ok: false, status: 413, message: 'Request too large' };
+  }
+  const reader = request.body?.getReader();
+  if (!reader) return { ok: true, text: '' };
+  const chunks: Uint8Array[] = [];
+  let total = 0;
+  while (true) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    total += value.byteLength;
+    if (total > maxBytes) {
+      await reader.cancel();
+      return { ok: false, status: 413, message: 'Request too large' };
+    }
+    chunks.push(value);
+  }
+  const combined = new Uint8Array(total);
+  let offset = 0;
+  for (const chunk of chunks) {
+    combined.set(chunk, offset);
+    offset += chunk.byteLength;
+  }
+  return { ok: true, text: new TextDecoder().decode(combined) };
+}
+
 export async function handleMcpRequest(request: Request, opts: McpOptions): Promise<Response> {
   const started = Date.now();
   const meta: RequestMeta = {
@@ -280,13 +312,17 @@ export async function handleMcpRequest(request: Request, opts: McpOptions): Prom
     return new Response('Method Not Allowed', { status: 405, headers: { Allow: 'POST, OPTIONS', ...CORS_HEADERS } });
   }
 
-  const raw = await request.text();
-  if (raw.length > MAX_REQUEST_BYTES) return reject(413, -32600, 'Request too large');
+  const read = await readBoundedText(request, MAX_REQUEST_BYTES);
+  if (!read.ok) return reject(read.status, -32600, read.message);
   let body: unknown;
   try {
-    body = JSON.parse(raw);
+    body = JSON.parse(read.text);
   } catch {
     return reject(400, -32700, 'Parse error');
+  }
+
+  if (Array.isArray(body) && body.length > MAX_BATCH_MESSAGES) {
+    return reject(400, -32600, `Batch exceeds maximum of ${MAX_BATCH_MESSAGES} messages`);
   }
 
   const messages = (Array.isArray(body) ? body : [body]) as JsonRpcMessage[];

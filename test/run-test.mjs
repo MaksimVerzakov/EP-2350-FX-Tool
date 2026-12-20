@@ -2440,10 +2440,65 @@ console.log('✓ Suite 16: Format guide, build and MCP panel verified');
   const parseLog = mcpLogs[mcpLogs.length - 1];
   assert.deepStrictEqual([parseLog.method, parseLog.status, parseLog.rpcError.code, parseLog.ray, parseLog.userAgent], [null, 400, -32700, 'abc123-AMS', 'ua-test']);
 
-  // Static assets are not logged
+  // Static assets are not logged, and security headers are applied to HTML & API responses
   const assetLogsBefore = mcpLogs.length;
-  await worker.fetch(new Request(`${ORIGIN}/index.html`), env);
+  const htmlAssetRes = await worker.fetch(new Request(`${ORIGIN}/index.html`), {
+    ...env,
+    ASSETS: {
+      fetch: async () =>
+        new Response(
+          '<!doctype html><html><head><title>App</title><meta name="description" content="desc"><script type="application/ld+json">{}</script></head><body><div id="root"></div></body></html>',
+          { headers: { 'Content-Type': 'text/html; charset=utf-8' } }
+        )
+    }
+  });
   assert.strictEqual(mcpLogs.length, assetLogsBefore);
+  assert.strictEqual(htmlAssetRes.headers.get('X-Content-Type-Options'), 'nosniff');
+  assert.strictEqual(htmlAssetRes.headers.get('X-Frame-Options'), 'DENY');
+  assert.ok((htmlAssetRes.headers.get('Content-Security-Policy') || '').includes("frame-ancestors 'none'"));
+
+  // /packs/<id>: user strings containing $2 / $' / $` / $& must never be expanded by String.prototype.replace
+  const dollarTitle = "Price $2 $' $` $& Pack";
+  const dollarDesc = "Desc $2 http-equiv=$2refresh$2 $' $`";
+  const packPageRes = await worker.fetch(new Request(`${ORIGIN}/packs/dollar-test`), {
+    ...env,
+    ASSETS: {
+      fetch: async () =>
+        new Response(
+          '<!doctype html><html><head><title>App</title><meta name="description" content="d"><meta property="og:title" content="t"><meta property="og:description" content="d"><script type="application/ld+json">{}</script></head><body><div id="root"></div></body></html>',
+          { headers: { 'Content-Type': 'text/html; charset=utf-8' } }
+        )
+    },
+    DB: {
+      prepare: () => ({
+        bind: () => ({
+          first: async () => ({
+            id: 'dollar-test',
+            title: dollarTitle,
+            description: dollarDesc,
+            author_name: "Author $' $2",
+            config_json: JSON.stringify({ name: 'DOLLAR', presets: [{ pos: 0, name: 'P1', list: [{ effect: 'SAMPLE' }] }] }),
+            use_count: 1,
+            created_at: 1700000000000
+          })
+        })
+      })
+    }
+  });
+  assert.strictEqual(packPageRes.status, 200);
+  const packHtml = await packPageRes.text();
+  assert.ok(packHtml.includes('content="Desc $2 http-equiv=$2refresh$2 $&#39; $`"'), 'Meta description must keep literal $ sequences without breaking attribute quotes');
+  assert.strictEqual((packHtml.match(/<\/html>/g) || []).length, 1, 'Document must not be duplicated via $\' expansion');
+
+  // /mcp: oversized batch (>20) and declared Content-Length (>1MB) are rejected cleanly
+  const bigBatch = Array.from({ length: 21 }, (_, i) => ({ jsonrpc: '2.0', id: i + 1, method: 'ping' }));
+  const batchErr = await worker.fetch(new Request(`${ORIGIN}/mcp`, { method: 'POST', body: JSON.stringify(bigBatch) }), env);
+  assert.strictEqual(batchErr.status, 400);
+  const oversizeHdr = await worker.fetch(
+    new Request(`${ORIGIN}/mcp`, { method: 'POST', headers: { 'Content-Length': String(2 * 1024 * 1024) }, body: '{}' }),
+    env
+  );
+  assert.strictEqual(oversizeHdr.status, 413);
 
   const wrangler = fs.readFileSync(path.join(ROOT_DIR, 'wrangler.jsonc'), 'utf8');
   assert.ok(/"observability":\s*\{\s*"enabled":\s*true/.test(wrangler), 'Workers Logs enabled');

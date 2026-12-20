@@ -197,6 +197,11 @@ async function readBoundedJsonBody(
   request: Request,
   maxBytes: number
 ): Promise<{ ok: true; data: Record<string, unknown> } | { ok: false; status: number; error: string }> {
+  const contentType = (request.headers.get('content-type') || '').trim().toLowerCase();
+  if (!contentType.startsWith('application/json')) {
+    return { ok: false, status: 415, error: 'Content-Type must be application/json.' };
+  }
+
   const contentLengthHeader = request.headers.get('content-length');
   if (contentLengthHeader) {
     const declared = Number(contentLengthHeader);
@@ -277,10 +282,11 @@ async function handleListPresets(url: URL, db: D1Database, fxToolBaseUrl: string
   }
 
   if (q) {
-    const likePattern = `%${q.toLowerCase()}%`;
+    const escaped = q.toLowerCase().replace(/[\\%_]/g, (ch) => `\\${ch}`);
+    const likePattern = `%${escaped}%`;
     // Effect names are searchable too, so typing "reverb" finds every patch that uses a reverb.
     whereClauses.push(
-      '(LOWER(title) LIKE ? OR LOWER(description) LIKE ? OR LOWER(author_name) LIKE ? OR LOWER(effects_json) LIKE ?)'
+      "(LOWER(title) LIKE ? ESCAPE '\\' OR LOWER(description) LIKE ? ESCAPE '\\' OR LOWER(author_name) LIKE ? ESCAPE '\\' OR LOWER(effects_json) LIKE ? ESCAPE '\\')"
     );
     params.push(likePattern, likePattern, likePattern, likePattern);
   }
@@ -359,27 +365,26 @@ async function handleCreatePreset(
   options: LibraryApiOptions
 ): Promise<Response> {
   if (!isAllowedSameOrigin(request)) {
-    return jsonResponse({ error: 'Cross-origin authenticated requests are not allowed.' }, 403);
+    return authJsonResponse({ error: 'Cross-origin authenticated requests are not allowed.' }, 403);
   }
 
   const secret = resolveAuthSecret(env);
   if (!secret) {
-    return jsonResponse({ error: 'Authentication is not configured on the server.' }, 503);
+    return authJsonResponse({ error: 'Authentication is not configured on the server.' }, 503);
   }
 
   const createdAt = (options.now ? options.now() : new Date()).getTime();
   const sessionUser = await resolveRequestUser(request, env, db, createdAt);
   if (!sessionUser) {
-    return jsonResponse(
+    return authJsonResponse(
       { error: 'Sign in with your email to submit a pack to the community library.' },
-      401,
-      { 'Cache-Control': 'no-store' }
+      401
     );
   }
 
   const parsedBody = await readBoundedJsonBody(request, MAX_UPLOAD_BODY_BYTES);
   if (!parsedBody.ok) {
-    return jsonResponse({ error: parsedBody.error }, parsedBody.status);
+    return authJsonResponse({ error: parsedBody.error }, parsedBody.status);
   }
   const body = parsedBody.data;
 
@@ -389,10 +394,9 @@ async function handleCreatePreset(
     .first<{ total: number }>();
 
   if (Number(recentRow?.total ?? 0) >= MAX_SUBMISSIONS_PER_USER_DAY) {
-    return jsonResponse(
+    return authJsonResponse(
       { error: `Daily submission limit reached (${MAX_SUBMISSIONS_PER_USER_DAY} packs per 24 hours). Please try again tomorrow.` },
-      429,
-      { 'Cache-Control': 'no-store' }
+      429
     );
   }
 
@@ -406,7 +410,7 @@ async function handleCreatePreset(
   );
 
   if (!submission.ok) {
-    return jsonResponse(
+    return authJsonResponse(
       {
         error: submission.error,
         errors: submission.errors || [],
@@ -418,7 +422,7 @@ async function handleCreatePreset(
 
   const title = sanitizeText(body.title, MAX_TITLE_LEN) || submission.suggestedTitle;
   if (!title) {
-    return jsonResponse({ error: 'A pack title is required.' }, 400);
+    return authJsonResponse({ error: 'A pack title is required.' }, 400);
   }
   const description = sanitizeText(body.description, MAX_DESCRIPTION_LEN);
   const explicitAuthor = sanitizeText(body.authorName, MAX_AUTHOR_LEN);
@@ -430,7 +434,7 @@ async function handleCreatePreset(
     .first<{ id: string; title: string }>();
 
   if (existing) {
-    return jsonResponse(
+    return authJsonResponse(
       {
         error: 'This pack is already in the library.',
         existingId: existing.id,
@@ -482,7 +486,7 @@ async function handleCreatePreset(
     effects: submission.effects
   });
 
-  return jsonResponse(
+  return authJsonResponse(
     {
       id,
       type: submission.type,
