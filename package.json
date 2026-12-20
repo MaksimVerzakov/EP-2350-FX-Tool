@@ -11,6 +11,7 @@
     "test": "node test/run-test.mjs",
     "test:library": "node --no-warnings test/library-api.test.mjs && node --no-warnings test/auth-core.test.mjs",
     "test:e2e": "playwright test",
+    "smoke:live": "node scripts/smoke-live.mjs",
     "version:patch": "npm version patch --no-git-tag-version",
     "version:minor": "npm version minor --no-git-tag-version",
     "version:major": "npm version major --no-git-tag-version",

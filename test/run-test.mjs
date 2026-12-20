@@ -2380,8 +2380,26 @@ console.log('✓ Suite 16: Format guide, build and MCP panel verified');
   assert.ok(wrangler.includes('"main": "dist/_worker.js"'));
   assert.ok(wrangler.includes('"run_worker_first": ["/mcp", "/mcp/*", "/api", "/api/*", "/packs/*", "/sitemap.xml"]'));
   assert.ok(wrangler.includes('"binding": "DB"') && wrangler.includes('"database_id": "13ff380e-fa6c-449e-827b-d322e90b972b"'), 'The Worker must bind the pack library D1 database');
-  assert.ok(wrangler.includes('"migrations_dir": "migrations"') && fs.existsSync(path.join(ROOT_DIR, 'migrations/0001_init.sql')), 'D1 migrations live in migrations/');
-  assert.ok(!/TURNSTILE_SECRET_KEY"\s*:/.test(wrangler), 'The Turnstile secret must be a Worker secret, not a var');
+  assert.ok(
+    wrangler.includes('"migrations_dir": "migrations"') &&
+      fs.existsSync(path.join(ROOT_DIR, 'migrations/0001_init.sql')) &&
+      fs.existsSync(path.join(ROOT_DIR, 'migrations/0002_auth.sql')),
+    'D1 migrations (0001_init.sql, 0002_auth.sql) live in migrations/'
+  );
+  for (const secretName of ['TURNSTILE_SECRET_KEY', 'AUTH_SECRET', 'RESEND_API_KEY']) {
+    assert.ok(
+      !new RegExp(`"${secretName}"\\s*:`).test(wrangler),
+      `${secretName} must be a Worker secret, not a plaintext var in wrangler.jsonc`
+    );
+  }
+  const staticHeaders = fs.readFileSync(path.join(ROOT_DIR, 'public/_headers'), 'utf8');
+  assert.ok(
+    staticHeaders.includes('X-Content-Type-Options: nosniff') &&
+      staticHeaders.includes('X-Frame-Options: DENY') &&
+      staticHeaders.includes("Content-Security-Policy:") &&
+      staticHeaders.includes("frame-ancestors 'none'"),
+    'public/_headers must set security headers for static HTML assets that bypass _worker.js'
+  );
   const { buildWorker } = await import(pathToFileURL(path.join(ROOT_DIR, 'scripts/build-worker.mjs')).href);
   const builtDir = path.join(mcpDir, 'dist');
   await buildWorker(builtDir);
