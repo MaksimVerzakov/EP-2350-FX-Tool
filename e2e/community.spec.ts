@@ -33,6 +33,9 @@ interface LibraryMock {
   listQueries: URLSearchParams[];
   uses: string[];
   submits: Record<string, unknown>[];
+  updates: Array<{ id: string; body: Record<string, unknown> }>;
+  deletes: string[];
+  mineCalls: number;
   authMeCalls: number;
   codeRequests: Record<string, unknown>[];
   codeVerifies: Record<string, unknown>[];
@@ -74,12 +77,17 @@ async function mockLibrary(
     listQueries: [],
     uses: [],
     submits: [],
+    updates: [],
+    deletes: [],
+    mineCalls: 0,
     authMeCalls: 0,
     codeRequests: [],
     codeVerifies: [],
     logouts: 0
   };
   let currentUser: MockAuthUser | null = opts.initialUser ?? null;
+  let nightBusEntry = entry('night-bus', 'Night Bus', communityPack);
+  let nightBusDeleted = false;
   let requestCodeIndex = 0;
   let submitIndex = 0;
   const validCode = opts.validCode ?? '482910';
@@ -135,13 +143,39 @@ async function mockLibrary(
       mock.listQueries.push(url.searchParams);
       if (opts.failList) return json(route, 500, { error: 'Library is down' });
       const q = (url.searchParams.get('q') || '').toLowerCase();
-      const items = [entry('te-dub-pack', 'Dub Sound System Pack', { name: 'DUB PACK', presets: communityPack.presets }), entry('night-bus', 'Night Bus', communityPack)];
+      const items = [
+        entry('te-dub-pack', 'Dub Sound System Pack', { name: 'DUB PACK', presets: communityPack.presets }),
+        ...(nightBusDeleted ? [] : [nightBusEntry])
+      ];
       const shown = q ? items.filter((i) => i.title.toLowerCase().includes(q)) : items;
-      return json(route, 200, { items: shown, total: shown.length, libraryTotal: 2, limit: 24, offset: 0, sort: 'popular' });
+      return json(route, 200, { items: shown, total: shown.length, libraryTotal: items.length, limit: 24, offset: 0, sort: 'popular' });
+    }
+    if (url.pathname === '/api/presets/mine' && req.method() === 'GET') {
+      mock.mineCalls += 1;
+      if (!currentUser) return json(route, 401, { error: 'Sign in required.' });
+      const mine = nightBusDeleted ? [] : [nightBusEntry];
+      return json(route, 200, { items: mine, total: mine.length });
     }
     const item = /^\/api\/presets\/([\w-]+)$/.exec(url.pathname);
     if (item && req.method() === 'GET') {
-      return item[1] === 'night-bus' ? json(route, 200, entry('night-bus', 'Night Bus', communityPack)) : json(route, 404, { error: 'Preset not found.' });
+      return item[1] === 'night-bus' && !nightBusDeleted ? json(route, 200, nightBusEntry) : json(route, 404, { error: 'Preset not found.' });
+    }
+    if (item && req.method() === 'PUT') {
+      if (!currentUser) return json(route, 401, { error: 'Sign in required.' });
+      const payload = req.postDataJSON() as { title?: string; description?: string };
+      mock.updates.push({ id: item[1], body: payload });
+      nightBusEntry = {
+        ...nightBusEntry,
+        title: payload.title ?? nightBusEntry.title,
+        description: payload.description ?? nightBusEntry.description
+      };
+      return json(route, 200, { ...nightBusEntry, warnings: [] });
+    }
+    if (item && req.method() === 'DELETE') {
+      if (!currentUser) return json(route, 401, { error: 'Sign in required.' });
+      mock.deletes.push(item[1]);
+      if (item[1] === 'night-bus') nightBusDeleted = true;
+      return json(route, 200, { ok: true, id: item[1] });
     }
     if (url.pathname === '/api/presets' && req.method() === 'POST') {
       mock.submits.push(req.postDataJSON());
@@ -236,9 +270,10 @@ test.describe('Submit to library', () => {
   test('signed-out user completes passwordless email OTP sign-in and submits', async ({ page }) => {
     const mock = await mockLibrary(page, { initialUser: null });
     await page.goto('/');
-    // Login is optional overall: browsing the Library never even hits /api/auth/me
+    // Login is optional overall: browsing the Library never even hits /api/auth/me or /api/presets/mine
     await expect(nightBus(page)).toBeVisible();
     expect(mock.authMeCalls).toBe(0);
+    expect(mock.mineCalls).toBe(0);
 
     await nav(page, 'EDITOR');
     await page.getByRole('button', { name: 'Submit to library' }).click();
@@ -484,5 +519,48 @@ test.describe('Submit to library', () => {
     await dialog.getByRole('button', { name: 'Submit' }).click();
     await expect(dialog.getByRole('alert')).toContainText('This pack has problems.');
     await expect(dialog.getByRole('alert')).toContainText('Preset 2 has no effects. Add one.');
+  });
+
+  test('manage own published packs from the Library: sign in via My packs, edit, delete, and sign out', async ({ page }) => {
+    const mock = await mockLibrary(page, { initialUser: null });
+    await page.goto('/');
+    await expect(nightBus(page)).toBeVisible();
+    // Anonymous browsing makes zero auth calls and hides Edit/Delete on community cards
+    expect(mock.authMeCalls).toBe(0);
+    expect(mock.mineCalls).toBe(0);
+    await expect(nightBus(page).getByRole('button', { name: 'Edit Night Bus' })).toHaveCount(0);
+
+    // Click My packs -> sign in with OTP
+    await page.getByRole('button', { name: 'My packs' }).click();
+    const authDialog = page.getByTestId('submit-pack-dialog');
+    await authDialog.getByLabel('Email').fill('tess@example.com');
+    await authDialog.getByRole('button', { name: 'Send code' }).click();
+    await authDialog.getByLabel('6-digit code').fill('482910');
+    await authDialog.getByRole('button', { name: 'Verify' }).click();
+    await expect(authDialog).toHaveCount(0);
+
+    // Owned card now shows YOURS badge + Edit & Delete buttons
+    await expect(nightBus(page)).toContainText(/yours/i);
+    await nightBus(page).getByRole('button', { name: 'Edit Night Bus' }).click();
+    const editDialog = page.getByTestId('edit-community-pack-dialog');
+    await editDialog.getByLabel('Name').fill('Night Bus Remix');
+    await editDialog.getByLabel('Description').fill('Freshly tweaked delays.');
+    await editDialog.getByRole('button', { name: 'Save changes' }).click();
+    await expect(editDialog).toHaveCount(0);
+    expect(mock.updates).toEqual([
+      { id: 'night-bus', body: { title: 'Night Bus Remix', description: 'Freshly tweaked delays.' } }
+    ]);
+
+    const renamedCard = packs(page).locator('article').filter({ hasText: 'Night Bus Remix' });
+    await expect(renamedCard).toBeVisible();
+    await renamedCard.getByRole('button', { name: 'Delete Night Bus Remix' }).click();
+    await renamedCard.getByRole('button', { name: 'Confirm delete Night Bus Remix' }).click();
+    await expect(renamedCard).toHaveCount(0);
+    expect(mock.deletes).toEqual(['night-bus']);
+
+    // Sign out from Library header restores My packs button
+    await page.getByRole('button', { name: 'Sign out' }).click();
+    await expect(page.getByRole('button', { name: 'My packs' })).toBeVisible();
+    expect(mock.logouts).toBe(1);
   });
 });

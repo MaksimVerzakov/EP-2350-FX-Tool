@@ -55,6 +55,18 @@ export function useCommunityPacks(baseUrl: string) {
     }
   }, [baseUrl, debouncedQuery, sort, items.length]);
 
+  const updateItem = useCallback((updated: CommunityPack) => {
+    setItems((prev) => prev.map((item) => (item.id === updated.id ? updated : item)));
+  }, []);
+
+  const removeItem = useCallback((id: string) => {
+    setItems((prev) => {
+      const existed = prev.some((item) => item.id === id);
+      if (existed) setTotal((t) => Math.max(0, t - 1));
+      return prev.filter((item) => item.id !== id);
+    });
+  }, []);
+
   return {
     query,
     setQuery,
@@ -67,6 +79,8 @@ export function useCommunityPacks(baseUrl: string) {
     hasMore: status === 'ready' && items.length < total,
     loadingMore,
     loadMore,
+    updateItem,
+    removeItem,
     retry: () => setReloadKey((k) => k + 1)
   };
 }

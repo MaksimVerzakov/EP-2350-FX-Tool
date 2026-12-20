@@ -1119,6 +1119,7 @@ export const App: React.FC = () => {
               handleCreateNewPack();
               setView('editor');
             }}
+            onNotify={showToast}
           />
         ) : (
         /* 2. EDITOR / SAMPLES: the mic on the left, the pack's FX chain or its samples on the right */
