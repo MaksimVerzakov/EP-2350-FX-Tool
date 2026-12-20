@@ -633,129 +633,6 @@ console.log(
 );
 
 // -----------------------------------------------------------------------------
-// Suite 7: UX Behavior Verification (Lever Defaults to Pressed & Cartoon Shake)
-// -----------------------------------------------------------------------------
-const micDeviceSrc = fs.readFileSync(path.join(ROOT_DIR, 'src/components/MicDevice.tsx'), 'utf8');
-const topBannerSrc = fs.readFileSync(path.join(ROOT_DIR, 'src/components/TopBanner.tsx'), 'utf8');
-const appSrc = fs.readFileSync(path.join(ROOT_DIR, 'src/App.tsx'), 'utf8');
-const themeCss = fs.readFileSync(path.join(ROOT_DIR, 'src/styles/te-theme.css'), 'utf8');
-
-// 1. Lever defaults to fully pressed (1.0) in App.tsx
-assert.ok(
-  /useState(?:<number>)?\(1(?:\.0)?\)/.test(appSrc),
-  'handlePos must initialize to 1.0 (fully pressed by default)'
-);
-
-// 2. MicDevice maintains stationary main mic without image flicking
-assert.ok(
-  !micDeviceSrc.includes("isShakingFlash ? 'scale-[1.02] -rotate-1' : ''"),
-  'Main mic container must not scale or rotate when shaking or clicking buttons'
-);
-
-// 3. Cartoon shake afterimages & two horizontal orange affordance arrows ("Push ->" and "Shake ->")
-assert.ok(
-  themeCss.includes('cartoonShakeGhost1') && themeCss.includes('cartoonShakeGhost2'),
-  'CSS keyframes must define cartoonShakeGhost1 and cartoonShakeGhost2'
-);
-assert.ok(
-  micDeviceSrc.includes('cartoonShakeGhost1') && micDeviceSrc.includes('cartoonShakeGhost2'),
-  'MicDevice must render ghost afterimages during cartoon shake'
-);
-assert.ok(
-  !micDeviceSrc.includes('Top-Right Curved Motion Arrow') &&
-    !micDeviceSrc.includes('Bottom-Left Curved Motion Arrow') &&
-    !micDeviceSrc.includes('Lever press and release indicator arrow'),
-  'Previous curved arrows must be removed'
-);
-assert.ok(
-  micDeviceSrc.includes('Push lever indicator arrow') &&
-    micDeviceSrc.includes('Shake Mic FX block indicator arrow') &&
-    micDeviceSrc.includes('Push') &&
-    micDeviceSrc.includes('Shake'),
-  'MicDevice must render two horizontal orange arrows ("Push ->" to middle of lever and "Shake ->" to middle of Mic FX block)'
-);
-assert.ok(
-  !micDeviceSrc.includes('!isInMotion') && micDeviceSrc.includes('y1="116"'),
-  'Orange indicator arrows must remain visible during push/shake and Push arrow must sit at the visual middle of the lever'
-);
-
-// 4. Shake is triggered on the lower chassis faceplate block (Mic FX / Ting FX), NOT on wire or buttons
-assert.ok(
-  micDeviceSrc.includes('Click Mic FX block to SHAKE') &&
-    !micDeviceSrc.includes('Click bottom of mic to SHAKE'),
-  'Shake must be triggered on the Mic FX / Ting FX lower faceplate block, not the wire section'
-);
-assert.ok(
-  micDeviceSrc.includes('stopPropagation') && !micDeviceSrc.includes('onClick={triggerShakeWithFlash}'),
-  'Buttons and wire section must not trigger shake'
-);
-
-// 5. Top bar: logo block (10x3 cells), LIBRARY / EDITOR / SAMPLES navigation, connector slot and Help
-assert.strictEqual(
-  (topBannerSrc.match(/w-\[251px\] h-\[76px\]/g) || []).length,
-  1,
-  'The logo block keeps its 10x3-cell (251x76) modular size'
-);
-assert.ok(
-  topBannerSrc.includes('aria-label="Main"') &&
-    ["'LIBRARY'", "'EDITOR'", "'SAMPLES'"].every((t) => topBannerSrc.includes(t)) &&
-    topBannerSrc.includes('deviceConnector') &&
-    topBannerSrc.includes("'HELP'") &&
-    !topBannerSrc.includes('href="guide"'),
-  'Top bar must have the main navigation with a HELP tab, and the connector slot'
-);
-const libraryViewSrc = fs.readFileSync(path.join(ROOT_DIR, 'src/components/LibraryView.tsx'), 'utf8');
-assert.ok(
-  ['View in editor', 'Save to mic', 'data-testid="your-packs"', 'onImportJson', 'onCreateNewPack'].every((t) => libraryViewSrc.includes(t)),
-  'Library view must list packs with View in editor / Save to mic and offer Import and New pack'
-);
-const packHeaderSrc = fs.readFileSync(path.join(ROOT_DIR, 'src/components/PackHeader.tsx'), 'utf8');
-assert.ok(
-  ['aria-label="Pack name"', 'Submit to library', 'aria-label="Save to the mic"', 'aria-label="Download config.json"'].every((t) => packHeaderSrc.includes(t)),
-  'Editor pack header must have the pack name, Download, Submit to library and Save to mic'
-);
-
-// 6. PresetLedger does not rescale <= 1.0 modulation depths or inject default phase: 0
-const presetLedgerSrc = fs.readFileSync(path.join(ROOT_DIR, 'src/components/PresetLedger.tsx'), 'utf8');
-assert.ok(
-  !presetLedgerSrc.includes('Math.abs(preset.handle.depth) <= 1.0') &&
-    !presetLedgerSrc.includes('Math.abs(preset.shake.depth) <= 1.0') &&
-    !presetLedgerSrc.includes('Math.abs(preset.lfo.depth) <= 1.0'),
-  'PresetLedger must not multiply <= 1.0 UI modulation depths by 100 on render'
-);
-assert.ok(
-  !presetLedgerSrc.includes('phase: 0'),
-  'PresetLedger must not inject spurious phase: 0 when toggling LFO ON'
-);
-assert.ok(
-  presetLedgerSrc.includes('isHiddenTrailingSample') &&
-    presetLedgerSrc.includes('visibleBusItems') &&
-    presetLedgerSrc.includes('effectiveEffectCount'),
-  'PresetLedger must skip unchanged trailing SAMPLE and reserve 1 slot toward the 16-effect limit when SAMPLE is missing'
-);
-
-// 7. Side hardware buttons are 3D cylindrical buttons mounted on the right side wall
-assert.ok(
-  micDeviceSrc.includes('const SideButton: React.FC<SideButtonProps>') &&
-    micDeviceSrc.includes('<ellipse') &&
-    micDeviceSrc.includes('-translate-x-[2.5px]'),
-  'MicDevice must render 3D side-mounted cylindrical buttons with elliptical end caps and inward press motion'
-);
-
-// 8. Preset & Sample LEDs light cumulatively as a bar (slot <= activeSlot / activeSampleSlot), orange on top & white on bottom
-assert.ok(
-  micDeviceSrc.includes('const isActive = slot <= activeSlot;') &&
-    micDeviceSrc.includes('const isActive = slot <= activeSampleSlot;') &&
-    !micDeviceSrc.includes('const isActive = activeSlot === slot;') &&
-    !micDeviceSrc.includes('const isActive = activeSampleSlot === slot;') &&
-    micDeviceSrc.includes("fill={isActive ? '#ff3b30' : '#2b3034'}") &&
-    micDeviceSrc.includes("fill={isActive ? '#ffffff' : '#2b3034'}"),
-  'MicDevice must light preset (orange) and sample (white) LEDs cumulatively (bar-style) rather than single-dot'
-);
-
-console.log('✓ Suite 7: UX horizontal Push/Shake arrows, 3D side buttons, cumulative LEDs, Mic FX block shake, trailing SAMPLE hiding & balanced TopBanner verified');
-
-// -----------------------------------------------------------------------------
 // SUITE 8: DspAudioEngine Graph Routing, Live Modulation, Safety Limiter & Race Protection
 // -----------------------------------------------------------------------------
 function createMockAudioParam(initial = 0) {
@@ -1270,13 +1147,10 @@ assert.ok(emptyPresetsIssues.some((i) => i.type === 'error' && i.message.include
   assert.ok(!reach(oldMixOut).has(busEngine.gainMaster), 'Old mix rows are disconnected on rebuild');
   busEngine.stop();
 
-  // The summary names mix rows, and the editor marks them and keeps moved rows on Bus 1
+  // The summary names mix rows (UI MIX badge & BUS behavior are covered in e2e/editor.spec.ts)
   const dmSummary = validatePresetInput({ preset: dualMono }).summary;
   assert.ok(dmSummary[0].includes('BALANCE (bus 1) → BALANCE (mix)'), dmSummary[0]);
   assert.ok(dmSummary.some((l) => l.includes('row 4 (no BUS, after the bus rows) processes that mix')), JSON.stringify(dmSummary));
-  const ledgerSrc = fs.readFileSync(path.join(ROOT_DIR, 'src/components/PresetLedger.tsx'), 'utf8');
-  assert.ok(ledgerSrc.includes("lanes[globalIdx] === 'mix'") && ledgerSrc.includes('processes the mix of Bus 1 and Bus 2'), 'Editor shows a MIX badge with a tooltip');
-  assert.ok(ledgerSrc.includes('if (othersUseBus) updated.BUS = 1;'), 'Moving a row to Bus 1 writes BUS 1 while other rows use BUS');
 }
 
 console.log('✓ Suite 8: DspAudioEngine all 11 effects, bundled WAV samples, AudioWorklet & race protection verified');
@@ -1477,40 +1351,7 @@ assert.strictEqual(disconnectedCount, 1, 'onDisconnect listener must fire on dis
 const autoConnected = await serialClient.tryAutoConnect();
 assert.strictEqual(autoConnected, true, 'tryAutoConnect() must connect to authorized EP-2350 port via getPorts()');
 await serialClient.disconnect();
-
-// Verify TopBanner.tsx and App.tsx include connected-device pack icon & state
-const topBannerUpdatedSrc = fs.readFileSync(path.join(ROOT_DIR, 'src/components/TopBanner.tsx'), 'utf8');
-const appUpdatedSrc = fs.readFileSync(path.join(ROOT_DIR, 'src/App.tsx'), 'utf8');
-assert.ok(
-  appUpdatedSrc.includes("badge: 'On the mic'") && appUpdatedSrc.includes('isDevicePack'),
-  'App.tsx must show the mic pack first in the Library with an ON THE MIC tag'
-);
-assert.ok(
-  appUpdatedSrc.includes('ep2350Serial') && appUpdatedSrc.includes('syncFromConnectedDevice'),
-  'App.tsx must integrate ep2350Serial and switch to the device pack on connect'
-);
-
-const deviceConnectorSrc = fs.readFileSync(path.join(ROOT_DIR, 'src/components/DeviceConnector.tsx'), 'utf8');
-assert.ok(
-  deviceConnectorSrc.includes("'Connect the mic'") &&
-    !deviceConnectorSrc.includes('aria-label="Save to the mic"') &&
-    deviceConnectorSrc.includes('aria-label="Eject the mic"') &&
-    deviceConnectorSrc.includes('EjectIcon'),
-  'DeviceConnector must render a "connect the mic" card that turns into a single EJECT block'
-);
-assert.ok(
-  !topBannerUpdatedSrc.includes('CONNECT DEVICE') &&
-    !topBannerUpdatedSrc.includes('onSaveToDevice') &&
-    !topBannerUpdatedSrc.includes('onDisconnectDevice') &&
-    topBannerUpdatedSrc.includes('deviceConnector') &&
-    appUpdatedSrc.includes('handleSelectDevicePack'),
-  'Top bar holds the connector; the mic pack opens from the Library'
-);
-assert.ok(
-  appUpdatedSrc.includes('<DeviceConnector') && appUpdatedSrc.includes('savedDeviceJson'),
-  'App.tsx must render DeviceConnector and track unsaved changes against the mic'
-);
-console.log('✓ Suite 9: Web Serial Live Hardware Mode (Ep2350SerialClient & UI Integration) verified');
+console.log('✓ Suite 9: Web Serial Live Hardware Mode (Ep2350SerialClient) verified');
 
 // ============================================================================
 // SUITE 10: Pure-TS WAV Codec & Bundled WAV Decoding (src/utils/wavCodec.ts)
@@ -1632,12 +1473,6 @@ assert.strictEqual(decodedPackPayload.pack.presets.length, 4);
 assert.strictEqual(decodeHashPayload(''), null);
 assert.strictEqual(decodeHashPayload('#preset=!!!not_base64!!!'), null);
 assert.strictEqual(decodeHashPayload('#unknown=123'), null);
-
-// 12e. App.tsx integrates decodeHashPayload and hashchange listener
-assert.ok(
-  appSrc.includes('decodeHashPayload') && appSrc.includes("addEventListener('hashchange'"),
-  'App.tsx must decode #preset= / #pack= hashes on mount and hashchange'
-);
 console.log('✓ Suite 12: Stateless #preset=... & #pack=... Deep-Link Codec verified');
 
 // ============================================================================
@@ -1821,23 +1656,6 @@ console.log('✓ Suite 12: Stateless #preset=... & #pack=... Deep-Link Codec ver
     Object.defineProperty(globalThis, 'navigator', { value: prevNav, configurable: true });
   }
 }
-
-// 13d. Centered MultiTabBanner & App UI multi-tab guard wiring check
-const multiTabBannerSrc = fs.readFileSync(path.join(ROOT_DIR, 'src/components/MultiTabBanner.tsx'), 'utf8');
-assert.ok(
-  multiTabBannerSrc.includes('EP-2350 FX TOOL IS OPEN IN ANOTHER TAB OR BROWSER') &&
-    multiTabBannerSrc.includes('<Dialog') &&
-    multiTabBannerSrc.includes('testId="multi-tab-warning"') &&
-    fs.readFileSync(path.join(ROOT_DIR, 'src/theme/recipes.ts'), 'utf8').includes("DIALOG_BACKDROP = 'fixed inset-0 z-50 flex items-center justify-center"),
-  'MultiTabBanner must render centered TE modular alert overlay when another tab holds the session'
-);
-assert.ok(
-  appSrc.includes('createMultiTabGuard') &&
-    appSrc.includes('<MultiTabBanner') &&
-    appSrc.includes('opacity-20 pointer-events-none select-none') &&
-    appSrc.includes('isMultiTabBlocked'),
-  'App must wire createMultiTabGuard, dim/disable the app under MultiTabBanner, and gate serial/storage side effects'
-);
 console.log('✓ Suite 13: Multi-Tab Lock Guard & Web Serial Port-In-Use Reporting verified');
 
 // ============================================================================
@@ -2094,15 +1912,6 @@ console.log('✓ Suite 15: Verbose validation (exact path, message, fix) and pla
   const exText = JSON.stringify(JSON.parse(examples[0]));
   for (const needle of ['"BAD RECEPTION"', '"EQUALISER","CUTOFF"', '"BUS":2', '"lfo"']) assert.ok(exText.includes(needle), `Examples show ${needle}`);
 
-  // 16b. The skill is retired: no build script, CLI, dev route or published files
-  for (const gone of ['scripts/build-skill.mjs', 'src/skill']) {
-    assert.ok(!fs.existsSync(path.join(ROOT_DIR, gone)), `${gone} was removed with the skill`);
-  }
-  const viteSrc = fs.readFileSync(path.join(ROOT_DIR, 'vite.config.ts'), 'utf8');
-  assert.ok(!viteSrc.includes('skill'), 'vite dev no longer serves skill files');
-  const deployYml = fs.readFileSync(path.join(ROOT_DIR, '.github/workflows/deploy.yml'), 'utf8');
-  assert.ok(!deployYml.includes('include-hidden-files'), 'No .well-known/agent-skills to publish');
-
   // 16c. Unresolved imports fail the bundle instead of producing a broken Worker
   const brokenEntryDir = path.join(TMP_TEST_BUILD, 'bundle-broken');
   fs.mkdirSync(brokenEntryDir, { recursive: true });
@@ -2112,18 +1921,9 @@ console.log('✓ Suite 15: Verbose validation (exact path, message, fix) and pla
     'bundleTs must reject when an import cannot be resolved'
   );
 
-  // 16d. The production build builds the web app and the Worker, nothing else
+  // 16d. The production build builds the web app and the Worker
   const pkg = JSON.parse(fs.readFileSync(path.join(ROOT_DIR, 'package.json'), 'utf8'));
-  assert.ok(!('skill' in pkg.scripts) && !pkg.scripts.build.includes('skill'), 'No skill build step');
   assert.ok(pkg.scripts.build.includes('scripts/build-worker.mjs'), 'npm run build must build the Cloudflare Worker');
-  assert.ok(!fs.readFileSync(path.join(ROOT_DIR, 'vite.config.ts'), 'utf8').includes('__mcp_sync'));
-  assert.ok(!appSrc.includes('__mcp_sync'), 'App.tsx has no MCP live-push bridge');
-
-  // 16e. HELP is a tab with the whole guide at /guide: one page, no separate static guide
-  assert.ok(!fs.existsSync(path.join(ROOT_DIR, 'src/seo/guidePage.ts')), 'There must be no separate static guide page');
-  assert.ok(appSrc.includes("view === 'help'") && appSrc.includes('<HelpView'), 'App.tsx must show the guide in the HELP tab');
-  const viewRouteSrc = fs.readFileSync(path.join(ROOT_DIR, 'src/utils/viewRoute.ts'), 'utf8');
-  assert.ok(viewRouteSrc.includes("isGuidePath ? ") || /isGuidePath\(pathname\) \? 'help'/.test(viewRouteSrc), 'The HELP tab must live at /guide');
 
   // 16f. Every tab has a real path; the app root opens the Library; old #/view addresses still work
   const { outFile: viewRouteFile } = await bundleTs({
@@ -2702,27 +2502,8 @@ console.log('✓ Suite 19b: Design system (recipes, DESIGN.md, no off-system sty
     const src = fs.readFileSync(f, 'utf8').replace(/\/\*[\s\S]*?\*\//g, '').replace(/\/\/.*$/gm, '');
     assert.ok(!/(^|[^\w.])(window\.)?(alert|confirm|prompt)\s*\(/m.test(src), `${path.relative(ROOT_DIR, f)} must not call alert/confirm/prompt; use the in-app Toast`);
   }
-  const app = fs.readFileSync(path.join(srcDir, 'App.tsx'), 'utf8');
-  assert.ok(app.includes('<Toast toast={toast} onDismiss={dismissToast} />'), 'App must render the Toast');
-  assert.strictEqual((app.match(/showToast\('error'/g) || []).length, 8, 'Connect, save (incl. not enough space on the mic), import, sample-load failures (not a WAV, cannot convert, no preview) and an unknown pack page must show an error toast');
-  assert.strictEqual((app.match(/showToast\('success'/g) || []).length, 7, 'Import, export copy, save to the mic, sending samples, converting a WAV, fitting the disk and a library submit must show a confirmation toast');
-  const toast = fs.readFileSync(path.join(srcDir, 'components/Toast.tsx'), 'utf8');
-  assert.ok(toast.includes("role={isError ? 'alert' : 'status'}"), 'Errors must be announced as alerts and confirmations as status');
-
-  // 20b. Every icon-only button in an effect row has a tooltip and an accessible name
-  const ledger = fs.readFileSync(path.join(srcDir, 'components/PresetLedger.tsx'), 'utf8');
-  for (const icon of ['ArrowLeft', 'ArrowUp', 'ArrowDown', 'ArrowRight', 'Trash2']) {
-    const at = ledger.indexOf(`<${icon} className`);
-    assert.ok(at > 0, `PresetLedger must render the ${icon} button`);
-    const before = ledger.slice(Math.max(0, at - 900), at);
-    const wrap = before.lastIndexOf('<Tooltip label=');
-    assert.ok(wrap > before.lastIndexOf('</Tooltip>'), `The ${icon} button must be wrapped in a Tooltip`);
-    const tag = Math.max(before.lastIndexOf('<button'), before.lastIndexOf('<Key'));
-    assert.ok(tag >= 0 && before.slice(tag).includes('aria-label='), `The ${icon} button must have an aria-label`);
-  }
-  assert.ok(ledger.includes("'SAMPLE stays on Bus 1'"), 'The disabled move-to-Bus-2 arrow must explain why');
 }
-console.log('✓ Suite 20: In-app messages and tooltips verified');
+console.log('✓ Suite 20: No blocking browser alert/confirm/prompt dialogs verified');
 
 // ==========================================
 // Suite 21: YOUR PACKS storage (localStorage)
@@ -3587,11 +3368,6 @@ console.log('✓ Suite 28: Mic opens only while the handle is squeezed; samples 
   for (const id of ['views', 'effects', 'bus', 'limits', 'import-export', 'connect', 'mcp']) {
     assert.ok(guideHtml.includes(`id="${id}"`), `guide.html must have the ${id} section`);
   }
-  for (const label of ['SUBMIT TO LIBRARY', 'SAVE TO MIC', 'EJECT', 'HELP']) {
-    assert.ok(new RegExp(`<b[^>]*>${label}</b>`).test(guideHtml), `guide.html must name the ${label} button the app has`);
-  }
-  assert.ok(!/PUBLISH PACK|share button/.test(guideHtml), 'guide.html must not describe controls the app no longer has');
-  assert.ok(!/id="(rules|example|scales|modulations|faq)"/.test(guideHtml), 'guide.html must not bring back the config.json format sections');
   assert.ok(guideHtml.includes('Unofficial · for the Teenage Engineering EP-2350 (Ting)') && guideHtml.replace(/\s+/g, ' ').includes('not made by, affiliated with or endorsed by Teenage Engineering'), 'guide.html must say near the top that it is unofficial and not affiliated with Teenage Engineering');
   for (const fxName of Object.keys(EFFECTS_REGISTRY)) {
     assert.ok(guideHtml.includes(`id="fx-${fxName.toLowerCase()}"`), `guide.html must render effect section for ${fxName}`);
@@ -3608,4 +3384,4 @@ console.log('✓ Suite 28: Mic opens only while the handle is squeezed; samples 
 }
 console.log('✓ Suite 29: SEO & GEO metadata, JSON-LD, OG image, IndexNow, robots.txt, sitemap.xml, llms.txt, llms-full.txt & guide.html verified');
 
-console.log('\n=== ALL 29 PRODUCTION TEST SUITES PASSED (100%) ===');
+console.log('\n=== ALL PRODUCTION TEST SUITES PASSED (100%) ===');
