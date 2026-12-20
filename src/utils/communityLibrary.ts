@@ -103,13 +103,23 @@ export function recordCommunityUse(baseUrl: string, id: string): void {
 export interface LibrarySubmitConfig {
   turnstileSiteKey: string | null;
   requiresTurnstile: boolean;
+  /** Whether POST /api/presets itself still requires a Turnstile token (false once auth is enforced). */
+  requiresTurnstileForSubmit: boolean;
+  authConfigured: boolean;
 }
 
 export async function fetchLibrarySubmitConfig(baseUrl: string, signal?: AbortSignal): Promise<LibrarySubmitConfig> {
   const res = await fetch(`${baseUrl}/api/config`, { signal });
   if (!res.ok) throw new Error(`The library did not answer (HTTP ${res.status}).`);
   const body = (await res.json()) as Partial<LibrarySubmitConfig>;
-  return { turnstileSiteKey: body.turnstileSiteKey ?? null, requiresTurnstile: !!body.requiresTurnstile };
+  const requiresTurnstile = !!body.requiresTurnstile;
+  return {
+    turnstileSiteKey: body.turnstileSiteKey ?? null,
+    requiresTurnstile,
+    requiresTurnstileForSubmit:
+      typeof body.requiresTurnstileForSubmit === 'boolean' ? body.requiresTurnstileForSubmit : requiresTurnstile,
+    authConfigured: body.authConfigured !== false
+  };
 }
 
 export interface SubmitPackRequest {
@@ -123,6 +133,7 @@ export interface SubmitPackRequest {
 export type SubmitPackResult =
   | { ok: true; id: string; title: string }
   | { ok: false; kind: 'exists'; error: string; existingId: string; existingTitle?: string }
+  | { ok: false; kind: 'unauthorized'; error: string }
   | { ok: false; kind: 'error'; error: string; details: string[] };
 
 export async function submitCommunityPack(baseUrl: string, payload: SubmitPackRequest): Promise<SubmitPackResult> {
@@ -130,6 +141,7 @@ export async function submitCommunityPack(baseUrl: string, payload: SubmitPackRe
   try {
     res = await fetch(`${baseUrl}/api/presets`, {
       method: 'POST',
+      credentials: 'same-origin',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(payload)
     });
@@ -140,6 +152,9 @@ export async function submitCommunityPack(baseUrl: string, payload: SubmitPackRe
   const error = typeof body.error === 'string' ? body.error : `Upload failed (HTTP ${res.status}).`;
   if (res.status === 201 && typeof body.id === 'string') {
     return { ok: true, id: body.id, title: typeof body.title === 'string' ? body.title : payload.title };
+  }
+  if (res.status === 401) {
+    return { ok: false, kind: 'unauthorized', error };
   }
   if (res.status === 409 && typeof body.existingId === 'string') {
     return {

@@ -33,13 +33,43 @@ interface LibraryMock {
   listQueries: URLSearchParams[];
   uses: string[];
   submits: Record<string, unknown>[];
+  authMeCalls: number;
+  codeRequests: Record<string, unknown>[];
+  codeVerifies: Record<string, unknown>[];
+  logouts: number;
+}
+
+interface MockAuthUser {
+  id: string;
+  email: string;
+  displayName: string;
 }
 
 async function mockLibrary(
   page: Page,
-  opts: { failList?: boolean; submitStatus?: number; submitBody?: Record<string, unknown> } = {}
+  opts: {
+    failList?: boolean;
+    submitStatus?: number;
+    submitBody?: Record<string, unknown>;
+    /** Signed-in user at start (defaults to null = signed out). */
+    initialUser?: MockAuthUser | null;
+    /** OTP code accepted by /api/auth/verify-code (default "482910"). */
+    validCode?: string;
+    /** User returned after verifying the OTP code. */
+    verifiedUser?: MockAuthUser;
+  } = {}
 ): Promise<LibraryMock> {
-  const mock: LibraryMock = { listQueries: [], uses: [], submits: [] };
+  const mock: LibraryMock = {
+    listQueries: [],
+    uses: [],
+    submits: [],
+    authMeCalls: 0,
+    codeRequests: [],
+    codeVerifies: [],
+    logouts: 0
+  };
+  let currentUser: MockAuthUser | null = opts.initialUser ?? null;
+  const validCode = opts.validCode ?? '482910';
   const json = (route: Route, status: number, body: unknown) =>
     route.fulfill({ status, contentType: 'application/json', headers: { 'Access-Control-Allow-Origin': '*' }, body: JSON.stringify(body) });
 
@@ -48,7 +78,40 @@ async function mockLibrary(
     const req = route.request();
     const url = new URL(req.url());
     if (req.method() === 'OPTIONS') return json(route, 204, {});
-    if (url.pathname === '/api/config') return json(route, 200, { turnstileSiteKey: null, requiresTurnstile: false });
+    if (url.pathname === '/api/config') {
+      return json(route, 200, {
+        turnstileSiteKey: null,
+        requiresTurnstile: false,
+        requiresTurnstileForSubmit: false,
+        authConfigured: true
+      });
+    }
+    if (url.pathname === '/api/auth/me' && req.method() === 'GET') {
+      mock.authMeCalls += 1;
+      return json(route, 200, currentUser ? { authenticated: true, user: currentUser } : { authenticated: false, user: null });
+    }
+    if (url.pathname === '/api/auth/request-code' && req.method() === 'POST') {
+      mock.codeRequests.push(req.postDataJSON());
+      return json(route, 200, { ok: true, cooldownSeconds: 60, expiresMinutes: 10 });
+    }
+    if (url.pathname === '/api/auth/verify-code' && req.method() === 'POST') {
+      const payload = req.postDataJSON() as { email?: string; code?: string };
+      mock.codeVerifies.push(payload);
+      if (payload.code !== validCode) {
+        return json(route, 401, { error: 'Invalid or expired code. Request a new code and try again.' });
+      }
+      currentUser = opts.verifiedUser ?? {
+        id: 'usr_tess',
+        email: payload.email || 'tess@example.com',
+        displayName: 'Tess'
+      };
+      return json(route, 200, { ok: true, user: currentUser });
+    }
+    if (url.pathname === '/api/auth/logout' && req.method() === 'POST') {
+      mock.logouts += 1;
+      currentUser = null;
+      return json(route, 200, { ok: true });
+    }
     if (url.pathname.endsWith('/use')) {
       mock.uses.push(url.pathname.split('/')[3]);
       return json(route, 200, { counted: true });
@@ -144,6 +207,8 @@ test.describe('Community packs in the Library', () => {
 });
 
 test.describe('Submit to library', () => {
+  const signedInUser: MockAuthUser = { id: 'usr_tess', email: 'tess@example.com', displayName: '' };
+
   const openDialog = async (page: Page) => {
     await page.goto('/');
     await nav(page, 'EDITOR');
@@ -151,8 +216,66 @@ test.describe('Submit to library', () => {
     return page.getByTestId('submit-pack-dialog');
   };
 
+  test('signed-out user completes passwordless email OTP sign-in and submits', async ({ page }) => {
+    const mock = await mockLibrary(page, { initialUser: null });
+    await page.goto('/');
+    // Login is optional overall: browsing the Library never even hits /api/auth/me
+    await expect(nightBus(page)).toBeVisible();
+    expect(mock.authMeCalls).toBe(0);
+
+    await nav(page, 'EDITOR');
+    await page.getByRole('button', { name: 'Submit to library' }).click();
+    const dialog = page.getByTestId('submit-pack-dialog');
+
+    // Step 1: Email entry
+    await expect(dialog.getByTestId('auth-step-email')).toBeVisible();
+    await dialog.getByLabel('Email').fill('tess@example.com');
+    await dialog.getByRole('button', { name: 'Send code' }).click();
+    expect(mock.codeRequests).toEqual([{ email: 'tess@example.com' }]);
+
+    // Step 2: 6-digit OTP verification (wrong code rejected, right code proceeds)
+    await expect(dialog.getByTestId('auth-step-code')).toContainText('tess@example.com');
+    await dialog.getByLabel('6-digit code').fill('000000');
+    await dialog.getByRole('button', { name: 'Verify' }).click();
+    await expect(dialog.getByRole('alert')).toContainText(/invalid or expired code/i);
+
+    await dialog.getByLabel('6-digit code').fill('482 910');
+    await dialog.getByRole('button', { name: 'Verify' }).click();
+
+    // Transitions immediately to submit form with signed-in bar and remembered Author
+    await expect(dialog.getByTestId('auth-signed-in-bar')).toContainText('tess@example.com');
+    await expect(dialog.getByLabel('Author')).toHaveValue('Tess');
+    await dialog.getByRole('button', { name: 'Submit' }).click();
+
+    await expect(dialog).toHaveCount(0);
+    await expect(page.getByTestId('toast')).toContainText(/submitted to the library/i);
+    expect(mock.submits).toHaveLength(1);
+  });
+
+  test('sign out inside the submit dialog returns to email sign-in', async ({ page }) => {
+    const mock = await mockLibrary(page, { initialUser: signedInUser });
+    const dialog = await openDialog(page);
+    await expect(dialog.getByTestId('auth-signed-in-bar')).toContainText('tess@example.com');
+    await dialog.getByRole('button', { name: 'Sign out' }).click();
+    await expect(dialog.getByTestId('auth-step-email')).toBeVisible();
+    expect(mock.logouts).toBe(1);
+  });
+
+  test('expired session (401) returns to sign-in without losing entered form fields', async ({ page }) => {
+    await mockLibrary(page, {
+      initialUser: signedInUser,
+      submitStatus: 401,
+      submitBody: { error: 'Sign in required.' }
+    });
+    const dialog = await openDialog(page);
+    await dialog.getByLabel('Description').fill('Keep this text.');
+    await dialog.getByRole('button', { name: 'Submit' }).click();
+    await expect(dialog.getByTestId('auth-step-email')).toBeVisible();
+    await expect(dialog.getByRole('alert')).toContainText(/session expired/i);
+  });
+
   test('sends the open pack with its details and confirms', async ({ page }) => {
-    const mock = await mockLibrary(page);
+    const mock = await mockLibrary(page, { initialUser: signedInUser });
     const dialog = await openDialog(page);
     await expect(dialog.getByTestId('submit-source')).toContainText('BROKEN RADIO PACK');
     await expect(dialog.getByLabel('Name')).toHaveValue('Broken Radio Pack');
@@ -170,6 +293,7 @@ test.describe('Submit to library', () => {
 
   test('a pack already in the library links to it instead', async ({ page }) => {
     await mockLibrary(page, {
+      initialUser: signedInUser,
       submitStatus: 409,
       submitBody: { error: 'Already there', existingId: 'te-broken-radio', existingTitle: 'Broken Radio Pack' }
     });
@@ -183,6 +307,7 @@ test.describe('Submit to library', () => {
 
   test('validation errors from the library are listed', async ({ page }) => {
     await mockLibrary(page, {
+      initialUser: signedInUser,
       submitStatus: 400,
       submitBody: { error: 'This pack has problems.', errors: [{ message: 'Preset 2 has no effects.', fix: 'Add one.' }] }
     });
