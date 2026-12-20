@@ -1,5 +1,5 @@
 import { test, expect, type Page, type Route } from '@playwright/test';
-import { nav } from './helpers';
+import { installMockSerial, nav } from './helpers';
 
 const communityPack = {
   name: 'NIGHT BUS',
@@ -59,6 +59,15 @@ async function mockLibrary(
     verifiedUser?: MockAuthUser;
     /** Whether /api/config reports authConfigured (defaults to true). */
     authConfigured?: boolean;
+    /** Turnstile config returned by /api/config. */
+    turnstileSiteKey?: string | null;
+    requiresTurnstile?: boolean;
+    /** Cooldown seconds returned by /api/auth/request-code (defaults to 60). */
+    cooldownSeconds?: number;
+    /** Optional sequence of responses for POST /api/auth/request-code. */
+    requestCodeResponses?: Array<{ status: number; body: Record<string, unknown> }>;
+    /** Optional sequence of responses for POST /api/presets. */
+    submitResponses?: Array<{ status: number; body: Record<string, unknown> }>;
   } = {}
 ): Promise<LibraryMock> {
   const mock: LibraryMock = {
@@ -71,6 +80,8 @@ async function mockLibrary(
     logouts: 0
   };
   let currentUser: MockAuthUser | null = opts.initialUser ?? null;
+  let requestCodeIndex = 0;
+  let submitIndex = 0;
   const validCode = opts.validCode ?? '482910';
   const json = (route: Route, status: number, body: unknown) =>
     route.fulfill({ status, contentType: 'application/json', headers: { 'Access-Control-Allow-Origin': '*' }, body: JSON.stringify(body) });
@@ -82,8 +93,8 @@ async function mockLibrary(
     if (req.method() === 'OPTIONS') return json(route, 204, {});
     if (url.pathname === '/api/config') {
       return json(route, 200, {
-        turnstileSiteKey: null,
-        requiresTurnstile: false,
+        turnstileSiteKey: opts.turnstileSiteKey ?? null,
+        requiresTurnstile: opts.requiresTurnstile ?? false,
         requiresTurnstileForSubmit: false,
         authConfigured: opts.authConfigured ?? true
       });
@@ -94,7 +105,9 @@ async function mockLibrary(
     }
     if (url.pathname === '/api/auth/request-code' && req.method() === 'POST') {
       mock.codeRequests.push(req.postDataJSON());
-      return json(route, 200, { ok: true, cooldownSeconds: 60, expiresMinutes: 10 });
+      const scripted = opts.requestCodeResponses?.[requestCodeIndex++];
+      if (scripted) return json(route, scripted.status, scripted.body);
+      return json(route, 200, { ok: true, cooldownSeconds: opts.cooldownSeconds ?? 60, expiresMinutes: 10 });
     }
     if (url.pathname === '/api/auth/verify-code' && req.method() === 'POST') {
       const payload = req.postDataJSON() as { email?: string; code?: string };
@@ -132,6 +145,8 @@ async function mockLibrary(
     }
     if (url.pathname === '/api/presets' && req.method() === 'POST') {
       mock.submits.push(req.postDataJSON());
+      const scripted = opts.submitResponses?.[submitIndex++];
+      if (scripted) return json(route, scripted.status, scripted.body);
       return json(route, opts.submitStatus ?? 201, opts.submitBody ?? { id: 'my-new-pack', title: 'Broken Radio Pack' });
     }
     return json(route, 404, { error: 'not found' });
@@ -273,16 +288,158 @@ test.describe('Submit to library', () => {
   });
 
   test('expired session (401) returns to sign-in without losing entered form fields', async ({ page }) => {
-    await mockLibrary(page, {
+    const mock = await mockLibrary(page, {
       initialUser: signedInUser,
-      submitStatus: 401,
-      submitBody: { error: 'Sign in required.' }
+      submitResponses: [
+        { status: 401, body: { error: 'Sign in required.' } },
+        { status: 201, body: { id: 'kept-pack', title: 'Custom Title' } }
+      ]
     });
     const dialog = await openDialog(page);
+    await dialog.getByLabel('Name').fill('Custom Title');
+    await dialog.getByLabel('Author').fill('Custom Author');
     await dialog.getByLabel('Description').fill('Keep this text.');
     await dialog.getByRole('button', { name: 'Submit' }).click();
+
     await expect(dialog.getByTestId('auth-step-email')).toBeVisible();
     await expect(dialog.getByRole('alert')).toContainText(/session expired/i);
+
+    // Sign back in and confirm all entered form fields survived intact
+    await dialog.getByLabel('Email').fill('tess@example.com');
+    await dialog.getByRole('button', { name: 'Send code' }).click();
+    await dialog.getByLabel('6-digit code').fill('482910');
+    await dialog.getByRole('button', { name: 'Verify' }).click();
+
+    await expect(dialog.getByLabel('Name')).toHaveValue('Custom Title');
+    await expect(dialog.getByLabel('Author')).toHaveValue('Custom Author');
+    await expect(dialog.getByLabel('Description')).toHaveValue('Keep this text.');
+
+    await dialog.getByRole('button', { name: 'Submit' }).click();
+    await expect(dialog).toHaveCount(0);
+    expect(mock.submits).toHaveLength(2);
+    expect(mock.submits[1]).toMatchObject({
+      title: 'Custom Title',
+      authorName: 'Custom Author',
+      description: 'Keep this text.'
+    });
+  });
+
+  test('Turnstile gates Send code, sends token, and returns to step 1 on Resend', async ({ page }) => {
+    await page.addInitScript(() => {
+      let nextId = 1;
+      const callbacks = new Map<string, (token: string) => void>();
+      const w = window as unknown as {
+        turnstile: {
+          render: (el: HTMLElement, opts: { sitekey: string; callback?: (t: string) => void }) => string;
+          remove: (id: string) => void;
+          reset: (id: string) => void;
+        };
+        __emitTurnstileToken: (token: string) => void;
+        __turnstileRenders: string[];
+      };
+      w.__turnstileRenders = [];
+      w.turnstile = {
+        render: (_el, opts) => {
+          const id = `ts-${nextId++}`;
+          w.__turnstileRenders.push(opts.sitekey);
+          if (opts.callback) callbacks.set(id, opts.callback);
+          return id;
+        },
+        remove: (id) => {
+          callbacks.delete(id);
+        },
+        reset: () => {}
+      };
+      w.__emitTurnstileToken = (token) => {
+        const latest = Array.from(callbacks.values()).at(-1);
+        latest?.(token);
+      };
+    });
+
+    const mock = await mockLibrary(page, {
+      initialUser: null,
+      requiresTurnstile: true,
+      turnstileSiteKey: '0x4TEST_SITE_KEY',
+      cooldownSeconds: 0
+    });
+
+    const dialog = await openDialog(page);
+    await dialog.getByLabel('Email').fill('tess@example.com');
+    const sendBtn = dialog.getByRole('button', { name: 'Send code' });
+
+    // Disabled until Turnstile emits a token
+    await expect(sendBtn).toBeDisabled();
+    await expect.poll(() => page.evaluate(() => (window as unknown as { __turnstileRenders: string[] }).__turnstileRenders)).toEqual([
+      '0x4TEST_SITE_KEY'
+    ]);
+
+    await page.evaluate(() => (window as unknown as { __emitTurnstileToken: (t: string) => void }).__emitTurnstileToken('ts-tok-1'));
+    await expect(sendBtn).toBeEnabled();
+    await sendBtn.click();
+
+    expect(mock.codeRequests).toEqual([{ email: 'tess@example.com', turnstileToken: 'ts-tok-1' }]);
+    await expect(dialog.getByTestId('auth-step-code')).toBeVisible();
+
+    // Resend with Turnstile active returns to step 1 for a fresh single-use token
+    await dialog.getByRole('button', { name: 'Resend code' }).click();
+    await expect(dialog.getByTestId('auth-step-email')).toBeVisible();
+    await expect(dialog.getByRole('button', { name: 'Send code' })).toBeDisabled();
+  });
+
+  test('rate-limit (429) shows alert and Change email returns to step 1', async ({ page }) => {
+    await mockLibrary(page, {
+      initialUser: null,
+      requestCodeResponses: [
+        { status: 429, body: { error: 'Please wait 45s before requesting another code.', retryAfterSeconds: 45 } },
+        { status: 200, body: { ok: true, cooldownSeconds: 60, expiresMinutes: 10 } }
+      ]
+    });
+
+    const dialog = await openDialog(page);
+    await dialog.getByLabel('Email').fill('first@example.com');
+    await dialog.getByRole('button', { name: 'Send code' }).click();
+    await expect(dialog.getByRole('alert')).toContainText(/wait 45s/i);
+
+    await dialog.getByLabel('Email').fill('second@example.com');
+    await dialog.getByRole('button', { name: 'Send code' }).click();
+    await expect(dialog.getByTestId('auth-step-code')).toContainText('second@example.com');
+    await expect(dialog.getByRole('button', { name: /Resend \(\d+s\)/ })).toBeDisabled();
+
+    await dialog.getByRole('button', { name: 'Change email' }).click();
+    await expect(dialog.getByTestId('auth-step-email')).toBeVisible();
+  });
+
+  test('shows custom WAV exclusion notice when the open pack has custom samples', async ({ page }) => {
+    await page.addInitScript(installMockSerial);
+    await mockLibrary(page, { initialUser: signedInUser });
+    await page.goto('/');
+    await page.getByRole('button', { name: 'Connect the mic' }).click();
+    await expect(page.getByRole('button', { name: 'Eject the mic' })).toBeVisible();
+    await page.getByRole('button', { name: 'New pack', exact: true }).click();
+    await nav(page, 'SAMPLES');
+
+    const wav = Buffer.alloc(44 + 200);
+    wav.write('RIFF', 0);
+    wav.writeUInt32LE(36 + 200, 4);
+    wav.write('WAVE', 8);
+    wav.write('fmt ', 12);
+    wav.writeUInt32LE(16, 16);
+    wav.writeUInt16LE(1, 20);
+    wav.writeUInt16LE(1, 22);
+    wav.writeUInt32LE(22050, 24);
+    wav.writeUInt32LE(44100, 28);
+    wav.writeUInt16LE(2, 32);
+    wav.writeUInt16LE(16, 34);
+    wav.write('data', 36);
+    wav.writeUInt32LE(200, 40);
+
+    await page.getByTestId('sample-file-0').setInputFiles({ name: 'custom.wav', mimeType: 'audio/wav', buffer: wav });
+    await expect(page.getByTestId('sample-slot-0')).toHaveAttribute('data-state', 'custom');
+
+    await nav(page, 'EDITOR');
+    await page.getByRole('button', { name: 'Submit to library' }).click();
+    const dialog = page.getByTestId('submit-pack-dialog');
+    await expect(dialog).toContainText(/your own wavs are not uploaded/i);
   });
 
   test('sends the open pack with its details and confirms', async ({ page }) => {

@@ -65,13 +65,28 @@ function createMigratedD1() {
 console.log('=== RUNNING EP-2350 AUTH CORE & EMAIL ADAPTER TEST SUITE ===\n');
 
 const cacheDir = path.join(ROOT_DIR, 'node_modules/.cache/ep2350-auth-test');
-const [{ outFile: authOut }, { outFile: emailOut }] = await Promise.all([
-  bundleTs({ rootDir: ROOT_DIR, entry: 'src/library/auth.ts', outFile: path.join(cacheDir, 'auth.mjs'), platform: 'node' }),
-  bundleTs({ rootDir: ROOT_DIR, entry: 'src/library/email.ts', outFile: path.join(cacheDir, 'email.mjs'), platform: 'node' })
-]);
+const [{ outFile: authOut }, { outFile: emailOut }, { outFile: turnstileOut }, { outFile: authClientOut }] =
+  await Promise.all([
+    bundleTs({ rootDir: ROOT_DIR, entry: 'src/library/auth.ts', outFile: path.join(cacheDir, 'auth.mjs'), platform: 'node' }),
+    bundleTs({ rootDir: ROOT_DIR, entry: 'src/library/email.ts', outFile: path.join(cacheDir, 'email.mjs'), platform: 'node' }),
+    bundleTs({
+      rootDir: ROOT_DIR,
+      entry: 'src/library/turnstile.ts',
+      outFile: path.join(cacheDir, 'turnstile.mjs'),
+      platform: 'node'
+    }),
+    bundleTs({
+      rootDir: ROOT_DIR,
+      entry: 'src/utils/authClient.ts',
+      outFile: path.join(cacheDir, 'authClient.mjs'),
+      platform: 'node'
+    })
+  ]);
 
 const auth = await import(`${pathToFileURL(authOut).href}?t=${Date.now()}`);
 const emailMod = await import(`${pathToFileURL(emailOut).href}?t=${Date.now()}`);
+const turnstileMod = await import(`${pathToFileURL(turnstileOut).href}?t=${Date.now()}`);
+const authClient = await import(`${pathToFileURL(authClientOut).href}?t=${Date.now()}`);
 
 // 1. Secret resolution, email & OTP normalization, constant-time compare
 {
@@ -354,6 +369,138 @@ const emailMod = await import(`${pathToFileURL(emailOut).href}?t=${Date.now()}`)
   assert.strictEqual(captured[0].code, '112233');
 
   console.log('✓ 5. Resend email adapter (fail-closed, delivery, 429/500 & dev sink) verified');
+}
+
+// 6. Cloudflare Turnstile Siteverify helper (fail-closed, allowUnverified, siteverify errors, network errors)
+{
+  const noSecretFail = await turnstileMod.verifyTurnstileToken({ secret: undefined, allowUnverified: false });
+  assert.strictEqual(noSecretFail.ok, false, 'Missing secret must fail closed when allowUnverified=false');
+
+  const noSecretSkip = await turnstileMod.verifyTurnstileToken({ secret: undefined, allowUnverified: true });
+  assert.strictEqual(noSecretSkip.ok, true);
+  assert.strictEqual(noSecretSkip.skipped, true);
+
+  let fetchCalled = false;
+  const blankTok = await turnstileMod.verifyTurnstileToken({
+    secret: 'ts_sec',
+    token: '   ',
+    fetchImpl: async () => {
+      fetchCalled = true;
+      return new Response('{}');
+    }
+  });
+  assert.strictEqual(blankTok.ok, false);
+  assert.strictEqual(fetchCalled, false, 'Blank token must be rejected without calling siteverify');
+
+  let capturedForm = '';
+  const okRes = await turnstileMod.verifyTurnstileToken({
+    secret: 'ts_sec',
+    token: 'tok_abc',
+    remoteIp: '203.0.113.5',
+    fetchImpl: async (_url, init) => {
+      capturedForm = String(init.body);
+      return new Response(JSON.stringify({ success: true }), { status: 200 });
+    }
+  });
+  assert.strictEqual(okRes.ok, true);
+  assert.ok(capturedForm.includes('secret=ts_sec'));
+  assert.ok(capturedForm.includes('response=tok_abc'));
+  assert.ok(capturedForm.includes('remoteip=203.0.113.5'));
+
+  const rejected = await turnstileMod.verifyTurnstileToken({
+    secret: 'ts_sec',
+    token: 'tok_bad',
+    fetchImpl: async () =>
+      new Response(JSON.stringify({ success: false, 'error-codes': ['timeout-or-duplicate'] }), { status: 200 })
+  });
+  assert.strictEqual(rejected.ok, false);
+  assert.deepStrictEqual(rejected.errorCodes, ['timeout-or-duplicate']);
+
+  const httpErr = await turnstileMod.verifyTurnstileToken({
+    secret: 'ts_sec',
+    token: 'tok_500',
+    fetchImpl: async () => new Response('Server error', { status: 500 })
+  });
+  assert.strictEqual(httpErr.ok, false);
+  assert.match(httpErr.error, /HTTP 500/);
+
+  const netErr = await turnstileMod.verifyTurnstileToken({
+    secret: 'ts_sec',
+    token: 'tok_net',
+    fetchImpl: async () => {
+      throw new Error('ECONNRESET');
+    }
+  });
+  assert.strictEqual(netErr.ok, false);
+  assert.match(netErr.error, /ECONNRESET/);
+
+  console.log('✓ 6. Turnstile Siteverify helper (fail-closed, error-codes, HTTP 500 & network error) verified');
+}
+
+// 7. Browser auth client helpers (isCrossOriginApi, fetchAuthMe, requestAuthCode, verifyAuthCode, logoutAuth)
+{
+  const prevWindow = globalThis.window;
+  const prevFetch = globalThis.fetch;
+  try {
+    globalThis.window = { location: { origin: 'https://maksimverzakov.github.io' } };
+    assert.strictEqual(authClient.isCrossOriginApi(''), false);
+    assert.strictEqual(authClient.isCrossOriginApi('https://maksimverzakov.github.io'), false);
+    assert.strictEqual(authClient.isCrossOriginApi('https://ep2350.fans'), true);
+
+    // fetchAuthMe: signed in, signed out, and HTTP 500 throw
+    globalThis.fetch = async () =>
+      new Response(JSON.stringify({ authenticated: true, user: { id: 'usr_1', email: 'a@b.com', displayName: 'A' } }), {
+        status: 200
+      });
+    assert.deepStrictEqual(await authClient.fetchAuthMe(''), { id: 'usr_1', email: 'a@b.com', displayName: 'A' });
+
+    globalThis.fetch = async () => new Response(JSON.stringify({ authenticated: false, user: null }), { status: 200 });
+    assert.strictEqual(await authClient.fetchAuthMe(''), null);
+
+    globalThis.fetch = async () => new Response('down', { status: 500 });
+    await assert.rejects(() => authClient.fetchAuthMe(''), /HTTP 500/);
+
+    // requestAuthCode: 429 retryAfterSeconds, non-JSON 502 fallback, and network error
+    globalThis.fetch = async () =>
+      new Response(JSON.stringify({ error: 'Slow down', retryAfterSeconds: 30 }), { status: 429 });
+    assert.deepStrictEqual(await authClient.requestAuthCode('', { email: 'a@b.com' }), {
+      ok: false,
+      error: 'Slow down',
+      retryAfterSeconds: 30
+    });
+
+    globalThis.fetch = async () => new Response('<html>502 Bad Gateway</html>', { status: 502 });
+    const req502 = await authClient.requestAuthCode('', { email: 'a@b.com' });
+    assert.strictEqual(req502.ok, false);
+    assert.match(req502.error, /HTTP 502/);
+
+    globalThis.fetch = async () => {
+      throw new Error('offline');
+    };
+    const reqNet = await authClient.requestAuthCode('', { email: 'a@b.com' });
+    assert.strictEqual(reqNet.ok, false);
+    assert.match(reqNet.error, /Could not reach/);
+
+    // verifyAuthCode: non-JSON 503 fallback & network error
+    globalThis.fetch = async () => new Response('Service Unavailable', { status: 503 });
+    const ver503 = await authClient.verifyAuthCode('', { email: 'a@b.com', code: '123456' });
+    assert.strictEqual(ver503.ok, false);
+    assert.match(ver503.error, /HTTP 503/);
+
+    globalThis.fetch = async () => {
+      throw new Error('offline');
+    };
+    const verNet = await authClient.verifyAuthCode('', { email: 'a@b.com', code: '123456' });
+    assert.strictEqual(verNet.ok, false);
+    assert.match(verNet.error, /Could not reach/);
+
+    // logoutAuth never throws on network failure
+    await authClient.logoutAuth('');
+  } finally {
+    globalThis.window = prevWindow;
+    globalThis.fetch = prevFetch;
+  }
+  console.log('✓ 7. Browser authClient helpers (cross-origin check, error fallbacks & network resilience) verified');
 }
 
 console.log('\n✅ ALL AUTH CORE & EMAIL ADAPTER TESTS PASSED!');

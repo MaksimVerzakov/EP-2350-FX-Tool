@@ -424,8 +424,10 @@ export const App: React.FC = () => {
 
     applyHashPayload();
     window.addEventListener('hashchange', applyHashPayload);
+    window.addEventListener('popstate', applyHashPayload);
     return () => {
       window.removeEventListener('hashchange', applyHashPayload);
+      window.removeEventListener('popstate', applyHashPayload);
     };
   }, [receivePack]);
 

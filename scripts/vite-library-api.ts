@@ -93,8 +93,13 @@ export function localLibraryApiPlugin(): Plugin {
         ALLOW_DEV_AUTH: 'true',
         USE_HASH_SALT: 'local-dev-salt'
       };
+      const enableTestOtpEndpoint = process.env.EP2350_E2E_DEV_OTP === '1';
+      const lastOtpByEmail = new Map<string, string>();
       const devOptions = {
         devEmailSink: (msg: { to: string; code: string }) => {
+          if (enableTestOtpEndpoint) {
+            lastOtpByEmail.set(msg.to.toLowerCase(), msg.code);
+          }
           console.log(`\n[ep2350-dev-auth] One-time sign-in code for ${msg.to}: ${msg.code}\n`);
         }
       };
@@ -211,6 +216,21 @@ export function localLibraryApiPlugin(): Plugin {
 
       server.middlewares.use(async (req, res, next) => {
         const reqPath = (req.url || '').split('?')[0];
+        if (enableTestOtpEndpoint && reqPath === '/__dev/last-otp' && req.method === 'GET') {
+          const parsedUrl = new URL(req.url || '/', 'http://localhost');
+          const email = (parsedUrl.searchParams.get('email') || '').trim().toLowerCase();
+          const code = email ? lastOtpByEmail.get(email) : undefined;
+          res.setHeader('Content-Type', 'application/json; charset=utf-8');
+          res.setHeader('Cache-Control', 'no-store');
+          if (!code) {
+            res.statusCode = 404;
+            res.end(JSON.stringify({ error: 'No OTP recorded for email' }));
+            return;
+          }
+          res.statusCode = 200;
+          res.end(JSON.stringify({ email, code }));
+          return;
+        }
         const isApi = reqPath === '/api' || reqPath.startsWith('/api/');
         if (!isApi) {
           next();
