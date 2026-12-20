@@ -61,13 +61,18 @@ Share links open the web app on the Worker's address (`ep2350.fans`), or on `EP2
 ## Local Development
 ```bash
 npm install
-npm run dev      # Web app at http://localhost:3000, MCP at http://localhost:3000/mcp
-npm test         # Run automated test suites
-npm run build    # Build the static app and the Cloudflare Worker into dist/
-npm run test:library  # Community pack API tests (in-memory SQLite)
+npm run dev           # Web app at http://localhost:3000, MCP at /mcp, local SQLite library API at /api
+npm run lint:design   # Design-system & UI hygiene linter (DESIGN.md)
+npm test              # Design lint + DSP, codec, parser, validator, Web Serial, MCP & SEO suites
+npm run test:ui       # React component unit tests (Vitest + Testing Library)
+npm run test:library  # Community pack API, OTP auth, Turnstile, D1 migration & built-Worker tests
+npm run build         # Build the static app, dist/_worker.js, dist/_headers, and SEO/GEO assets
+npm run test:e2e      # Playwright browser E2E tests against vite dev (retries: 0)
+npm run test:e2e:prod # Playwright E2E against built dist/ + dist/_worker.js + dist/_headers
+npm run smoke:live    # Non-destructive check against live prod (https://ep2350.fans) or a preview URL
 ```
 
-`npm run dev` also serves a local, in-memory community pack API at `/api` (seeded with the official packs and a few examples).
+`npm run dev` also serves a local, in-memory community pack API at `/api` (seeded with the official packs and a few examples). For contributor/agent guidelines see [`AGENTS.md`](AGENTS.md), [`DESIGN.md`](DESIGN.md), [`TESTING.md`](TESTING.md), and [`SECURITY.md`](SECURITY.md).
 
 ### Community pack database (Cloudflare D1)
 The Worker (`wrangler.jsonc`) serves `/api` and `/packs/<id>` from the D1 database `ep-2350-presets-library` (ID `13ff380e-fa6c-449e-827b-d322e90b972b`). Schema: `migrations/`.
@@ -77,8 +82,11 @@ Manage it with Cloudflare's [`cf` CLI](https://developers.cloudflare.com/cf/) (`
 ```bash
 cf d1 migrations apply 13ff380e-fa6c-449e-827b-d322e90b972b
 npm run seed:library:sql && cf d1 query 13ff380e-fa6c-449e-827b-d322e90b972b --sql="$(cat seed-official.sql)"   # official TE packs, idempotent
-pbpaste | cf workers secrets update TURNSTILE_SECRET_KEY --worker ep-2350-fx-tool --type secret_text   # Turnstile secret key, copied from the dashboard
-openssl rand -hex 32 | cf workers secrets update USE_HASH_SALT --worker ep-2350-fx-tool --type secret_text   # salt for the daily, anonymous use count
+openssl rand -hex 32 | cf workers secrets update AUTH_SECRET --worker ep-2350-fx-tool --type secret_text        # HMAC secret for OTPs, sessions & IP hashes
+pbpaste | cf workers secrets update RESEND_API_KEY --worker ep-2350-fx-tool --type secret_text                 # Resend API key for passwordless OTP emails
+pbpaste | cf workers secrets update TURNSTILE_SECRET_KEY --worker ep-2350-fx-tool --type secret_text           # Turnstile secret key on /api/auth/request-code
+openssl rand -hex 32 | cf workers secrets update USE_HASH_SALT --worker ep-2350-fx-tool --type secret_text      # salt for the daily, anonymous use count
+npm run smoke:live                                                                                             # verify live secrets, migrations & security headers
 ```
 
 Deploys still run through Workers Builds with `wrangler.jsonc` when a PR merges into `main`.
