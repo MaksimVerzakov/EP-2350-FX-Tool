@@ -243,6 +243,14 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
   const [pendingDelete, setPendingDelete] = useState<PendingDelete | null>(null);
   const [deleting, setDeleting] = useState(false);
   const [deleteError, setDeleteError] = useState('');
+  // A delete can finish after the user has left the Library, when the dialog is gone
+  const mountedRef = useRef(false);
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+    };
+  }, []);
   const [authDialogOpen, setAuthDialogOpen] = useState(false);
   const [authNotice, setAuthNotice] = useState('');
   const [authConfig, setAuthConfig] = useState<LibrarySubmitConfig | null>(null);
@@ -345,6 +353,8 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
   };
 
   const askToDelete = (pending: PendingDelete) => {
+    // Tab can reach the cards behind the dialog: don't swap packs under a running delete
+    if (deleting) return;
     setDeleteError('');
     setPendingDelete(pending);
   };
@@ -384,7 +394,8 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
       void openSignInForManage('Your session expired. Sign in again to manage your packs.');
       return;
     }
-    setDeleteError(res.error);
+    if (mountedRef.current) setDeleteError(res.error);
+    else onNotify?.('error', 'Could not delete pack', res.error);
   };
 
   const handleSavedCommunity = (updated: CommunityPack) => {

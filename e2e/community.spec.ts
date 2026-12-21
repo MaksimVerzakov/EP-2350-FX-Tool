@@ -567,30 +567,40 @@ test.describe('Submit to library', () => {
     expect(mock.logouts).toBe(1);
   });
 
-  test('a failed delete keeps the published pack and shows why in the dialog', async ({ page }) => {
-    const mock = await mockLibrary(page, { initialUser: signedInUser });
-    // The first DELETE hangs until released, then fails; the next one reaches the mock library
-    let failFirst = () => {};
-    const released = new Promise<void>((resolve) => (failFirst = resolve));
+  /** The first DELETE hangs until the returned function is called, then fails; the next one reaches the mock library. */
+  const holdFirstDelete = async (page: Page, status: number, error: string) => {
+    let release = () => {};
+    const released = new Promise<void>((resolve) => (release = resolve));
     await page.route(
       '**/api/presets/night-bus',
       async (route) => {
         await released;
-        await route.fulfill({ status: 500, contentType: 'application/json', body: JSON.stringify({ error: 'Library is down' }) });
+        await route.fulfill({ status, contentType: 'application/json', body: JSON.stringify({ error }) });
       },
       { times: 1 }
     );
+    return release;
+  };
+  const deleteDialog = (page: Page) => page.getByRole('alertdialog', { name: 'Delete pack?' });
+
+  test('a failed delete keeps the published pack and shows why in the dialog', async ({ page }) => {
+    const mock = await mockLibrary(page, { initialUser: signedInUser });
+    const failFirst = await holdFirstDelete(page, 500, 'Library is down');
     await page.goto('/');
+    await page.getByRole('button', { name: 'New pack', exact: true }).click();
+    await page.getByPlaceholder('PACK NAME').fill('OTHER PACK');
+    await nav(page, 'LIBRARY');
     await page.getByRole('button', { name: 'My packs' }).click();
     await nightBus(page).getByRole('button', { name: 'Delete Night Bus' }).click();
-    const dialog = page.getByRole('alertdialog', { name: 'Delete pack?' });
+    const dialog = deleteDialog(page);
     await dialog.getByRole('button', { name: 'Delete' }).click();
 
-    // While it runs, the dialog can't be submitted twice or closed
+    // While it runs, the dialog can't be submitted twice, closed or switched to another pack
     await expect(dialog.getByRole('button', { name: 'Deleting…' })).toBeDisabled();
     await expect(dialog.getByRole('button', { name: 'Cancel' })).toBeDisabled();
     await page.keyboard.press('Escape');
-    await expect(dialog).toBeVisible();
+    await page.getByRole('button', { name: 'Delete OTHER PACK' }).press('Enter');
+    await expect(dialog).toContainText('Night Bus');
 
     failFirst();
     await expect(dialog.getByRole('alert')).toContainText('Library is down');
@@ -601,5 +611,36 @@ test.describe('Submit to library', () => {
     await expect(dialog).toHaveCount(0);
     await expect(nightBus(page)).toHaveCount(0);
     expect(mock.deletes).toEqual(['night-bus']);
+  });
+
+  test('a delete that fails after leaving the Library is reported in a toast', async ({ page }) => {
+    await mockLibrary(page, { initialUser: signedInUser });
+    const failFirst = await holdFirstDelete(page, 500, 'Library is down');
+    await page.goto('/editor');
+    await nav(page, 'LIBRARY');
+    await page.getByRole('button', { name: 'My packs' }).click();
+    await nightBus(page).getByRole('button', { name: 'Delete Night Bus' }).click();
+    await deleteDialog(page).getByRole('button', { name: 'Delete' }).click();
+    await expect(deleteDialog(page).getByRole('button', { name: 'Deleting…' })).toBeVisible();
+
+    await page.goBack();
+    await expect(page.getByPlaceholder('PACK NAME')).toBeVisible();
+    failFirst();
+    await expect(page.getByTestId('toast').filter({ hasText: /could not delete pack/i })).toContainText('Library is down');
+  });
+
+  test('a session that expired before a delete asks to sign in again and keeps the pack', async ({ page }) => {
+    const mock = await mockLibrary(page, { initialUser: signedInUser });
+    await page.goto('/');
+    await page.getByRole('button', { name: 'My packs' }).click();
+    await nightBus(page).getByRole('button', { name: 'Delete Night Bus' }).click();
+    // The server forgets the session while the dialog is open
+    await page.evaluate(() => fetch('/api/auth/logout', { method: 'POST' }));
+    await deleteDialog(page).getByRole('button', { name: 'Delete' }).click();
+
+    await expect(deleteDialog(page)).toHaveCount(0);
+    await expect(page.getByTestId('submit-pack-dialog')).toContainText(/session expired/i);
+    await expect(nightBus(page)).toBeVisible();
+    expect(mock.deletes).toEqual([]);
   });
 });
