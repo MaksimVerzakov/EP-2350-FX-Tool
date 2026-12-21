@@ -21,6 +21,7 @@ import {
 import { useCommunityPacks } from '../utils/useCommunityPacks';
 import type { ToastKind } from './Toast';
 import { AuthOtpDialog } from './AuthOtpDialog';
+import { DeletePackDialog } from './DeletePackDialog';
 import { EditCommunityPackDialog, type LocalPackOption } from './EditCommunityPackDialog';
 import { Block, Button, SearchField, Segmented } from './ui';
 
@@ -51,6 +52,17 @@ export interface LibraryCard {
   editable?: boolean;
 }
 
+/** The pack the delete dialog is asking about. */
+interface PendingDelete {
+  card: LibraryCard;
+  /** Set for an owned published pack; without it the pack is a local one. */
+  published?: CommunityPack;
+  /** The card's delete button, which gets the focus back on cancel. */
+  trigger: HTMLButtonElement;
+}
+
+const cardName = (card: LibraryCard) => card.title || card.pack.name || 'UNTITLED PACK';
+
 interface LibraryViewProps {
   yours: LibraryCard[];
   official: LibraryCard[];
@@ -78,15 +90,14 @@ const SectionTitle: React.FC<{ title: string; note?: string }> = ({ title, note 
 const PackCard: React.FC<{
   card: LibraryCard;
   isDeviceConnected: boolean;
-  deleting?: boolean;
   onOpen: () => void;
   onSaveToMic: () => void;
   onDownload: () => void;
   onEdit?: () => void;
-  onDelete: () => void;
-}> = ({ card, isDeviceConnected, deleting = false, onOpen, onSaveToMic, onDownload, onEdit, onDelete }) => {
-  const [confirmDelete, setConfirmDelete] = useState(false);
-  const name = card.title || card.pack.name || 'UNTITLED PACK';
+  /** Asks before deleting. Gets the clicked button. */
+  onDelete: (trigger: HTMLButtonElement) => void;
+}> = ({ card, isDeviceConnected, onOpen, onSaveToMic, onDownload, onEdit, onDelete }) => {
+  const name = cardName(card);
   const presets = [...card.pack.presets].sort((a, b) => a.pos - b.pos);
   return (
     <article
@@ -142,39 +153,22 @@ const PackCard: React.FC<{
           >
             <Download className="w-3.5 h-3.5" />
           </Button>
-          {card.deletable &&
-            !card.editable &&
-            (confirmDelete ? (
-              <Button
-                variant="accent"
-                disabled={deleting}
-                onClick={onDelete}
-                onBlur={() => {
-                  if (!deleting) setConfirmDelete(false);
-                }}
-                aria-label={`Confirm delete ${name}`}
-                className="h-8 px-2 shrink-0"
-              >
-                {deleting ? 'Deleting…' : 'Delete?'}
-              </Button>
-            ) : (
-              <Button
-                disabled={deleting}
-                onClick={() => setConfirmDelete(true)}
-                aria-label={`Delete ${name}`}
-                title={card.deleteTitle || 'Delete from this browser'}
-                className="w-8 h-8 shrink-0 flex items-center justify-center"
-              >
-                <Trash2 className="w-3.5 h-3.5" />
-              </Button>
-            ))}
+          {card.deletable && !card.editable && (
+            <Button
+              onClick={(e) => onDelete(e.currentTarget)}
+              aria-label={`Delete ${name}`}
+              title={card.deleteTitle || 'Delete from this browser'}
+              className="w-8 h-8 shrink-0 flex items-center justify-center"
+            >
+              <Trash2 className="w-3.5 h-3.5" />
+            </Button>
+          )}
         </div>
 
         {card.editable && onEdit && (
           <div className="flex items-center gap-1.5">
             <Button
               onClick={onEdit}
-              disabled={deleting}
               aria-label={`Edit ${name}`}
               title="Edit published pack"
               className="flex-1 h-8 flex items-center justify-center gap-1.5"
@@ -182,32 +176,17 @@ const PackCard: React.FC<{
               <Pencil className="w-3.5 h-3.5" />
               Edit
             </Button>
-            {card.deletable &&
-              (confirmDelete ? (
-                <Button
-                  variant="accent"
-                  disabled={deleting}
-                  onClick={onDelete}
-                  onBlur={() => {
-                    if (!deleting) setConfirmDelete(false);
-                  }}
-                  aria-label={`Confirm delete ${name}`}
-                  className="flex-1 h-8"
-                >
-                  {deleting ? 'Deleting…' : 'Delete?'}
-                </Button>
-              ) : (
-                <Button
-                  disabled={deleting}
-                  onClick={() => setConfirmDelete(true)}
-                  aria-label={`Delete ${name}`}
-                  title={card.deleteTitle || 'Delete from the community library'}
-                  className="flex-1 h-8 flex items-center justify-center gap-1.5"
-                >
-                  <Trash2 className="w-3.5 h-3.5" />
-                  Delete
-                </Button>
-              ))}
+            {card.deletable && (
+              <Button
+                onClick={(e) => onDelete(e.currentTarget)}
+                aria-label={`Delete ${name}`}
+                title={card.deleteTitle || 'Delete from the community library'}
+                className="flex-1 h-8 flex items-center justify-center gap-1.5"
+              >
+                <Trash2 className="w-3.5 h-3.5" />
+                Delete
+              </Button>
+            )}
           </div>
         )}
       </div>
@@ -261,7 +240,9 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
   const [signedIn, setSignedIn] = useState(false);
   const [myPacks, setMyPacks] = useState<CommunityPack[]>([]);
   const [editingEntry, setEditingEntry] = useState<CommunityPack | null>(null);
-  const [deletingId, setDeletingId] = useState<string | null>(null);
+  const [pendingDelete, setPendingDelete] = useState<PendingDelete | null>(null);
+  const [deleting, setDeleting] = useState(false);
+  const [deleteError, setDeleteError] = useState('');
   const [authDialogOpen, setAuthDialogOpen] = useState(false);
   const [authNotice, setAuthNotice] = useState('');
   const [authConfig, setAuthConfig] = useState<LibrarySubmitConfig | null>(null);
@@ -363,24 +344,47 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
     onNotify?.('success', 'Signed out', 'Your library session was cleared.');
   };
 
+  const askToDelete = (pending: PendingDelete) => {
+    setDeleteError('');
+    setPendingDelete(pending);
+  };
+
+  const cancelDelete = () => {
+    pendingDelete?.trigger.focus();
+    setPendingDelete(null);
+  };
+
+  const confirmDelete = () => {
+    if (!pendingDelete) return;
+    if (pendingDelete.published) {
+      void handleDeleteCommunity(pendingDelete.published);
+      return;
+    }
+    onDelete(pendingDelete.card);
+    setPendingDelete(null);
+  };
+
   const handleDeleteCommunity = async (entry: CommunityPack) => {
-    setDeletingId(entry.id);
+    setDeleteError('');
+    setDeleting(true);
     const res = await deleteCommunityPack(apiBase, entry.id);
-    setDeletingId(null);
+    setDeleting(false);
     if (res.ok) {
+      setPendingDelete(null);
       setMyPacks((prev) => prev.filter((p) => p.id !== entry.id));
       c.removeItem(entry.id);
       onNotify?.('success', 'Deleted from the library', `${entry.title} was removed from the community packs.`);
       return;
     }
     if (res.kind === 'unauthorized') {
+      setPendingDelete(null);
       clearSignedInHint();
       setSignedIn(false);
       setMyPacks([]);
       void openSignInForManage('Your session expired. Sign in again to manage your packs.');
       return;
     }
-    onNotify?.('error', 'Could not delete pack', res.error);
+    setDeleteError(res.error);
   };
 
   const handleSavedCommunity = (updated: CommunityPack) => {
@@ -444,18 +448,11 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
             key={card.key}
             card={card}
             isDeviceConnected={isDeviceConnected}
-            deleting={ownedCommunity ? deletingId === ownedCommunity.id : false}
             onOpen={() => onOpen(card)}
             onSaveToMic={() => onSaveToMic(card)}
             onDownload={() => onDownload(card)}
             onEdit={ownedCommunity ? () => setEditingEntry(ownedCommunity) : undefined}
-            onDelete={() => {
-              if (ownedCommunity) {
-                void handleDeleteCommunity(ownedCommunity);
-              } else {
-                onDelete(card);
-              }
-            }}
+            onDelete={(trigger) => askToDelete({ card, published: ownedCommunity, trigger })}
           />
         );
       })}
@@ -556,6 +553,16 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
         notice={authNotice}
         onClose={() => setAuthDialogOpen(false)}
         onAuthenticated={(user) => void handleLibraryAuthenticated(user)}
+      />
+    )}
+    {pendingDelete && (
+      <DeletePackDialog
+        packName={cardName(pendingDelete.card)}
+        published={!!pendingDelete.published}
+        deleting={deleting}
+        error={deleteError}
+        onDelete={confirmDelete}
+        onCancel={cancelDelete}
       />
     )}
     {editingEntry && (

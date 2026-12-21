@@ -105,10 +105,40 @@ test.describe('YOUR PACKS', () => {
 
     await toLibrary(page);
     await page.getByRole('button', { name: 'Delete DOOMED' }).click();
-    await page.getByRole('button', { name: 'Confirm delete DOOMED' }).click();
+    const dialog = page.getByRole('alertdialog', { name: 'Delete pack?' });
+    await expect(dialog).toContainText(/DOOMED will be removed from this browser/i);
+    await expect(card(yourPacks(page), 'DOOMED')).toBeVisible();
+    await dialog.getByRole('button', { name: 'Delete' }).click();
+    await expect(dialog).toHaveCount(0);
     await expect(yourPacks(page)).toHaveCount(0);
     await toEditor(page);
     await expect(page.getByPlaceholder('PACK NAME')).toHaveValue('BROKEN RADIO PACK');
+  });
+
+  test('cancelling a delete keeps the pack', async ({ page }) => {
+    await page.goto('/');
+    await newPack(page);
+    await page.getByPlaceholder('PACK NAME').fill('KEEPER');
+
+    await toLibrary(page);
+    const trash = page.getByRole('button', { name: 'Delete KEEPER' });
+    const dialog = page.getByRole('alertdialog', { name: 'Delete pack?' });
+    const cancel = dialog.getByRole('button', { name: 'Cancel' });
+
+    await trash.click();
+    await expect(cancel).toBeFocused();
+    await cancel.click();
+    await expect(dialog).toHaveCount(0);
+    await expect(trash).toBeFocused();
+
+    await trash.click();
+    await expect(cancel).toBeFocused();
+    await page.keyboard.press('Escape');
+    await expect(dialog).toHaveCount(0);
+    await expect(trash).toBeFocused();
+
+    await expect(card(yourPacks(page), 'KEEPER')).toBeVisible();
+    await expect.poll(() => storedPacks(page)).toContain('KEEPER');
   });
 
   test('the pack saved by an older version becomes the first of YOUR PACKS', async ({ page }) => {

@@ -554,7 +554,10 @@ test.describe('Submit to library', () => {
     const renamedCard = packs(page).locator('article').filter({ hasText: 'Night Bus Remix' });
     await expect(renamedCard).toBeVisible();
     await renamedCard.getByRole('button', { name: 'Delete Night Bus Remix' }).click();
-    await renamedCard.getByRole('button', { name: 'Confirm delete Night Bus Remix' }).click();
+    const deleteDialog = page.getByRole('alertdialog', { name: 'Delete pack?' });
+    await expect(deleteDialog).toContainText(/Night Bus Remix will be removed from the community library for everyone/i);
+    expect(mock.deletes).toEqual([]);
+    await deleteDialog.getByRole('button', { name: 'Delete' }).click();
     await expect(renamedCard).toHaveCount(0);
     expect(mock.deletes).toEqual(['night-bus']);
 
@@ -562,5 +565,41 @@ test.describe('Submit to library', () => {
     await page.getByRole('button', { name: 'Sign out' }).click();
     await expect(page.getByRole('button', { name: 'My packs' })).toBeVisible();
     expect(mock.logouts).toBe(1);
+  });
+
+  test('a failed delete keeps the published pack and shows why in the dialog', async ({ page }) => {
+    const mock = await mockLibrary(page, { initialUser: signedInUser });
+    // The first DELETE hangs until released, then fails; the next one reaches the mock library
+    let failFirst = () => {};
+    const released = new Promise<void>((resolve) => (failFirst = resolve));
+    await page.route(
+      '**/api/presets/night-bus',
+      async (route) => {
+        await released;
+        await route.fulfill({ status: 500, contentType: 'application/json', body: JSON.stringify({ error: 'Library is down' }) });
+      },
+      { times: 1 }
+    );
+    await page.goto('/');
+    await page.getByRole('button', { name: 'My packs' }).click();
+    await nightBus(page).getByRole('button', { name: 'Delete Night Bus' }).click();
+    const dialog = page.getByRole('alertdialog', { name: 'Delete pack?' });
+    await dialog.getByRole('button', { name: 'Delete' }).click();
+
+    // While it runs, the dialog can't be submitted twice or closed
+    await expect(dialog.getByRole('button', { name: 'Deleting…' })).toBeDisabled();
+    await expect(dialog.getByRole('button', { name: 'Cancel' })).toBeDisabled();
+    await page.keyboard.press('Escape');
+    await expect(dialog).toBeVisible();
+
+    failFirst();
+    await expect(dialog.getByRole('alert')).toContainText('Library is down');
+    await expect(dialog.getByRole('button', { name: 'Cancel' })).toBeFocused();
+    await expect(nightBus(page)).toBeVisible();
+
+    await dialog.getByRole('button', { name: 'Delete' }).click();
+    await expect(dialog).toHaveCount(0);
+    await expect(nightBus(page)).toHaveCount(0);
+    expect(mock.deletes).toEqual(['night-bus']);
   });
 });

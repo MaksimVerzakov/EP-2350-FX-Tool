@@ -117,7 +117,9 @@ test.describe('Full-stack Auth & Community Library (unmocked /api)', () => {
 
     // 11. Delete the published pack via real DELETE /api/presets/:id and verify removal persists across reload
     await reloadedCard.getByRole('button', { name: `Delete ${updatedTitle}` }).click();
-    await reloadedCard.getByRole('button', { name: `Confirm delete ${updatedTitle}` }).click();
+    const deleteDialog = page.getByRole('alertdialog', { name: 'Delete pack?' });
+    await expect(deleteDialog).toContainText(updatedTitle);
+    await deleteDialog.getByRole('button', { name: 'Delete' }).click();
     await expect(page.getByTestId('toast')).toContainText(/deleted from the library/i);
     await expect(reloadedCard).toHaveCount(0);
 
