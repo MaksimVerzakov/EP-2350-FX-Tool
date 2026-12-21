@@ -1,5 +1,5 @@
 import { test, expect, type Page, type Route } from '@playwright/test';
-import { installMockSerial, nav } from './helpers';
+import { installMockSerial, nav, packCard } from './helpers';
 
 const communityPack = {
   name: 'NIGHT BUS',
@@ -642,5 +642,46 @@ test.describe('Submit to library', () => {
     await expect(page.getByTestId('submit-pack-dialog')).toContainText(/session expired/i);
     await expect(nightBus(page)).toBeVisible();
     expect(mock.deletes).toEqual([]);
+  });
+
+  test('pack card labels stay on one line with room at the edges', async ({ page }) => {
+    await page.addInitScript(installMockSerial);
+    await mockLibrary(page, { initialUser: signedInUser });
+    await page.goto('/');
+    await page.getByRole('button', { name: 'New pack', exact: true }).click();
+    await page.getByPlaceholder('PACK NAME').fill('MY RADIO');
+    await nav(page, 'LIBRARY');
+    await page.getByRole('button', { name: 'My packs' }).click();
+    await page.getByRole('button', { name: 'Connect the mic' }).click();
+
+    // One card of every kind: on the mic, yours, published by you, and someone else's
+    const library = page.getByTestId('library-view');
+    const cards = {
+      mic: page.getByTestId('pack-card-device'),
+      yours: library.locator('article').filter({ hasText: 'MY RADIO' }),
+      published: library.locator('article').filter({ has: page.getByRole('button', { name: 'Edit Night Bus' }) }),
+      other: packCard(page, 'DUB PACK')
+    };
+    for (const card of Object.values(cards)) await expect(card).toBeVisible();
+    await page.evaluate(() => document.fonts.ready);
+
+    for (const width of [375, 768, 1024, 1280]) {
+      await page.setViewportSize({ width, height: 900 });
+      for (const [kind, card] of Object.entries(cards)) {
+        const labels = kind === 'mic' ? ['View in editor'] : ['View in editor', 'Save to mic'];
+        for (const label of labels) {
+          const m = await card.getByText(label, { exact: true }).evaluate((button) => {
+            const range = document.createRange();
+            range.selectNodeContents(button);
+            const text = range.getBoundingClientRect();
+            const box = button.getBoundingClientRect();
+            return { lines: range.getClientRects().length, left: text.left - box.left, right: box.right - text.right };
+          });
+          const where = `${label} on the ${kind} card at ${width}px`;
+          expect(m.lines, where).toBe(1);
+          expect(Math.min(m.left, m.right), where).toBeGreaterThanOrEqual(12);
+        }
+      }
+    }
   });
 });

@@ -99,6 +99,28 @@ const PackCard: React.FC<{
 }> = ({ card, isDeviceConnected, onOpen, onSaveToMic, onDownload, onEdit, onDelete }) => {
   const name = cardName(card);
   const presets = [...card.pack.presets].sort((a, b) => a.pos - b.pos);
+  const iconButtons = (
+    <>
+      <Button
+        onClick={onDownload}
+        aria-label={`Download ${name}`}
+        title="Download config.json"
+        className="w-8 h-8 shrink-0 flex items-center justify-center"
+      >
+        <Download className="w-3.5 h-3.5" />
+      </Button>
+      {card.deletable && !card.editable && (
+        <Button
+          onClick={(e) => onDelete(e.currentTarget)}
+          aria-label={`Delete ${name}`}
+          title={card.deleteTitle || 'Delete from this browser'}
+          className="w-8 h-8 shrink-0 flex items-center justify-center"
+        >
+          <Trash2 className="w-3.5 h-3.5" />
+        </Button>
+      )}
+    </>
+  );
   return (
     <article
       className={`te-card-3d border border-te-ink bg-te-surface p-3 flex flex-col gap-2.5 ${card.onMic ? 'outline outline-2 outline-offset-2 outline-te-accent' : ''}`}
@@ -129,41 +151,28 @@ const PackCard: React.FC<{
         ))}
       </ol>
 
+      {/* The two labels don't fit on one row next to the icons, so VIEW IN EDITOR gets its own row */}
       <div className="mt-auto flex flex-col gap-1.5">
         <div className="flex items-center gap-1.5">
-          <Button variant="primary" onClick={onOpen} className="flex-1 h-8">
+          <Button variant="primary" onClick={onOpen} className="flex-1 h-8 px-3">
             View in editor
           </Button>
-          {!card.onMic && (
+          {card.onMic && iconButtons}
+        </div>
+        {!card.onMic && (
+          <div className="flex items-center gap-1.5">
             <Button
               variant="accent"
               onClick={onSaveToMic}
               disabled={!isDeviceConnected}
               title={isDeviceConnected ? 'Write this pack to the mic' : 'Connect the mic to save this pack to it'}
-              className="flex-1 h-8"
+              className="flex-1 h-8 px-3"
             >
               Save to mic
             </Button>
-          )}
-          <Button
-            onClick={onDownload}
-            aria-label={`Download ${name}`}
-            title="Download config.json"
-            className="w-8 h-8 shrink-0 flex items-center justify-center"
-          >
-            <Download className="w-3.5 h-3.5" />
-          </Button>
-          {card.deletable && !card.editable && (
-            <Button
-              onClick={(e) => onDelete(e.currentTarget)}
-              aria-label={`Delete ${name}`}
-              title={card.deleteTitle || 'Delete from this browser'}
-              className="w-8 h-8 shrink-0 flex items-center justify-center"
-            >
-              <Trash2 className="w-3.5 h-3.5" />
-            </Button>
-          )}
-        </div>
+            {iconButtons}
+          </div>
+        )}
 
         {card.editable && onEdit && (
           <div className="flex items-center gap-1.5">
