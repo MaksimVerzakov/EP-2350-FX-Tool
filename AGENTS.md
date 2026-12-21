@@ -30,6 +30,7 @@ Run the matching checks before opening or updating any PR:
      - `chore/<short-name>` or `docs/<short-name>` for maintenance/tooling/docs
    - Push the branch to `origin` (`git push -u origin <branch-name>`).
    - **Always open the Pull Request yourself** using `gh pr create` (or the GitHub API with `GITHUB_TOKEN`/`GH_TOKEN` from `.env.local`), following `.github/pull_request_template.md`, and output the PR link.
+   - **Ticket ID goes last in the PR title**: `feat(library): add pack search (FX-12)`. `deploy.yml` reads the commit type from the start of the title, so a leading ID can release the wrong version.
    - **UI PRs require Before/After screenshots**: Whenever a PR includes UI changes, capture Before (`main`) and After (branch) screenshots, host them on the dedicated `pr-assets` branch (e.g., `pr-<number>/before.png` and `pr-<number>/after.png`) so `main` stays free of binary assets, and embed a Before/After comparison table in the PR description.
 
 3. **Conventional Commits & Tag-Driven Semantic Versioning (SemVer)**:
@@ -58,3 +59,25 @@ Run the matching checks before opening or updating any PR:
    - For any PR touching the Worker, `/api/*`, `/mcp`, `/packs/*`, auth, D1, headers/CSP, config parsing, or Web Serial, run the lightweight STRIDE check in `SECURITY.md` and include the summary + any required Cloudflare secrets or D1 migrations in the PR description.
    - Keep security headers/CSP synchronized between `src/mcp/worker.ts` and `public/_headers` (static HTML routes bypass `_worker.js`).
    - **Never** print, echo, log, or commit `.env`, `.env.local`, API keys, tokens, or secrets, and never put secrets under `"vars"` in `wrangler.jsonc`.
+
+8. **Linear Tickets (What to Build and Its Status)**:
+   - Linear says **what** to build, why, and its status. This file, `DESIGN.md`, `TESTING.md` and `SECURITY.md` say **how**. GitHub holds code, CI and merges. Don't copy one into another; link instead.
+   - Work the user asks for directly in chat doesn't need a ticket.
+   - Use the workspace's Linear team; if there are several, ask which one. `FX-12` in these docs is an example ID.
+
+   | Status | Meaning | Who moves it on |
+   |---|---|---|
+   | Triage | New and rough | Agent (`triage` skill) |
+   | Backlog | Understood, not approved | **User only**, to Ready |
+   | Ready | Approved to build | Agent (`work-ticket` skill) |
+   | In Progress | One ticket = one session, worktree and PR | Agent |
+   | Needs Input | Blocked on a question in the comments | **User**, by answering and moving it back to Ready |
+   | In Review | PR open, reviewed with fresh context (`review-ticket` skill) | **User only**, by merging |
+   | Done | Merged and deployed | GitHub integration |
+
+   - **Agents never move a ticket to Ready and never merge.** Those are the user's two approvals.
+   - **Type labels (exactly one)**: Bug and Improvement use `fix/`, Feature uses `feat/`, Chore uses `chore/`, Docs uses `docs/`. **Area labels**: Editor, Library, Auth/API, MCP, Hardware, Design. **`human-only`**: agents don't build it.
+   - Link the PR with `Fixes FX-12` in its description, or `Part of FX-12` when it doesn't finish the ticket. Split bigger work into sub-issues, one PR each (rule 4).
+   - The Linear connector acts as the user, so start agent comments in Linear with "Agent:" to tell them apart.
+   - **This repository is public; tickets are not.** Keep private details and exploit steps out of PRs, commits and branch names.
+   - The skills live in `.claude/skills/<name>/SKILL.md`. Agents that don't load skills automatically should read the file.
