@@ -63,11 +63,11 @@ Run the matching checks before opening or updating any PR:
 8. **Linear Tickets (What to Build and Its Status)**:
    - Linear says **what** to build, why, and its status. This file, `DESIGN.md`, `TESTING.md` and `SECURITY.md` say **how**. GitHub holds code, CI and merges. Don't copy one into another; link instead.
    - Work the user asks for directly in chat doesn't need a ticket.
-   - Use the workspace's Linear team; if there are several, ask which one. `FX-12` in these docs is an example ID.
+   - **This repo's Linear team is `FX` (EP-2350 FX Tool). Only read, change or build `FX-` tickets.** The workspace also holds other projects: never touch their tickets from here, even when asked for "the next ticket". `FX-12` in these docs is an example ID.
 
    | Status | Meaning | Who moves it on |
    |---|---|---|
-   | Triage | New and rough | Agent (`triage` skill) |
+   | Triage | New and rough. A Backlog ticket with no Type label counts too | Agent (`triage` skill) |
    | Backlog | Understood, not approved | **User only**, to Ready |
    | Ready | Approved to build | Agent (`work-ticket` skill) |
    | In Progress | One ticket = one session, worktree and PR | Agent |

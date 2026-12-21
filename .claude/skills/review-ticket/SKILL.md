@@ -7,7 +7,7 @@ description: Review the PR for a Linear ticket against its acceptance criteria, 
 
 Answer two questions: does the PR do what the ticket asked, and is it safe to merge? Judge the diff, not the author's summary. If you wrote this code earlier in the same conversation, stop and ask for a new session.
 
-**Input:** a ticket ID or a PR number.
+**Input:** an FX ticket ID or a PR number in this repo. Tickets from other teams belong to other projects; stop and say so.
 
 ## Steps
 
