@@ -1,3 +1,7 @@
+## Ticket
+
+<!-- Write "Fixes" + the ticket ID to close it on merge, or "Part of" + the ID to only link it. Write "None" if there is no ticket. Put the ID at the end of the PR title, never at the start. This repo is public: don't paste private ticket details. -->
+
 ## Summary
 
 <!-- What changed and why? Keep PRs small and scoped to one milestone. -->
