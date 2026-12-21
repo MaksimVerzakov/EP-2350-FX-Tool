@@ -798,16 +798,19 @@ export const PresetLedger: React.FC<PresetLedgerProps> = ({
               )}
             </div>
 
-            {/* Delete button */}
-            <Tooltip label="Delete effect">
-              <button
-                onClick={() => handleDeleteEffect(globalIdx)}
-                className="p-1 text-te-muted hover:text-[#e52817] active:translate-x-[1px] active:translate-y-[1px] transition-colors cursor-pointer ml-0.5"
-                aria-label="Delete effect"
-              >
-                <Trash2 className="w-3.5 h-3.5" />
-              </button>
-            </Tooltip>
+            {/* Delete button: the same key as the arrows, set apart from them */}
+            <div className="flex items-start pr-[3px] pb-[3px]">
+              <Tooltip label="Delete effect">
+                <Key
+                  variant="icon"
+                  onClick={() => handleDeleteEffect(globalIdx)}
+                  aria-label="Delete effect"
+                  className="w-[22px] h-[22px]"
+                >
+                  <Trash2 className="w-3 h-3" />
+                </Key>
+              </Tooltip>
+            </div>
           </div>
         </div>
 

@@ -130,7 +130,7 @@ console.log('✓ Suite 19: Design system (colour tokens) verified');
 
   const EXEMPT = new Set(['components/MicDevice.tsx', 'components/DeviceConnector.tsx', 'components/Knob.tsx', 'theme/tokens.ts']);
   const CAPS = {
-    'components/PresetLedger.tsx': { hex: 23, radius: 4, shadow: 3 },
+    'components/PresetLedger.tsx': { hex: 22, radius: 4, shadow: 3 },
     'components/TopBanner.tsx': { hex: 11 },
     'components/SamplesPanel.tsx': { shadow: 1 },
     'components/Tooltip.tsx': { shadow: 1 }
