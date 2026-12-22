@@ -712,7 +712,7 @@ export const App: React.FC = () => {
   const handleDeleteUserPack = (id: string) => {
     const found = userPacks.find((p) => p.id === id);
     if (!found) return;
-    // The pack list asks "DELETE?" before calling this.
+    // The Library asks in DeletePackDialog before calling this.
     setUserPacks((prev) => removeUserPack(prev, id));
     if (selection?.kind === 'user' && selection.id === id) {
       const fallback = OFFICIAL_TE_PACKS[0];
