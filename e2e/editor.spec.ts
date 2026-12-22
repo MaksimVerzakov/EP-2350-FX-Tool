@@ -82,6 +82,38 @@ test.describe('Editor signal chain, buses, modulations & MicDevice', () => {
     expect(cfg.presets[0].list.find((r: { effect: string }) => r.effect === 'HIGHPASS').BUS).toBe(2);
   });
 
+  test('the delete key matches the arrow keys beside it on both buses', async ({ page }) => {
+    await page.goto('/');
+    await page.getByRole('button', { name: 'New pack', exact: true }).click();
+    await page.getByRole('button', { name: /ADD EFFECT/i }).first().click();
+    await page.getByRole('button', { name: /LOWPASS/i }).first().click();
+
+    const remove = page.getByRole('button', { name: 'Delete effect' });
+    const arrow = page.getByRole('button', { name: 'Move later in signal path' });
+    const look = (key: typeof remove) =>
+      key.evaluate((el) => {
+        const { top, width, height } = el.getBoundingClientRect();
+        const css = getComputedStyle(el);
+        return { top, width, height, border: css.border, background: css.backgroundColor, color: css.color };
+      });
+    const expectSameLook = async () => {
+      await expect(remove).toHaveCount(1);
+      await page.mouse.move(0, 0);
+      expect(await look(remove)).toEqual(await look(arrow));
+    };
+
+    await expectSameLook();
+    await page.getByRole('button', { name: 'Move effect to Bus 2' }).click();
+    await page.getByRole('button', { name: /BUS 2/ }).first().click();
+    await expect(page.getByRole('button', { name: 'Move effect to Bus 1' })).toBeVisible();
+    await expectSameLook();
+
+    await remove.hover();
+    await expect(page.getByRole('tooltip')).toContainText('Delete effect');
+    await remove.click();
+    await expect(remove).toHaveCount(0);
+  });
+
   test('toggles Handle, Shake, and LFO modulations without injecting spurious phase: 0', async ({ page }) => {
     await page.goto('/');
     await page.getByRole('button', { name: 'New pack', exact: true }).click();
